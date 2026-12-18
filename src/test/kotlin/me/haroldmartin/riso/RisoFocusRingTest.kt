@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -22,8 +23,10 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,8 +36,11 @@ import org.robolectric.annotation.GraphicsMode
 
 private val FRAME_PADDING = 16.dp
 
-// The ring's stroke spans 1dp to 3dp outside the control, so a pixel 2dp outside lies on it.
-private val RING_OFFSET = 2.dp
+// A borderless control's ring spans 0dp to 2dp inside its edge.
+private val EDGE_RING = 1.dp
+
+// An outlined control's ring spans 3dp to 5dp inside its edge, clear of even a strong 2dp outline.
+private val INSET_RING = 4.dp
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -42,57 +48,92 @@ class RisoFocusRingTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val colors = mutableStateOf(RisoColors())
+
     @Test
-    fun linkShowsRingOnlyWhileFocused() {
-        assertRingFollowsFocus { focusModifier ->
+    fun linkShowsRingAlongItsEdgeOnlyWhileFocused() {
+        assertRingFollowsFocus(ringDepth = EDGE_RING) { focusModifier ->
             RisoLink(text = "Help", onClick = {}, modifier = focusModifier)
         }
     }
 
     @Test
-    fun strongButtonShowsRingOutsideItsOwnOutline() {
-        assertRingFollowsFocus { focusModifier ->
+    fun strongButtonShowsRingInsideItsOwnOutline() {
+        assertRingFollowsFocus(ringDepth = INSET_RING) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier, emphasis = RisoButtonEmphasis.Strong) {
                 Text("Save")
             }
         }
     }
 
-    private fun assertRingFollowsFocus(control: @Composable (Modifier) -> Unit) {
-        lateinit var inputModeManager: InputModeManager
-        val controlFocus = FocusRequester()
-        val otherFocus = FocusRequester()
+    @Test
+    fun tightCardDoesNotClipTheRing() {
+        assertRingFollowsFocus(ringDepth = INSET_RING) { focusModifier ->
+            RisoCard {
+                RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
+            }
+        }
+    }
+
+    @Test
+    fun ringSurvivesAThemeChangeWhileFocused() {
+        showFocusable { focusModifier ->
+            RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
+        }.focusControl()
+
+        composeRule.runOnIdle { colors.value = RisoColors(accent = Color.Red) }
+
+        composeRule.onNodeWithTag("control").assertIsFocused()
+        assertEquals(Color.Red, ringPixel(INSET_RING))
+    }
+
+    private fun assertRingFollowsFocus(ringDepth: Dp, control: @Composable (Modifier) -> Unit) {
+        val focus = showFocusable(control)
+        focus.focusControl()
+
+        assertTrue("ring missing while focused", ringPixel(ringDepth).luminance() < DARK_LUMINANCE)
+
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        composeRule.onNodeWithTag("control").assertIsNotFocused()
+
+        assertFalse("ring still drawn after focus moved on", ringPixel(ringDepth).luminance() < DARK_LUMINANCE)
+    }
+
+    private fun showFocusable(control: @Composable (Modifier) -> Unit): Focus {
+        val focus = Focus(control = FocusRequester(), other = FocusRequester())
         composeRule.setContent {
-            inputModeManager = LocalInputModeManager.current
-            RisoTheme {
+            focus.inputModeManager = LocalInputModeManager.current
+            RisoTheme(colors = colors.value) {
                 Row(
-                    modifier = Modifier.testTag("frame").background(Color.White).padding(FRAME_PADDING),
+                    modifier = Modifier.background(Color.White).padding(FRAME_PADDING),
                     horizontalArrangement = Arrangement.spacedBy(FRAME_PADDING),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    control(Modifier.focusRequester(controlFocus).testTag("control"))
-                    RisoButton(onClick = {}, modifier = Modifier.focusRequester(otherFocus)) { Text("Other") }
+                    control(Modifier.focusRequester(focus.control).testTag("control"))
+                    RisoButton(onClick = {}, modifier = Modifier.focusRequester(focus.other)) { Text("Other") }
                 }
             }
         }
-        composeRule.runOnIdle {
-            inputModeManager.requestInputMode(InputMode.Keyboard)
-            controlFocus.requestFocus()
-        }
-        composeRule.onNodeWithTag("control").assertIsFocused()
-
-        assertTrue("ring missing while focused", ringPixelIsDark())
-
-        composeRule.runOnIdle { otherFocus.requestFocus() }
-        composeRule.onNodeWithTag("control").assertIsNotFocused()
-
-        assertFalse("ring still drawn after focus moved on", ringPixelIsDark())
+        return focus
     }
 
-    private fun ringPixelIsDark(): Boolean {
-        val pixels = composeRule.onNodeWithTag("frame").captureToImage().toPixelMap()
-        val x = with(composeRule.density) { (FRAME_PADDING - RING_OFFSET).roundToPx() }
-        return pixels[x, pixels.height / 2].luminance() < DARK_LUMINANCE
+    private fun Focus.focusControl() {
+        composeRule.runOnIdle {
+            inputModeManager.requestInputMode(InputMode.Keyboard)
+            control.requestFocus()
+        }
+        composeRule.onNodeWithTag("control").assertIsFocused()
+    }
+
+    // Samples the control's own pixels at the horizontal center, ringDepth below its top edge.
+    private fun ringPixel(ringDepth: Dp): Color {
+        val pixels = composeRule.onNodeWithTag("control").captureToImage().toPixelMap()
+        val y = with(composeRule.density) { ringDepth.roundToPx() }
+        return pixels[pixels.width / 2, y]
+    }
+
+    private class Focus(val control: FocusRequester, val other: FocusRequester) {
+        lateinit var inputModeManager: InputModeManager
     }
 
     private companion object {

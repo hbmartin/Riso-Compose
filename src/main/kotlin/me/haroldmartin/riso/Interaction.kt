@@ -6,9 +6,11 @@ import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -22,47 +24,61 @@ import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 // Clickable without ripple, since e-ink panels cannot animate feedback. Keyboard and D-pad focus draws a static ring
-// outside the bounds, so callers must not clip before this modifier.
+// inside the bounds, so clipping containers can't hide it. Pass outlined = true for a control that draws its own
+// outline, so the ring sits inside that outline instead of on top of it.
 @Composable
 internal fun Modifier.risoClickable(
     enabled: Boolean = true,
     role: Role? = null,
-    onClickLabel: String? = null,
     shape: Shape = RisoTheme.shapes.control,
+    outlined: Boolean = false,
     onClick: () -> Unit,
 ): Modifier = clickable(
     interactionSource = remember { MutableInteractionSource() },
-    indication = rememberRisoFocusIndication(shape),
+    indication = rememberRisoFocusIndication(shape = shape, outlined = outlined),
     enabled = enabled,
     role = role,
-    onClickLabel = onClickLabel,
     onClick = onClick,
 )
 
-// The focus ring every interactive component shares: an outline of the accent color, separated from the control's own
-// outline by a gap, so it stays distinct from strong borders, which mean selection or emphasis.
+// The focus ring every interactive component shares, in the accent color. On an outlined control it is inset past the
+// strongest outline with a gap, so it stays distinct from strong borders, which mean selection or emphasis. On a
+// borderless control it runs along the edge.
 @Composable
-internal fun rememberRisoFocusIndication(shape: Shape = RisoTheme.shapes.control): RisoFocusIndication {
-    val color = RisoTheme.colors.accent
-    val width = RisoTheme.borders.strong
-    val gap = RisoTheme.borders.standard
-    return remember(color, width, gap, shape) {
-        RisoFocusIndication(color = color, width = width, gap = gap, shape = shape)
-    }
+internal fun rememberRisoFocusIndication(
+    shape: Shape = RisoTheme.shapes.control,
+    outlined: Boolean = false,
+): IndicationNodeFactory {
+    val borders = RisoTheme.borders
+    val style = rememberUpdatedState(
+        RisoFocusIndication.Style(
+            color = RisoTheme.colors.accent,
+            width = borders.strong,
+            inset = if (outlined) borders.strong + borders.standard else 0.dp,
+            shape = shape,
+        ),
+    )
+    return remember { RisoFocusIndication(style) }
 }
 
-internal data class RisoFocusIndication(val color: Color, val width: Dp, val gap: Dp, val shape: Shape) :
-    IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode =
-        FocusRingNode(interactionSource = interactionSource, ring = this)
+// Each remembered instance is its own indication, so clickable keeps the same node, and with it the focus state, while
+// the theme changes the style. The node reads the style during draw, so a change only redraws it.
+internal class RisoFocusIndication(private val style: State<Style>) : IndicationNodeFactory {
+    data class Style(val color: Color, val width: Dp, val inset: Dp, val shape: Shape)
 
-    private class FocusRingNode(
-        private val interactionSource: InteractionSource,
-        private val ring: RisoFocusIndication,
-    ) : Modifier.Node(),
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        FocusRingNode(interactionSource = interactionSource, style = style)
+
+    override fun equals(other: Any?): Boolean = this === other
+
+    override fun hashCode(): Int = System.identityHashCode(this)
+
+    private class FocusRingNode(private val interactionSource: InteractionSource, private val style: State<Style>) :
+        Modifier.Node(),
         DrawModifierNode {
         // Reading this state in draw() makes focus changes redraw the node.
         private var isFocused by mutableStateOf(false)
@@ -85,14 +101,13 @@ internal data class RisoFocusIndication(val color: Color, val width: Dp, val gap
         override fun ContentDrawScope.draw() {
             drawContent()
             if (!isFocused) return
+            val ring = style.value
             val strokeWidth = ring.width.toPx()
-            val offset = ring.gap.toPx() + strokeWidth / 2
-            val outline = ring.shape.createOutline(
-                size = Size(width = size.width + offset * 2, height = size.height + offset * 2),
-                layoutDirection = layoutDirection,
-                density = this,
-            )
-            translate(left = -offset, top = -offset) {
+            val offset = ring.inset.toPx() + strokeWidth / 2
+            val ringSize = Size(width = size.width - offset * 2, height = size.height - offset * 2)
+            if (ringSize.minDimension <= 0f) return
+            val outline = ring.shape.createOutline(size = ringSize, layoutDirection = layoutDirection, density = this)
+            translate(left = offset, top = offset) {
                 drawOutline(outline = outline, color = ring.color, style = Stroke(width = strokeWidth))
             }
         }

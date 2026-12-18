@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
@@ -159,9 +160,16 @@ private fun ColorSwatch(color: Color, description: String, selected: Boolean, en
     Box(
         modifier = Modifier
             .size(RisoTheme.layout.minimumTouchTarget)
-            .background(color, shape)
+            .clip(shape)
+            .background(color)
             .border(borderWidth, outline, shape)
-            .risoClickable(enabled = enabled, role = Role.RadioButton, shape = shape, onClick = onClick)
+            .risoClickable(
+                enabled = enabled,
+                role = Role.RadioButton,
+                shape = shape,
+                outlined = true,
+                onClick = onClick,
+            )
             .semantics {
                 contentDescription = description
                 this.selected = selected
@@ -185,11 +193,18 @@ private fun RandomSwatch(selected: Boolean, enabled: Boolean, onClick: () -> Uni
     val shape = RisoTheme.shapes.control
     Row(
         modifier = Modifier
-            .height(RisoTheme.layout.minimumTouchTarget)
+            .heightIn(min = RisoTheme.layout.minimumTouchTarget)
             .widthIn(min = RisoTheme.layout.minimumTouchTarget)
-            .background(RisoTheme.colors.surface, shape)
+            .clip(shape)
+            .background(RisoTheme.colors.surface)
             .border(borderWidth, outline, shape)
-            .risoClickable(enabled = enabled, role = Role.RadioButton, shape = shape, onClick = onClick)
+            .risoClickable(
+                enabled = enabled,
+                role = Role.RadioButton,
+                shape = shape,
+                outlined = true,
+                onClick = onClick,
+            )
             .semantics {
                 contentDescription = description
                 this.selected = selected

@@ -44,7 +44,8 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   primary constructor property with `@property`.
 - Public state belongs to callers. Components take a value and a change callback; only presentational disclosure
   (`RisoExpandableSection`'s convenience overload) keeps its own state.
-- Interactive components use the internal `risoClickable` (no ripple; a static focus ring drawn outside the bounds,
-  so don't clip before it), keep the `minimumTouchTarget`, and never convey state with the accent color alone.
+- Interactive components use the internal `risoClickable` (no ripple; a static focus ring drawn inside the bounds),
+  keep the `minimumTouchTarget`, and never convey state with the accent color alone. A control that draws its own
+  outline passes `outlined = true`, so the ring is inset past that outline.
 - String resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.

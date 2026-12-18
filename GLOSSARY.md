@@ -28,7 +28,8 @@ The minimum interactive area every control keeps, regardless of how small it is 
 _Avoid_: hit area
 
 **Focus ring**:
-The static outline drawn just outside a control while it has keyboard or D-pad focus.
+The static outline drawn inside a control while it has keyboard or D-pad focus: inset from the outline of a control
+that has one, and along the edge of a borderless row or link.
 _Avoid_: focus indicator, highlight
 
 ### Components
