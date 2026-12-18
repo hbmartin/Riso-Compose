@@ -7,6 +7,8 @@ import org.junit.Test
 
 private const val MINIMUM_TEXT_CONTRAST = 4.5f
 
+private const val MINIMUM_FOCUS_CONTRAST = 3f
+
 class RisoThemeTest {
     @Test
     fun `default content and disabled colors contrast with the surface`() {
@@ -40,6 +42,18 @@ class RisoThemeTest {
         RisoPaletteColor.entries.forEach { paletteColor ->
             val contrast = contrastRatio(checkColorFor(paletteColor.color), paletteColor.color)
             assertTrue("$paletteColor check contrast is $contrast", contrast >= MINIMUM_TEXT_CONTRAST)
+        }
+    }
+
+    @Test
+    fun `focus ring stands out on every palette color, whatever the accent`() {
+        val accents = listOf(RisoThemeDefaults.colors.accent) + RisoPaletteColor.entries.map(RisoPaletteColor::color)
+        accents.forEach { accent ->
+            RisoPaletteColor.entries.forEach { paletteColor ->
+                val ring = focusRingColorOn(accent = accent, fill = paletteColor.color)
+                val contrast = contrastRatio(ring, paletteColor.color)
+                assertTrue("$accent ring on $paletteColor has contrast $contrast", contrast >= MINIMUM_FOCUS_CONTRAST)
+            }
         }
     }
 }

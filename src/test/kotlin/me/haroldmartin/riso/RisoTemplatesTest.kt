@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -25,6 +26,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
@@ -217,6 +220,24 @@ class RisoTemplatesTest {
     }
 
     @Test
+    fun pickerDialogTakesASmallerSizeFromTheCaller() {
+        composeRule.setContent {
+            RisoTheme(layout = RisoLayoutTokens(dialogMaxWidth = 200.dp)) {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = { Text("Choose item") },
+                    primaryPane = {},
+                    modifier = Modifier.width(120.dp).height(160.dp).testTag("picker"),
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("picker")
+            .assertWidthIsEqualTo(120.dp)
+            .assertHeightIsEqualTo(160.dp)
+    }
+
+    @Test
     fun pickerDialogDismissesOnAnOutsideTapEvenWhenTheCallerFillsMaxSize() {
         val fillsMaxSize = mutableStateOf(false)
         var dismissals = 0
@@ -320,6 +341,26 @@ class RisoTemplatesTest {
         val last = composeRule.onNodeWithTag("last").getBoundsInRoot()
         val action = composeRule.onNodeWithTag("action").getBoundsInRoot()
         assertTrue("$last overlaps $action", last.bottom <= action.top)
+    }
+
+    @Test
+    fun shortScaffoldKeepsTheActionAtFullSize() {
+        composeRule.setContent {
+            RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                Box(modifier = Modifier.size(width = 300.dp, height = 50.dp)) {
+                    RisoScaffold(
+                        floatingActionButton = {
+                            RisoFloatingActionButton(onClick = {}, modifier = Modifier.testTag("action")) {
+                                Text("Add")
+                            }
+                        },
+                        primaryPane = { Text("Pane") },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("action").assertHeightIsAtLeast(48.dp)
     }
 
     @Test
