@@ -1,6 +1,7 @@
 package me.haroldmartin.riso
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +44,16 @@ class RisoThemeTest {
             val contrast = contrastRatio(checkColorFor(paletteColor.color), paletteColor.color)
             assertTrue("$paletteColor check contrast is $contrast", contrast >= MINIMUM_TEXT_CONTRAST)
         }
+    }
+
+    @Test
+    fun `contrast accepts colors outside RGB color spaces`() {
+        assertEquals(21f, contrastRatio(Color.Black.convert(ColorSpaces.CieLab), Color.White), 0.1f)
+    }
+
+    @Test
+    fun `focus ring keeps the accent when the fill is unknown`() {
+        assertEquals(Color.Black, focusRingColorOn(accent = Color.Black, fill = Color.Unspecified))
     }
 
     @Test

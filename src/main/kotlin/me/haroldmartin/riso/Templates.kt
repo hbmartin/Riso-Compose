@@ -242,7 +242,8 @@ private fun ScaffoldPane(scroll: Boolean, content: @Composable () -> Unit) {
  *
  * The dialog takes [RisoLayoutTokens.dialogWidthFraction] of the window's width, up to
  * [RisoLayoutTokens.dialogMaxWidth], and [RisoLayoutTokens.dialogHeightFraction] of its height. A tap outside its
- * outline calls [onDismissRequest].
+ * outline calls [onDismissRequest]. The actions keep their room ahead of the panes, and scroll when a small dialog
+ * can't show every wrapped row of them.
  *
  * @param onDismissRequest Called when the user dismisses the dialog, including by tapping outside it.
  * @param title The dialog's title.
@@ -302,8 +303,12 @@ public fun RisoPickerDialog(
                     primaryPane = primaryPane,
                     secondaryPane = secondaryPane,
                 )
+                // The actions are measured before the panes, so they keep their room; when even that isn't enough,
+                // as in a small picker whose actions wrap, they scroll rather than drop a row.
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .scrollWithinBoundedHeight(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(
                         space = RisoTheme.spacing.small,
                         alignment = Alignment.End,

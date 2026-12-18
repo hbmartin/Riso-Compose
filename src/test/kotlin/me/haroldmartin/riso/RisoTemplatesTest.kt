@@ -37,6 +37,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -235,6 +236,38 @@ class RisoTemplatesTest {
         composeRule.onNodeWithTag("picker")
             .assertWidthIsEqualTo(120.dp)
             .assertHeightIsEqualTo(160.dp)
+    }
+
+    // Text measurement needs native graphics, since whether the actions wrap depends on their real widths.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactPickerKeepsBothActionsReachable() {
+        assertCompactPickerActionsReachable(width = 120.dp, dismiss = "Cancel", confirm = "Done")
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactPickerKeepsLongActionsReachable() {
+        assertCompactPickerActionsReachable(width = 200.dp, dismiss = "Cancel selection", confirm = "Apply selection")
+    }
+
+    private fun assertCompactPickerActionsReachable(width: Dp, dismiss: String, confirm: String) {
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = { Text("Choose item") },
+                    primaryPane = {},
+                    modifier = Modifier.width(width).height(160.dp),
+                    confirmButton = { RisoButton(onClick = {}) { Text(confirm) } },
+                    dismissButton = { RisoButton(onClick = {}) { Text(dismiss) } },
+                )
+            }
+        }
+
+        listOf(dismiss, confirm).forEach { action ->
+            composeRule.onNodeWithText(action).performScrollTo().assertIsDisplayed()
+        }
     }
 
     @Test

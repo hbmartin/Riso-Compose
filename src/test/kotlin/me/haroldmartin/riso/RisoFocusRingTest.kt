@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
@@ -74,6 +75,24 @@ class RisoFocusRingTest {
             RisoCard {
                 RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
             }
+        }
+    }
+
+    // A link paints no fill, so its ring can't know its backdrop and must keep the accent: here, black on the white
+    // host, even though the theme's surface is black too.
+    @Test
+    fun transparentControlKeepsTheAccentOverAnUnknownBackdrop() {
+        colors.value = RisoColors(surface = Color.Black, accent = Color.Black)
+        assertRingFollowsFocus(ringDepth = EDGE_RING) { focusModifier ->
+            RisoLink(text = "Help", onClick = {}, modifier = focusModifier)
+        }
+    }
+
+    @Test
+    fun accentInANonRgbColorSpaceStillDrawsTheRing() {
+        colors.value = RisoColors(accent = Color.Black.convert(ColorSpaces.CieLab))
+        assertRingFollowsFocus(ringDepth = INSET_RING) { focusModifier ->
+            RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
         }
     }
 

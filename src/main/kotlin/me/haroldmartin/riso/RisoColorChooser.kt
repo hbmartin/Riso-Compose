@@ -4,7 +4,6 @@
 package me.haroldmartin.riso
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -25,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -33,7 +30,6 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
 
 /**
  * Riso's nine fixed, named palette colors.
@@ -243,23 +239,3 @@ private fun SelectedCheckmark(color: Color) {
         color = color,
     )
 }
-
-// FlowRow leaves out the rows that don't fit a bounded height, so scroll within that height instead. A scroll container
-// can't take an unbounded height, as inside a scrolling pane, so there it gets a finite one it never fills: it is then
-// exactly as tall as its content and has nothing to scroll. No overscroll, since e-ink can't animate a stretch.
-private fun Modifier.scrollWithinBoundedHeight(state: ScrollState): Modifier = this
-    .layout { measurable, constraints ->
-        val finiteConstraints = if (constraints.hasBoundedHeight) {
-            constraints
-        } else {
-            Constraints.fitPrioritizingWidth(
-                minWidth = constraints.minWidth,
-                maxWidth = constraints.maxWidth,
-                minHeight = constraints.minHeight,
-                maxHeight = Constraints.Infinity - 1,
-            )
-        }
-        val placeable = measurable.measure(finiteConstraints)
-        layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
-    }
-    .verticalScroll(state = state, overscrollEffect = null)

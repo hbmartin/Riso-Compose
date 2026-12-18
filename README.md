@@ -81,7 +81,8 @@ the scaffold's scroll position, so hoist anything else it must keep.
 `RisoScaffold` docks its action at the bottom end, below the panes, so pane content never sits underneath it. It
 scrolls each pane by default; pass `scrollPanes = false` when a pane scrolls itself, for example with a `LazyColumn`.
 `RisoPickerDialog` leaves a margin around its outline, and tapping there dismisses it. Its modifier can make it
-smaller, but not larger than that margin allows. Its actions wrap onto another line when they don't fit side by side.
+smaller, but not larger than that margin allows. Its actions wrap onto another line when they don't fit side by side,
+and scroll when a small dialog can't show every line.
 `RisoColorChooser` scrolls when it gets less height than its rows need, so every choice stays reachable at large text
 sizes.
 
