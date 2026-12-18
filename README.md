@@ -10,6 +10,27 @@ dependencies {
 }
 ```
 
+Snapshots of `main` are published to Maven Central's snapshot repository:
+
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        maven("https://central.sonatype.com/repository/maven-snapshots/") {
+            mavenContent {
+                snapshotsOnly()
+                includeGroup("me.haroldmartin")
+            }
+        }
+    }
+}
+
+// build.gradle.kts
+dependencies {
+    implementation("me.haroldmartin:riso-compose:0.1.0-SNAPSHOT")
+}
+```
+
 Riso exposes Compose UI, Foundation and Material 3 as API dependencies. It requires `compileSdk` 37.1 or later and
 supports `minSdk` 23.
 
