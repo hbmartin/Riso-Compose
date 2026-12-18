@@ -22,7 +22,9 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -87,6 +89,34 @@ class RisoFocusRingTest {
         assertEquals(Color.Red, ringPixel(INSET_RING))
     }
 
+    @Test
+    fun ringStandsOutOnADarkSwatch() {
+        assertSwatchRingStandsOut(swatch = "Black", fill = RisoPaletteColor.Black.color, accent = RisoColors().accent)
+    }
+
+    @Test
+    fun ringStandsOutOnASwatchMatchingTheAccent() {
+        val red = RisoPaletteColor.Red.color
+        assertSwatchRingStandsOut(swatch = "Red", fill = red, accent = red)
+    }
+
+    private fun assertSwatchRingStandsOut(swatch: String, fill: Color, accent: Color) {
+        lateinit var inputModeManager: InputModeManager
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            RisoTheme(colors = RisoColors(accent = accent)) {
+                RisoColorChooser(selection = null, onSelectionChange = {})
+            }
+        }
+        composeRule.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithContentDescription(swatch).requestFocus().assertIsFocused()
+
+        val pixels = composeRule.onNodeWithContentDescription(swatch).captureToImage().toPixelMap()
+        val ring = pixels[pixels.width / 2, with(composeRule.density) { INSET_RING.roundToPx() }]
+        val contrast = contrastRatio(ring, fill)
+        assertTrue("ring on $swatch has contrast $contrast", contrast >= MINIMUM_FOCUS_CONTRAST)
+    }
+
     private fun assertRingFollowsFocus(ringDepth: Dp, control: @Composable (Modifier) -> Unit) {
         val focus = showFocusable(control)
         focus.focusControl()
@@ -138,5 +168,8 @@ class RisoFocusRingTest {
 
     private companion object {
         const val DARK_LUMINANCE = 0.5f
+
+        // WCAG's minimum contrast for a focus indicator against the colors next to it.
+        const val MINIMUM_FOCUS_CONTRAST = 3f
     }
 }

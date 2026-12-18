@@ -28,35 +28,36 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 // Clickable without ripple, since e-ink panels cannot animate feedback. Keyboard and D-pad focus draws a static ring
-// inside the bounds, so clipping containers can't hide it. Pass outlined = true for a control that draws its own
-// outline, so the ring sits inside that outline instead of on top of it.
+// inside the bounds, so clipping containers can't hide it. A control that draws its own outline or fill passes an
+// indication made for it. Apply this before any clip, so the whole layout bounds stay touchable.
 @Composable
 internal fun Modifier.risoClickable(
     enabled: Boolean = true,
     role: Role? = null,
-    shape: Shape = RisoTheme.shapes.control,
-    outlined: Boolean = false,
+    indication: IndicationNodeFactory = rememberRisoFocusIndication(),
     onClick: () -> Unit,
 ): Modifier = clickable(
     interactionSource = remember { MutableInteractionSource() },
-    indication = rememberRisoFocusIndication(shape = shape, outlined = outlined),
+    indication = indication,
     enabled = enabled,
     role = role,
     onClick = onClick,
 )
 
-// The focus ring every interactive component shares, in the accent color. On an outlined control it is inset past the
-// strongest outline with a gap, so it stays distinct from strong borders, which mean selection or emphasis. On a
-// borderless control it runs along the edge.
+// The focus ring every interactive component shares. On an outlined control it is inset past the strongest outline
+// with a gap, so it stays distinct from strong borders, which mean selection or emphasis. On a borderless control it
+// runs along the edge. It is drawn over the control's fill, in the accent color unless that doesn't stand out from the
+// fill.
 @Composable
 internal fun rememberRisoFocusIndication(
     shape: Shape = RisoTheme.shapes.control,
     outlined: Boolean = false,
+    fill: Color = RisoTheme.colors.surface,
 ): IndicationNodeFactory {
     val borders = RisoTheme.borders
     val style = rememberUpdatedState(
         RisoFocusIndication.Style(
-            color = RisoTheme.colors.accent,
+            color = focusRingColorOn(accent = RisoTheme.colors.accent, fill = fill),
             width = borders.strong,
             inset = if (outlined) borders.strong + borders.standard else 0.dp,
             shape = shape,

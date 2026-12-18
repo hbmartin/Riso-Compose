@@ -25,14 +25,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
-import androidx.compose.ui.semantics.hintText
 import androidx.compose.ui.semantics.semantics
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline. An error shows a
  * strong outline and is announced on the editable field with [supportingText], or with a generic localized message
- * when there is none. The label is the editable field's accessibility hint, so it is announced whether or not the field
- * has text.
+ * when there is none. The label is announced as part of the editable field.
  *
  * @param state Holds the text and selection. Create it with `rememberTextFieldState()`.
  * @param modifier The modifier applied to the whole field, including its label and supporting text.
@@ -70,10 +68,7 @@ public fun RisoTextField(
     BasicTextField(
         state = state,
         // The decorated field is one semantics node, so the editable text, label and error are announced together.
-        modifier = modifier.semantics {
-            if (label != null) hintText = label
-            if (errorMessage != null) error(errorMessage)
-        },
+        modifier = modifier.semantics { if (errorMessage != null) error(errorMessage) },
         enabled = enabled,
         inputTransformation = inputTransformation,
         textStyle = RisoTheme.typography.body.copy(color = contentColor),

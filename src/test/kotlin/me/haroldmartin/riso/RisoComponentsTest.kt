@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -36,6 +37,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
@@ -224,7 +226,7 @@ class RisoComponentsTest {
     }
 
     @Test
-    fun textFieldExposesItsLabelAsTheAccessibilityHint() {
+    fun textFieldExposesItsLabelOnce() {
         lateinit var view: View
         composeRule.setContent {
             view = LocalView.current
@@ -244,17 +246,24 @@ class RisoComponentsTest {
             }
         }
 
+        // TalkBack reads a focusable node together with the nodes inside it, so count the label across all of them.
         listOf("empty" to "", "filled" to "5").forEach { (tag, text) ->
-            val id = composeRule.onNodeWithTag(tag).fetchSemanticsNode().id
-            val info = composeRule.runOnIdle {
-                checkNotNull(view.accessibilityNodeProvider).createAccessibilityNodeInfo(id)
+            val field = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+            val infos = composeRule.runOnIdle {
+                val provider = checkNotNull(view.accessibilityNodeProvider)
+                field.selfAndDescendants().mapNotNull { node -> provider.createAccessibilityNodeInfo(node.id) }
             }
-            checkNotNull(info)
-            assertTrue("$tag field isn't editable", info.isEditable)
-            assertEquals("$tag field's hint", "Page count", info.hintText?.toString())
-            assertEquals("$tag field's text", text, info.text?.toString().orEmpty())
+            val fieldInfo = infos.first()
+            assertTrue("$tag field isn't editable", fieldInfo.isEditable)
+            assertEquals("$tag field's text", text, fieldInfo.text?.toString().orEmpty())
+            val labels = infos.flatMap { info -> listOf(info.hintText, info.text, info.contentDescription) }
+                .count { announced -> announced?.toString() == "Page count" }
+            assertEquals("$tag field's label is announced $labels times", 1, labels)
         }
     }
+
+    private fun SemanticsNode.selfAndDescendants(): List<SemanticsNode> =
+        listOf(this) + children.flatMap { child -> child.selfAndDescendants() }
 
     @Test
     fun stepperClampsWithoutOverflowing() {
@@ -313,7 +322,7 @@ class RisoComponentsTest {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density = density.density, fontScale = 2f)) {
                 RisoTheme {
-                    // One swatch per row is taller than the window, and FlowRow drops the rows that don't fit.
+                    // Inside a scrolling container the chooser takes every row's height instead of scrolling itself.
                     Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         RisoColorChooser(
                             selection = RisoColorChoice.Random,
@@ -336,6 +345,28 @@ class RisoComponentsTest {
         val swatchBounds = Rect(offset = swatch.positionInRoot, size = swatch.size.toSize())
         val labelBounds = Rect(offset = label.positionInRoot, size = label.size.toSize())
         assertTrue("$labelBounds spills out of $swatchBounds", swatchBounds.intersect(labelBounds) == labelBounds)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun boundedChooserKeepsEveryChoiceReachableWithLargeText() {
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density = density.density, fontScale = 2f)) {
+                RisoTheme {
+                    RisoColorChooser(
+                        selection = null,
+                        onSelectionChange = {},
+                        modifier = Modifier.size(width = 112.dp, height = 330.dp),
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Random")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
     }
 
     @Test

@@ -80,10 +80,15 @@ public fun RisoButton(
                 minWidth = RisoTheme.layout.minimumTouchTarget,
                 minHeight = RisoTheme.layout.minimumTouchTarget,
             )
+            .risoClickable(
+                enabled = enabled,
+                role = role,
+                indication = rememberRisoFocusIndication(shape = shape, outlined = true, fill = colors.surface),
+                onClick = onClick,
+            )
             .clip(shape)
             .background(colors.surface)
             .border(borderWidth, borderColor, shape)
-            .risoClickable(enabled = enabled, role = role, shape = shape, outlined = true, onClick = onClick)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

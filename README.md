@@ -41,7 +41,8 @@ Riso exposes Compose UI, Foundation and Material 3 as API dependencies. It requi
 - Components draw no ripple, elevation, shadow, or authored transition animation. Keyboard and D-pad focus is a
   static focus ring drawn inside the control: inset from an outlined control's edge, so it stays distinct from the
   strong outline that marks selection and emphasis, and along the edge of borderless rows and links. Because it never
-  leaves the control's bounds, cards and other clipping containers can't hide it.
+  leaves the control's bounds, cards and other clipping containers can't hide it. It uses the accent color, or black
+  or white where the accent wouldn't stand out from the control's fill, such as on a dark swatch.
 - Direct interaction remains intact, including scrolling, text entry, focus, and IME behavior.
 - Controls use opaque colors, persistent outlines, and at least 48dp touch targets.
 - Callers own public state. Built-in state is limited to presentational disclosure.
@@ -79,8 +80,10 @@ the scaffold's scroll position, so hoist anything else it must keep.
 
 `RisoScaffold` docks its action at the bottom end, below the panes, so pane content never sits underneath it. It
 scrolls each pane by default; pass `scrollPanes = false` when a pane scrolls itself, for example with a `LazyColumn`.
-`RisoPickerDialog` leaves a margin around its outline, and tapping there dismisses it. Its actions wrap onto another
-line when they don't fit side by side.
+`RisoPickerDialog` leaves a margin around its outline, and tapping there dismisses it. Its modifier can make it
+smaller, but not larger than that margin allows. Its actions wrap onto another line when they don't fit side by side.
+`RisoColorChooser` scrolls when it gets less height than its rows need, so every choice stays reachable at large text
+sizes.
 
 The vocabulary used throughout the API is defined in [GLOSSARY.md](GLOSSARY.md). API docs are published at
 <https://hbmartin.github.io/Riso-Compose/>.

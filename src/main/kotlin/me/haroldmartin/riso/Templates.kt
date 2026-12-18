@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
-import androidx.compose.ui.unit.offset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlin.math.roundToInt
@@ -275,14 +274,16 @@ public fun RisoPickerDialog(
         // The surface is the dialog's only content, so the window around it counts as outside the dialog.
         val layout = RisoTheme.layout
         RisoSurface(
-            // Size first, so the caller's modifier, even fillMaxSize(), works within the capped size.
+            // Bound the size first, so the caller's modifier, even fillMaxSize(), works within the capped size and can
+            // still ask for a smaller surface. The surface fills whatever room is left.
             modifier = Modifier
                 .fractionOfWindow(
                     widthFraction = layout.dialogWidthFraction,
                     heightFraction = layout.dialogHeightFraction,
                     maxWidth = layout.dialogMaxWidth,
                 )
-                .then(modifier),
+                .then(modifier)
+                .fillMaxSize(),
             borderWidth = RisoTheme.borders.strong,
         ) {
             Column(
@@ -325,18 +326,19 @@ private fun Modifier.fractionOfWindow(widthFraction: Float, heightFraction: Floa
             minOf(a = (constraints.maxWidth * widthFraction).roundToInt(), b = maxWidth.roundToPx()),
         )
         val height = constraints.constrainHeight((constraints.maxHeight * heightFraction).roundToInt())
-        val placeable = measurable.measure(Constraints.fixed(width = width, height = height))
+        val placeable = measurable.measure(Constraints(maxWidth = width, maxHeight = height))
         layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
     }
 
 // Puts a gap above the content, but only when the content takes up space, so an action slot that draws nothing
-// doesn't shrink the panes.
+// doesn't shrink the panes. The content is measured first and the gap takes only the room left, so a short scaffold
+// never squeezes the action below its own size.
 private fun Modifier.gapAboveUnlessEmpty(gap: Dp): Modifier = layout { measurable, constraints ->
-    val gapPx = gap.roundToPx()
-    val placeable = measurable.measure(constraints.offset(vertical = -gapPx))
-    if (placeable.height == 0) {
-        layout(width = placeable.width, height = 0) { placeable.place(x = 0, y = 0) }
-    } else {
-        layout(width = placeable.width, height = placeable.height + gapPx) { placeable.place(x = 0, y = gapPx) }
-    }
+    val placeable = measurable.measure(constraints)
+    val gapPx = when {
+        placeable.height == 0 -> 0
+        constraints.hasBoundedHeight -> gap.roundToPx().coerceAtMost(constraints.maxHeight - placeable.height)
+        else -> gap.roundToPx()
+    }.coerceAtLeast(0)
+    layout(width = placeable.width, height = placeable.height + gapPx) { placeable.place(x = 0, y = gapPx) }
 }

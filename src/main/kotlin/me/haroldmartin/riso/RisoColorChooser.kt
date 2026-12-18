@@ -4,6 +4,7 @@
 package me.haroldmartin.riso
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -22,7 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -30,6 +33,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 
 /**
  * Riso's nine fixed, named palette colors.
@@ -108,7 +112,7 @@ public fun RisoPaletteColor.displayName(): String = stringResource(labelResource
 
 /**
  * A wrapping grid of palette swatches, plus an optional Random swatch. The selected swatch shows a check and a strong
- * accent outline.
+ * accent outline. Given less height than its rows need, the grid scrolls, so every choice stays reachable.
  *
  * @param selection The current choice, or `null` when nothing is selected.
  * @param onSelectionChange Called with the choice the user clicks.
@@ -125,7 +129,9 @@ public fun RisoColorChooser(
     showRandom: Boolean = true,
 ) {
     FlowRow(
-        modifier = modifier.selectableGroup(),
+        modifier = modifier
+            .scrollWithinBoundedHeight(rememberScrollState())
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
         verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
     ) {
@@ -160,21 +166,20 @@ private fun ColorSwatch(color: Color, description: String, selected: Boolean, en
     Box(
         modifier = Modifier
             .size(RisoTheme.layout.minimumTouchTarget)
-            .clip(shape)
-            .background(color)
-            .border(borderWidth, outline, shape)
             .risoClickable(
                 enabled = enabled,
                 role = Role.RadioButton,
-                shape = shape,
-                outlined = true,
+                indication = rememberRisoFocusIndication(shape = shape, outlined = true, fill = color),
                 onClick = onClick,
             )
             .semantics {
                 contentDescription = description
                 this.selected = selected
                 if (!enabled) disabled()
-            },
+            }
+            .clip(shape)
+            .background(color)
+            .border(borderWidth, outline, shape),
         contentAlignment = Alignment.Center,
     ) {
         if (selected) SelectedCheckmark(checkColorFor(color))
@@ -195,14 +200,14 @@ private fun RandomSwatch(selected: Boolean, enabled: Boolean, onClick: () -> Uni
         modifier = Modifier
             .heightIn(min = RisoTheme.layout.minimumTouchTarget)
             .widthIn(min = RisoTheme.layout.minimumTouchTarget)
-            .clip(shape)
-            .background(RisoTheme.colors.surface)
-            .border(borderWidth, outline, shape)
             .risoClickable(
                 enabled = enabled,
                 role = Role.RadioButton,
-                shape = shape,
-                outlined = true,
+                indication = rememberRisoFocusIndication(
+                    shape = shape,
+                    outlined = true,
+                    fill = RisoTheme.colors.surface,
+                ),
                 onClick = onClick,
             )
             .semantics {
@@ -210,6 +215,9 @@ private fun RandomSwatch(selected: Boolean, enabled: Boolean, onClick: () -> Uni
                 this.selected = selected
                 if (!enabled) disabled()
             }
+            .clip(shape)
+            .background(RisoTheme.colors.surface)
+            .border(borderWidth, outline, shape)
             .padding(horizontal = RisoTheme.spacing.small),
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
         verticalAlignment = Alignment.CenterVertically,
@@ -236,19 +244,22 @@ private fun SelectedCheckmark(color: Color) {
     )
 }
 
-// Black or white, whichever contrasts more with the swatch.
-internal fun checkColorFor(swatch: Color): Color =
-    if (contrastRatio(first = Color.Black, second = swatch) >= contrastRatio(first = Color.White, second = swatch)) {
-        Color.Black
-    } else {
-        Color.White
+// FlowRow leaves out the rows that don't fit a bounded height, so scroll within that height instead. A scroll container
+// can't take an unbounded height, as inside a scrolling pane, so there it gets a finite one it never fills: it is then
+// exactly as tall as its content and has nothing to scroll. No overscroll, since e-ink can't animate a stretch.
+private fun Modifier.scrollWithinBoundedHeight(state: ScrollState): Modifier = this
+    .layout { measurable, constraints ->
+        val finiteConstraints = if (constraints.hasBoundedHeight) {
+            constraints
+        } else {
+            Constraints.fitPrioritizingWidth(
+                minWidth = constraints.minWidth,
+                maxWidth = constraints.maxWidth,
+                minHeight = constraints.minHeight,
+                maxHeight = Constraints.Infinity - 1,
+            )
+        }
+        val placeable = measurable.measure(finiteConstraints)
+        layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
     }
-
-// The WCAG contrast ratio between two opaque colors, from 1 to 21.
-internal fun contrastRatio(first: Color, second: Color): Float {
-    val lighter = maxOf(a = first.luminance(), b = second.luminance())
-    val darker = minOf(a = first.luminance(), b = second.luminance())
-    return (lighter + LUMINANCE_OFFSET) / (darker + LUMINANCE_OFFSET)
-}
-
-private const val LUMINANCE_OFFSET = 0.05f
+    .verticalScroll(state = state, overscrollEffect = null)
