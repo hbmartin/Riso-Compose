@@ -1,13 +1,18 @@
 package me.haroldmartin.riso
 
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -246,19 +251,65 @@ class RisoComponentsTest {
             }
         }
 
-        // TalkBack reads a focusable node together with the nodes inside it, so count the label across all of them.
         listOf("empty" to "", "filled" to "5").forEach { (tag, text) ->
-            val field = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
-            val infos = composeRule.runOnIdle {
-                val provider = checkNotNull(view.accessibilityNodeProvider)
-                field.selfAndDescendants().mapNotNull { node -> provider.createAccessibilityNodeInfo(node.id) }
-            }
-            val fieldInfo = infos.first()
+            val fieldInfo = accessibilityNodeInfo(view, tag)
             assertTrue("$tag field isn't editable", fieldInfo.isEditable)
             assertEquals("$tag field's text", text, fieldInfo.text?.toString().orEmpty())
-            val labels = infos.flatMap { info -> listOf(info.hintText, info.text, info.contentDescription) }
-                .count { announced -> announced?.toString() == "Page count" }
-            assertEquals("$tag field's label is announced $labels times", 1, labels)
+            assertEquals("$tag field's label", 1, spokenLabelCount(view = view, tag = tag, label = "Page count"))
+        }
+    }
+
+    @Test
+    fun textFieldKeepsItsLabelWhenTheLabelScrollsOutOfView() {
+        lateinit var view: View
+        val state = TextFieldState()
+        val scroll = ScrollState(initial = 0)
+        composeRule.setContent {
+            view = LocalView.current
+            RisoTheme {
+                Column(modifier = Modifier.height(160.dp).verticalScroll(scroll)) {
+                    Spacer(modifier = Modifier.height(200.dp))
+                    RisoTextField(state = state, label = "Page count", modifier = Modifier.testTag("field"))
+                    Spacer(modifier = Modifier.height(400.dp))
+                }
+            }
+        }
+
+        // Scroll the label just out of view, leaving the 48dp input box at the top of the viewport.
+        val field = composeRule.onNodeWithTag("field").fetchSemanticsNode()
+        val offset = with(composeRule.density) { 200.dp.roundToPx() + field.size.height - 48.dp.roundToPx() }
+        composeRule.runOnIdle { scroll.dispatchRawDelta(offset.toFloat()) }
+        composeRule.runOnIdle { assertEquals(offset, scroll.value) }
+
+        assertEquals("empty field's label", 1, spokenLabelCount(view = view, tag = "field", label = "Page count"))
+        composeRule.runOnIdle { state.setTextAndPlaceCursorAtEnd("5") }
+        assertEquals("filled field's label", 1, spokenLabelCount(view = view, tag = "field", label = "Page count"))
+    }
+
+    private fun accessibilityNodeInfo(view: View, tag: String): AccessibilityNodeInfo {
+        val id = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().id
+        return composeRule.runOnIdle {
+            checkNotNull(checkNotNull(view.accessibilityNodeProvider).createAccessibilityNodeInfo(id))
+        }
+    }
+
+    // Counts the label the way TalkBack announces a text field: an edit box is named by its text, or by its content
+    // description while it's empty; its hint is read only while it's empty; then the text of every visible node inside
+    // it is added.
+    private fun spokenLabelCount(view: View, tag: String, label: String): Int {
+        val field = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        return composeRule.runOnIdle {
+            val provider = checkNotNull(view.accessibilityNodeProvider)
+            val fieldInfo = checkNotNull(provider.createAccessibilityNodeInfo(field.id))
+            val isEmpty = fieldInfo.text.isNullOrEmpty()
+            val name = if (isEmpty) fieldInfo.contentDescription else fieldInfo.text
+            val hint = if (isEmpty) fieldInfo.hintText else null
+            val inside = field.children
+                .flatMap { child -> child.selfAndDescendants() }
+                .mapNotNull { node -> provider.createAccessibilityNodeInfo(node.id) }
+                .filter { info -> info.isVisibleToUser }
+                .map { info -> info.contentDescription ?: info.text }
+            (listOf(name, hint) + inside).count { announced -> announced?.toString() == label }
         }
     }
 

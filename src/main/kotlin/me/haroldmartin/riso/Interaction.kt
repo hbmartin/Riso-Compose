@@ -46,13 +46,13 @@ internal fun Modifier.risoClickable(
 
 // The focus ring every interactive component shares. On an outlined control it is inset past the strongest outline
 // with a gap, so it stays distinct from strong borders, which mean selection or emphasis. On a borderless control it
-// runs along the edge. It is drawn over the control's fill, in the accent color unless that doesn't stand out from the
-// fill.
+// runs along the edge. It uses the accent color, unless the control paints a fill the accent doesn't stand out from.
+// Pass fill only for a control that paints it: anything else sits on a backdrop it can't know, and keeps the accent.
 @Composable
 internal fun rememberRisoFocusIndication(
     shape: Shape = RisoTheme.shapes.control,
     outlined: Boolean = false,
-    fill: Color = RisoTheme.colors.surface,
+    fill: Color = Color.Unspecified,
 ): IndicationNodeFactory {
     val borders = RisoTheme.borders
     val style = rememberUpdatedState(

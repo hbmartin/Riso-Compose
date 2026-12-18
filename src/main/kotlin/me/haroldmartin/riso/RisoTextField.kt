@@ -26,11 +26,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline. An error shows a
  * strong outline and is announced on the editable field with [supportingText], or with a generic localized message
- * when there is none. The label is announced as part of the editable field.
+ * when there is none. The label is announced with the editable field whenever its input box is on screen, whether or
+ * not the field has text.
  *
  * @param state Holds the text and selection. Create it with `rememberTextFieldState()`.
  * @param modifier The modifier applied to the whole field, including its label and supporting text.
@@ -114,11 +117,17 @@ private fun TextFieldDecoration(
                 text = label,
                 color = contentColor,
                 style = RisoTheme.typography.label,
-                modifier = Modifier.padding(bottom = RisoTheme.spacing.extraSmall),
+                // The input box carries the label for accessibility instead, so it's announced once.
+                modifier = Modifier
+                    .clearAndSetSemantics {}
+                    .padding(bottom = RisoTheme.spacing.extraSmall),
             )
         }
         Box(
+            // TalkBack names a filled field from its text and adds only the visible text inside it. The label above
+            // can scroll out of view while the box stays visible, so the box itself carries the label.
             modifier = Modifier
+                .labelSemantics(label)
                 .fillMaxWidth()
                 .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
                 .indication(interactionSource, rememberRisoFocusIndication(shape = shape, outlined = true))
@@ -138,3 +147,6 @@ private fun TextFieldDecoration(
         }
     }
 }
+
+private fun Modifier.labelSemantics(label: String?): Modifier =
+    if (label == null) this else semantics { text = AnnotatedString(label) }
