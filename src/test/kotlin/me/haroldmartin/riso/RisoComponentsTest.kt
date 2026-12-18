@@ -3,6 +3,7 @@ package me.haroldmartin.riso
 import android.util.LongSparseArray
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.autofill.AutofillId
 import android.view.translation.TranslationResponseValue
 import android.view.translation.TranslationSpec
 import android.view.translation.ViewTranslationCallback
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -37,6 +39,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -52,6 +55,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -325,44 +329,92 @@ class RisoComponentsTest {
             }
         }
 
-        val responses = LongSparseArray<ViewTranslationResponse>()
-        composeRule.runOnIdle {
-            composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode().selfAndDescendants().forEach { node ->
-                val id = node.id.toLong()
-                view.onCreateVirtualViewTranslationRequests(
-                    longArrayOf(id),
-                    intArrayOf(TranslationSpec.DATA_FORMAT_TEXT),
-                ) { request ->
-                    if (request.getValue(ViewTranslationRequest.ID_TEXT).text?.toString() == "Page count") {
-                        val translation = TranslationResponseValue.Builder(TranslationResponseValue.STATUS_SUCCESS)
-                            .setText("Nombre de pages")
-                            .build()
-                        val response = ViewTranslationResponse.Builder(request.autofillId)
-                            .setValue(ViewTranslationRequest.ID_TEXT, translation)
-                            .build()
-                        responses.put(id, response)
-                    }
-                }
-            }
-        }
-        assertTrue("no translation request for the label", responses.size() > 0)
-        composeRule.runOnIdle { view.onVirtualViewTranslationResponses(responses) }
-
+        val labelId = labelTranslationRequestId(view = view, label = "Page count")
+        translate(view = view, id = labelId, translation = "Nombre de pages")
         composeRule.onNode(
             SemanticsMatcher.expectValue(SemanticsProperties.TextSubstitution, AnnotatedString("Nombre de pages")),
             useUnmergedTree = true,
         ).assertExists()
 
-        // The system calls the view's translation callback, whose getter isn't in the SDK.
-        val callback = View::class.java.getMethod("getViewTranslationCallback").invoke(view) as ViewTranslationCallback
-        composeRule.runOnIdle { callback.onShowTranslation(view) }
+        composeRule.runOnIdle { translationCallback(view).onShowTranslation(view) }
         assertEquals("translated label", 1, spokenLabelCount(view = view, tag = "field", label = "Nombre de pages"))
         assertEquals("original label", 0, spokenLabelCount(view = view, tag = "field", label = "Page count"))
+        // Asked again while the translation shows, the label still offers the original for translation.
+        assertEquals("text to translate", "Page count", translationRequests(view)[labelId])
 
-        composeRule.runOnIdle { callback.onClearTranslation(view) }
+        composeRule.runOnIdle { translationCallback(view).onClearTranslation(view) }
         assertEquals("original label after clearing", 1, spokenLabelCount(view = view, tag = "field", label = "Page count"))
         assertEquals("translation after clearing", 0, spokenLabelCount(view, tag = "field", label = "Nombre de pages"))
     }
+
+    // A translation of the old label can arrive after the label has changed. It must not become the new label's.
+    @Test
+    fun lateTranslationDoesNotReplaceANewLabel() {
+        lateinit var view: View
+        val label = mutableStateOf("Page count")
+        composeRule.setContent {
+            view = LocalView.current
+            RisoTheme {
+                RisoTextField(
+                    state = rememberTextFieldState(initialText = "5"),
+                    label = label.value,
+                    modifier = Modifier.testTag("field"),
+                )
+            }
+        }
+        val oldLabelId = labelTranslationRequestId(view = view, label = "Page count")
+        composeRule.onNodeWithTag("field").requestFocus().assertIsFocused()
+
+        composeRule.runOnIdle { label.value = "Chapter count" }
+        translate(view = view, id = oldLabelId, translation = "Nombre de pages")
+        composeRule.runOnIdle { translationCallback(view).onShowTranslation(view) }
+
+        assertEquals("new label", 1, spokenLabelCount(view = view, tag = "field", label = "Chapter count"))
+        assertEquals("old label's translation", 0, spokenLabelCount(view, tag = "field", label = "Nombre de pages"))
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.TextSubstitution, AnnotatedString("Nombre de pages")),
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+        composeRule.onNodeWithTag("field").assertIsFocused()
+    }
+
+    // The text each node offers for translation, by node id, as Android's view translation asks for it.
+    private fun translationRequests(view: View): Map<Long, String?> = composeRule.runOnIdle {
+        val requests = mutableMapOf<Long, String?>()
+        composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode().selfAndDescendants().forEach { node ->
+            val id = node.id.toLong()
+            view.onCreateVirtualViewTranslationRequests(
+                longArrayOf(id),
+                intArrayOf(TranslationSpec.DATA_FORMAT_TEXT),
+            ) { request ->
+                requests[id] = request.getValue(ViewTranslationRequest.ID_TEXT).text?.toString()
+            }
+        }
+        requests
+    }
+
+    private fun labelTranslationRequestId(view: View, label: String): Long =
+        translationRequests(view).filterValues { text -> text == label }.keys.single()
+
+    // Hands a translation back to the node with this id, as Android's view translation does once it has one.
+    private fun translate(view: View, id: Long, translation: String) {
+        composeRule.runOnIdle {
+            val autofillId = AutofillId.create(view, id.toInt())
+            val value = TranslationResponseValue.Builder(TranslationResponseValue.STATUS_SUCCESS)
+                .setText(translation)
+                .build()
+            val responses = LongSparseArray<ViewTranslationResponse>()
+            responses.put(
+                id,
+                ViewTranslationResponse.Builder(autofillId).setValue(ViewTranslationRequest.ID_TEXT, value).build(),
+            )
+            view.onVirtualViewTranslationResponses(responses)
+        }
+    }
+
+    // The system shows and clears translations through the view's callback, whose getter isn't in the SDK.
+    private fun translationCallback(view: View): ViewTranslationCallback =
+        View::class.java.getMethod("getViewTranslationCallback").invoke(view) as ViewTranslationCallback
 
     private fun accessibilityNodeInfo(view: View, tag: String): AccessibilityNodeInfo {
         val id = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().id

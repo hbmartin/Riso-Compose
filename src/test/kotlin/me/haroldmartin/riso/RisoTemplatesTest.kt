@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.Window
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +46,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -385,6 +389,86 @@ class RisoTemplatesTest {
         assertTrue("dismiss action is $dismissHeight tall", dismissHeight <= 248.dp)
         composeRule.onNodeWithText("Done").performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertTrue("confirm action wasn't clicked", confirmed) }
+    }
+
+    // An action taller than the dialog keeps its full height, and the dialog scrolls to the rest of it.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tallActionScrollsInsteadOfClipping() {
+        var confirmed = false
+        showCompactPicker(height = 160.dp) {
+            Column {
+                Text("One\nTwo\nThree\nFour\nFive\nSix")
+                RisoButton(onClick = { confirmed = true }, modifier = Modifier.testTag("done")) { Text("Done") }
+            }
+        }
+
+        composeRule.onNodeWithTag("done").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithText("Done").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertTrue("confirm action wasn't clicked", confirmed) }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tallButtonLabelIsNotClipped() {
+        val label = "Apply\nthe\nselected\nitem"
+        showCompactPicker(height = 100.dp) { RisoButton(onClick = {}) { Text(label) } }
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(label, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                assertTrue("the label has no text layout", getLayout(layouts))
+            }
+        assertFalse("the label overflows its button", layouts.single().didOverflowHeight)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun actionKeepsItsTouchTargetInAShortPicker() {
+        showCompactPicker(height = 72.dp) {
+            RisoButton(onClick = {}, modifier = Modifier.testTag("done")) { Text("Done") }
+        }
+
+        composeRule.onNodeWithTag("done").assertHeightIsEqualTo(48.dp)
+    }
+
+    // Lazy lists and BoxWithConstraints can't report their height in advance, so they get the dialog's visible height.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun actionThatCantReportItsHeightStillShows() {
+        var confirmed = false
+        showCompactPicker(
+            height = 160.dp,
+            dismissButton = { RisoButton(onClick = {}) { Text("Cancel") } },
+        ) {
+            BoxWithConstraints {
+                val labelWidth = maxWidth
+                RisoButton(onClick = { confirmed = true }) { Text("Done", modifier = Modifier.widthIn(max = labelWidth)) }
+            }
+        }
+
+        composeRule.onNodeWithText("Cancel").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Done").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertTrue("confirm action wasn't clicked", confirmed) }
+    }
+
+    private fun showCompactPicker(
+        height: Dp,
+        dismissButton: @Composable () -> Unit = {},
+        confirmButton: @Composable () -> Unit,
+    ) {
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = { Text("Choose item") },
+                    primaryPane = {},
+                    modifier = Modifier.width(200.dp).height(height),
+                    confirmButton = confirmButton,
+                    dismissButton = dismissButton,
+                )
+            }
+        }
     }
 
     @Test

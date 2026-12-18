@@ -47,9 +47,10 @@ internal fun Modifier.risoClickable(
 
 // The focus ring every interactive component shares. On an outlined control it is inset past the strongest outline
 // with a gap, so it stays distinct from strong borders, which mean selection or emphasis. On a borderless control it
-// runs along the edge. It is a black band with a thin white band just inside it. Whatever is behind the ring, a
-// control's fill or a host's background, opaque or not, one of the two stands out from it by at least 4.5:1, so the
-// ring needs no color of its own to be computed.
+// runs along the edge. It is a black band with a thinner white band just inside it. Whatever single color is behind
+// the ring, a control's fill or a host's background, opaque or not, one of the two stands out from it by at least
+// 4.5:1, so the ring needs no color of its own to be computed. The bands follow the theme's outlines but never get
+// thinner than their minimums, so a light or a dark control still shows a full band changing when it takes focus.
 @Composable
 internal fun rememberRisoFocusIndication(
     shape: Shape = RisoTheme.shapes.control,
@@ -58,14 +59,17 @@ internal fun rememberRisoFocusIndication(
     val borders = RisoTheme.borders
     val style = rememberUpdatedState(
         RisoFocusIndication.Style(
-            width = borders.strong,
-            haloWidth = borders.standard,
+            width = maxOf(a = borders.strong, b = MINIMUM_RING_WIDTH),
+            haloWidth = maxOf(a = borders.standard, b = MINIMUM_HALO_WIDTH),
             inset = if (outlined) borders.strong + borders.standard else 0.dp,
             shape = shape,
         ),
     )
     return remember { RisoFocusIndication(style) }
 }
+
+private val MINIMUM_RING_WIDTH = 2.dp
+private val MINIMUM_HALO_WIDTH = 1.dp
 
 // Each remembered instance is its own indication, so clickable keeps the same node, and with it the focus state, while
 // the theme changes the style. The node reads the style during draw, so a change only redraws it.

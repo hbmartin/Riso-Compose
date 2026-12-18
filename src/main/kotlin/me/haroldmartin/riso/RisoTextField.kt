@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
@@ -19,6 +20,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.clearTextSubstitution
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.isShowingTextSubstitution
 import androidx.compose.ui.semantics.semantics
@@ -121,43 +124,48 @@ private fun TextFieldDecoration(
     val supportingSemantics = if (isError) Modifier.clearAndSetSemantics {} else Modifier
     val translation = remember(label) { label?.let(::LabelTranslation) }
     // TalkBack names a filled field from its text and adds only the visible text inside it. The drawn label can scroll
-    // out of view while the rest of the field stays visible, so the whole decoration carries the label instead.
-    Column(modifier = translation?.let(Modifier::labelSemantics) ?: Modifier) {
-        if (translation != null) {
-            Text(
-                text = translation.shown,
-                color = contentColor,
-                style = RisoTheme.typography.label,
-                // The decoration carries the label, its translation included, so it's announced once.
+    // out of view while the rest of the field stays visible, so a node covering the whole decoration carries the label.
+    // Keyed on the label: Android sends a translation response to a node's id, so a late response for an old label
+    // finds no node instead of translating the new one. The editor stays outside the key, so it keeps its focus.
+    Box {
+        key(label) { translation?.let { FieldLabelNode(translation = it, modifier = Modifier.matchParentSize()) } }
+        Column {
+            if (translation != null) {
+                Text(
+                    text = translation.shown,
+                    color = contentColor,
+                    style = RisoTheme.typography.label,
+                    // The label node announces the label, its translation included, so it's announced once.
+                    modifier = Modifier
+                        .clearAndSetSemantics {}
+                        .padding(bottom = RisoTheme.spacing.extraSmall),
+                )
+            }
+            Box(
                 modifier = Modifier
-                    .clearAndSetSemantics {}
-                    .padding(bottom = RisoTheme.spacing.extraSmall),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
-                .indication(interactionSource, rememberRisoFocusIndication(shape = shape, outlined = true))
-                .border(width = borderWidth, color = borderColor, shape = shape)
-                .padding(RisoTheme.spacing.small),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            innerTextField()
-        }
-        if (supportingText != null) {
-            Text(
-                text = supportingText,
-                color = contentColor,
-                style = RisoTheme.typography.supporting,
-                modifier = supportingSemantics.padding(top = RisoTheme.spacing.extraSmall),
-            )
+                    .fillMaxWidth()
+                    .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
+                    .indication(interactionSource, rememberRisoFocusIndication(shape = shape, outlined = true))
+                    .border(width = borderWidth, color = borderColor, shape = shape)
+                    .padding(RisoTheme.spacing.small),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                innerTextField()
+            }
+            if (supportingText != null) {
+                Text(
+                    text = supportingText,
+                    color = contentColor,
+                    style = RisoTheme.typography.supporting,
+                    modifier = supportingSemantics.padding(top = RisoTheme.spacing.extraSmall),
+                )
+            }
         }
     }
 }
 
 // A label and Android's view translation of it: the translated text, once it arrives, and whether it's shown.
-private class LabelTranslation(private val label: String) {
+private class LabelTranslation(val label: String) {
     var substitution by mutableStateOf<String?>(null)
     var isShowing by mutableStateOf(false)
 
@@ -166,15 +174,24 @@ private class LabelTranslation(private val label: String) {
         get() = substitution?.takeIf { isShowing } ?: label
 }
 
-// The label node takes Android's view translation itself, and both the drawn label and the text TalkBack reads follow
-// it. A Compose Text that took the translation would draw it but keep announcing the original.
+// The field's label for accessibility. It takes Android's view translation itself, and both the drawn label and the
+// label TalkBack reads follow it. A Compose Text that took the translation would draw it but keep announcing the
+// original.
+@Composable
+private fun FieldLabelNode(translation: LabelTranslation, modifier: Modifier = Modifier) {
+    Spacer(modifier = modifier.labelSemantics(translation))
+}
+
 private fun Modifier.labelSemantics(translation: LabelTranslation): Modifier {
     // Read while composing, so showing or clearing the translation recomposes and refreshes these semantics.
     val shown = translation.shown
     val translated = translation.substitution
     val isShowingTranslation = translated != null && translation.isShowing
     return semantics {
-        text = AnnotatedString(shown)
+        // The text stays the original: it's what Android's view translation and content capture read. TalkBack reads
+        // a content description before text, so while the translation is shown it carries that instead.
+        text = AnnotatedString(translation.label)
+        if (isShowingTranslation) contentDescription = shown
         if (translated != null) textSubstitution = AnnotatedString(translated)
         isShowingTextSubstitution = isShowingTranslation
         setTextSubstitution { substitution ->
