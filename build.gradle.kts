@@ -29,7 +29,8 @@ android {
     resourcePrefix = "riso_"
 
     defaultConfig {
-        minSdk = 23
+        // Compose 1.13.1's AARs declare minSdk 24, so a consumer below it fails the manifest merge.
+        minSdk = 24
         consumerProguardFiles("consumer-rules.pro")
     }
 

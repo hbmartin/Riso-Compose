@@ -25,7 +25,9 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
 
 - AGP 9 built-in Kotlin: there is no `org.jetbrains.kotlin.android` plugin, and `gradle.properties` must not opt out
   with `android.builtInKotlin=false` or `android.newDsl=false`.
-- `compileSdk` is 37.1 because Compose 1.13.1's AARs require it. `minSdk` is 23 and bytecode targets JVM 21.
+- `compileSdk` is 37.1 and `minSdk` is 24 because Compose 1.13.1's AARs require both. A library's manifest doesn't
+  merge its dependencies' manifests, so a lower `minSdk` still builds here but fails in every consumer. Bytecode
+  targets JVM 21.
 - `explicitApi()` is strict. detekt's `RedundantVisibilityModifier` is off because it conflicts with this.
 - Dokka must be applied after `com.android.library` (Kotlin/dokka#4415). Configure its source sets with
   `configureEach`, not `named("release")` (Kotlin/dokka#4499).
@@ -42,7 +44,7 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   primary constructor property with `@property`.
 - Public state belongs to callers. Components take a value and a change callback; only presentational disclosure
   (`RisoExpandableSection`'s convenience overload) keeps its own state.
-- Interactive components use the internal `risoClickable` (no indication), keep the `minimumTouchTarget`, and never
-  convey state with the accent color alone.
+- Interactive components use the internal `risoClickable` (no ripple; a static focus ring drawn outside the bounds,
+  so don't clip before it), keep the `minimumTouchTarget`, and never convey state with the accent color alone.
 - String resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.

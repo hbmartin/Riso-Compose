@@ -11,4 +11,7 @@
     <string name="riso_color_blue_gray">Серо-синий</string>
     <string name="riso_color_black">Черный</string>
     <string name="riso_color_white">Белый</string>
+    <string name="riso_invalid_input">Недопустимое значение</string>
+    <string name="riso_expanded">Развернуто</string>
+    <string name="riso_collapsed">Свернуто</string>
 </resources>

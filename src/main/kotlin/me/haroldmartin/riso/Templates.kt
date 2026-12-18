@@ -3,11 +3,11 @@
 
 package me.haroldmartin.riso
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,10 +22,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlin.math.roundToInt
 
 /** How an adaptive template arranges its panes. */
 public enum class RisoLayoutMode {
@@ -49,8 +57,13 @@ public enum class RisoPane {
 }
 
 /**
- * Shows one or two panes depending on [layoutMode] and the available size. Pane content keeps its state when the
- * layout switches between one and two panes. The caller owns [activePane] and all navigation state.
+ * Shows one or two panes depending on [layoutMode] and the available size. The caller owns [activePane] and all
+ * navigation state.
+ *
+ * A pane keeps all of its state while it stays on screen, including when the layout switches between one and two
+ * panes. A pane hidden in single-pane mode leaves the composition: when it returns, state it kept with
+ * `rememberSaveable` is restored, but state it kept with `remember` starts over. Hoist anything else a hidden pane
+ * must keep.
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the layout.
@@ -66,8 +79,9 @@ public fun RisoAdaptivePaneLayout(
     activePane: RisoPane = RisoPane.Primary,
     secondaryPane: (@Composable () -> Unit)? = null,
 ) {
-    val primaryContent = rememberMovablePaneContent(primaryPane)
-    val secondaryContent = rememberOptionalPaneContent(secondaryPane)
+    val paneStates = rememberSaveableStateHolder()
+    val primaryContent = rememberMovablePaneContent(RisoPane.Primary, paneStates, primaryPane)
+    val secondaryContent = rememberOptionalPaneContent(RisoPane.Secondary, paneStates, secondaryPane)
     BoxWithConstraints(modifier = modifier) {
         val resolvedMode = when {
             secondaryContent == null -> RisoLayoutMode.SinglePane
@@ -92,7 +106,8 @@ public fun RisoAdaptivePaneLayout(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                Box(modifier = Modifier.fillMaxWidth().widthIn(max = RisoTheme.layout.singlePaneMaxWidth)) {
+                // Cap the width before filling it; filling first would fix the width and ignore the cap.
+                Box(modifier = Modifier.widthIn(max = RisoTheme.layout.singlePaneMaxWidth).fillMaxWidth()) {
                     if (activePane == RisoPane.Primary || secondaryContent == null) {
                         primaryContent()
                     } else {
@@ -104,29 +119,52 @@ public fun RisoAdaptivePaneLayout(
     }
 }
 
+// Movable content keeps a pane's state while it moves between the one- and two-pane arrangements. The saveable state
+// provider keeps its rememberSaveable state while it is hidden.
 @Composable
-private fun rememberMovablePaneContent(pane: @Composable () -> Unit): @Composable () -> Unit {
-    val paneState = rememberUpdatedState(pane)
-    return remember { movableContentOf { paneState.value() } }
+private fun rememberMovablePaneContent(
+    pane: RisoPane,
+    paneStates: SaveableStateHolder,
+    content: @Composable () -> Unit,
+): @Composable () -> Unit {
+    val contentState = rememberUpdatedState(content)
+    return remember(paneStates) {
+        movableContentOf {
+            paneStates.SaveableStateProvider(pane.name) { contentState.value() }
+        }
+    }
 }
 
 @Composable
-private fun rememberOptionalPaneContent(pane: (@Composable () -> Unit)?): (@Composable () -> Unit)? {
-    val paneState = rememberUpdatedState(pane)
-    return remember(pane != null) {
-        pane?.let { movableContentOf { paneState.value?.invoke() } }
+private fun rememberOptionalPaneContent(
+    pane: RisoPane,
+    paneStates: SaveableStateHolder,
+    content: (@Composable () -> Unit)?,
+): (@Composable () -> Unit)? {
+    val contentState = rememberUpdatedState(content)
+    return remember(paneStates, content != null) {
+        content?.let {
+            movableContentOf {
+                paneStates.SaveableStateProvider(pane.name) { contentState.value?.invoke() }
+            }
+        }
     }
 }
 
 /**
- * A full-screen template: background, screen padding, an optional floating action, and one or two vertically
- * scrolling panes arranged by [RisoAdaptivePaneLayout].
+ * A full-screen template: background, screen padding, one or two panes arranged by [RisoAdaptivePaneLayout], and an
+ * optional action docked at the bottom end, below the panes, so pane content never sits underneath it.
+ *
+ * By default each pane scrolls vertically. Pass `false` for [scrollPanes] when a pane scrolls itself, for example with
+ * a `LazyColumn`, which needs a bounded height.
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the scaffold.
  * @param layoutMode How to arrange the panes.
  * @param activePane The pane shown when only one fits.
- * @param floatingActionButton The floating action, usually a [RisoFloatingActionButton].
+ * @param scrollPanes Whether the scaffold scrolls each pane vertically. When `false`, the panes get a bounded height
+ * and handle their own scrolling.
+ * @param floatingActionButton The screen's main action, usually a [RisoFloatingActionButton], or `null` for none.
  * @param secondaryPane The secondary pane's content, or `null` for a single-pane screen.
  */
 @Composable
@@ -136,45 +174,52 @@ public fun RisoScaffold(
     modifier: Modifier = Modifier,
     layoutMode: RisoLayoutMode = RisoLayoutMode.Auto,
     activePane: RisoPane = RisoPane.Primary,
-    floatingActionButton: @Composable () -> Unit = {},
+    scrollPanes: Boolean = true,
+    floatingActionButton: (@Composable () -> Unit)? = null,
     secondaryPane: (@Composable () -> Unit)? = null,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = RisoTheme.colors.background,
-        floatingActionButton = floatingActionButton,
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(RisoTheme.colors.background)
                 .padding(innerPadding)
                 .padding(RisoTheme.layout.screenPadding),
-            contentAlignment = Alignment.TopCenter,
+            verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             RisoAdaptivePaneLayout(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = RisoTheme.layout.dialogMaxWidth),
+                    .weight(1f)
+                    .widthIn(max = RisoTheme.layout.dialogMaxWidth)
+                    .fillMaxWidth(),
                 layoutMode = layoutMode,
                 activePane = activePane,
-                primaryPane = { ScrollableSettingsPane(primaryPane) },
+                primaryPane = { ScaffoldPane(scroll = scrollPanes, content = primaryPane) },
                 secondaryPane = secondaryPane?.let { pane ->
                     {
-                        ScrollableSettingsPane(pane)
+                        ScaffoldPane(scroll = scrollPanes, content = pane)
                     }
                 },
             )
+            if (floatingActionButton != null) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    floatingActionButton()
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ScrollableSettingsPane(content: @Composable () -> Unit) {
+private fun ScaffoldPane(scroll: Boolean, content: @Composable () -> Unit) {
+    val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+            .then(if (scroll) Modifier.verticalScroll(scrollState) else Modifier),
         verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraLarge),
     ) {
         content()
@@ -183,12 +228,16 @@ private fun ScrollableSettingsPane(content: @Composable () -> Unit) {
 
 /**
  * A large outlined dialog with a title, one or two panes arranged by [RisoAdaptivePaneLayout], and end-aligned
- * dismiss and confirm actions.
+ * dismiss and confirm actions, which wrap onto another line when they don't fit side by side.
  *
- * @param onDismissRequest Called when the user dismisses the dialog.
+ * The dialog takes [RisoLayoutTokens.dialogWidthFraction] of the window's width, up to
+ * [RisoLayoutTokens.dialogMaxWidth], and [RisoLayoutTokens.dialogHeightFraction] of its height. A tap outside its
+ * outline calls [onDismissRequest].
+ *
+ * @param onDismissRequest Called when the user dismisses the dialog, including by tapping outside it.
  * @param title The dialog's title.
  * @param primaryPane The primary pane's content.
- * @param modifier The modifier applied to the dialog's content area.
+ * @param modifier The modifier applied to the dialog's outlined surface.
  * @param layoutMode How to arrange the panes.
  * @param activePane The pane shown when only one fits.
  * @param secondaryPane The secondary pane's content, or `null` for a single pane.
@@ -212,45 +261,56 @@ public fun RisoPickerDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
+        // The surface is the dialog's only content, so the window around it counts as outside the dialog.
+        val layout = RisoTheme.layout
+        RisoSurface(
+            modifier = modifier.fractionOfWindow(
+                widthFraction = layout.dialogWidthFraction,
+                heightFraction = layout.dialogHeightFraction,
+                maxWidth = layout.dialogMaxWidth,
+            ),
+            borderWidth = RisoTheme.borders.strong,
         ) {
-            RisoSurface(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth(RisoTheme.layout.dialogWidthFraction)
-                    .fillMaxHeight(RisoTheme.layout.dialogHeightFraction)
-                    .widthIn(max = RisoTheme.layout.dialogMaxWidth),
-                borderWidth = RisoTheme.borders.strong,
+                    .fillMaxSize()
+                    .padding(RisoTheme.spacing.medium),
+                verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
             ) {
-                Column(
+                title()
+                RisoAdaptivePaneLayout(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(RisoTheme.spacing.medium),
-                    verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    layoutMode = layoutMode,
+                    activePane = activePane,
+                    primaryPane = primaryPane,
+                    secondaryPane = secondaryPane,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        space = RisoTheme.spacing.small,
+                        alignment = Alignment.End,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
                 ) {
-                    title()
-                    RisoAdaptivePaneLayout(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        layoutMode = layoutMode,
-                        activePane = activePane,
-                        primaryPane = primaryPane,
-                        secondaryPane = secondaryPane,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(
-                            space = RisoTheme.spacing.small,
-                            alignment = Alignment.End,
-                        ),
-                    ) {
-                        dismissButton()
-                        confirmButton()
-                    }
+                    dismissButton()
+                    confirmButton()
                 }
             }
         }
     }
 }
+
+// Sizes to a fraction of the incoming bounds, capping the width at maxWidth. The fraction applies to the window, not
+// to the capped width, which fillMaxWidth followed by widthIn could not express.
+private fun Modifier.fractionOfWindow(widthFraction: Float, heightFraction: Float, maxWidth: Dp): Modifier =
+    layout { measurable, constraints ->
+        val width = constraints.constrainWidth(
+            minOf(a = (constraints.maxWidth * widthFraction).roundToInt(), b = maxWidth.roundToPx()),
+        )
+        val height = constraints.constrainHeight((constraints.maxHeight * heightFraction).roundToInt())
+        val placeable = measurable.measure(Constraints.fixed(width = width, height = height))
+        layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
+    }

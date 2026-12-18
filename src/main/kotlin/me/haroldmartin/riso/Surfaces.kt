@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -13,11 +15,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 
 /**
- * An opaque, outlined container with no elevation or shadow.
+ * An opaque, outlined container with no elevation or shadow. Text and glyphs inside it default to [contentColor].
  *
  * @param modifier The modifier applied to the surface.
  * @param shape The surface's corner shape.
  * @param backgroundColor The fill color.
+ * @param contentColor The default color of text and glyphs inside the surface. Change it along with [backgroundColor]
+ * so the content stays legible.
  * @param borderColor The outline color.
  * @param borderWidth The outline width.
  * @param content The surface's content.
@@ -28,6 +32,7 @@ public fun RisoSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RisoTheme.shapes.surface,
     backgroundColor: Color = RisoTheme.colors.surface,
+    contentColor: Color = RisoTheme.colors.content,
     borderColor: Color = RisoTheme.colors.outline,
     borderWidth: Dp = RisoTheme.borders.standard,
     content: @Composable BoxScope.() -> Unit,
@@ -37,8 +42,11 @@ public fun RisoSurface(
             .clip(shape)
             .background(backgroundColor)
             .border(borderWidth, borderColor, shape),
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            content()
+        }
+    }
 }
 
 /**

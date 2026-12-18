@@ -123,5 +123,36 @@ class RisoGlyphAndOptionTest {
         composeRule.onNode(isSelectable() and hasText("One")).assertIsNotSelected()
         composeRule.onNode(isSelectable() and hasText("Two")).assertIsNotSelected()
     }
+
+    @Test
+    fun optionGroupSelectsOnlyTheFirstOfEqualValues() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoOptionGroup(
+                    options = listOf("Automatic" to 0, "System default" to 0, "Ten" to 10),
+                    selected = 0,
+                    onSelectionChange = {},
+                )
+            }
+        }
+
+        composeRule.onNode(isSelectable() and hasText("Automatic")).assertIsSelected()
+        composeRule.onNode(isSelectable() and hasText("System default")).assertIsNotSelected()
+    }
+
+    @Test
+    fun radioGroupSelectsOnlyTheFirstOfEqualOptions() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoRadioGroup(options = listOf("Same", "Same", "Other"), selected = "Same", onSelectionChange = {}) {
+                    Text(it)
+                }
+            }
+        }
+
+        composeRule.onAllNodes(isSelectable() and hasText("Same")).assertCountEquals(2)
+        composeRule.onAllNodes(isSelectable() and hasText("Same"))[0].assertIsSelected()
+        composeRule.onAllNodes(isSelectable() and hasText("Same"))[1].assertIsNotSelected()
+    }
 }
 

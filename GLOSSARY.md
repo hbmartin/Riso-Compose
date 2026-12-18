@@ -27,6 +27,10 @@ _Avoid_: variant, style
 The minimum interactive area every control keeps, regardless of how small it is drawn.
 _Avoid_: hit area
 
+**Focus ring**:
+The static outline drawn just outside a control while it has keyboard or D-pad focus.
+_Avoid_: focus indicator, highlight
+
 ### Components
 
 **Surface**:
@@ -65,7 +69,8 @@ The **Pane** shown when only one fits.
 How **Panes** are arranged: Auto, SinglePane or TwoPane. Auto decides from the available size.
 
 **Scaffold**:
-The screen template made of a background, padding, an optional floating action, and one or two scrolling **Panes**.
+The screen template made of a background, padding, one or two scrolling **Panes**, and an optional action docked at the
+bottom end.
 _Avoid_: settings screen
 
 **Picker dialog**:
