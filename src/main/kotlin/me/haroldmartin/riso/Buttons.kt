@@ -19,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +35,7 @@ public enum class RisoButtonEmphasis {
 }
 
 /**
- * An outlined button with no ripple or elevation. Keyboard and D-pad focus is shown with a separate focus ring outside
+ * An outlined button with no ripple or elevation. Keyboard and D-pad focus is shown with a separate focus ring inside
  * the outline, so it stays distinct from [RisoButtonEmphasis.Strong].
  *
  * @param onClick Called when the button is clicked.
@@ -79,9 +80,10 @@ public fun RisoButton(
                 minWidth = RisoTheme.layout.minimumTouchTarget,
                 minHeight = RisoTheme.layout.minimumTouchTarget,
             )
-            .background(colors.surface, shape)
+            .clip(shape)
+            .background(colors.surface)
             .border(borderWidth, borderColor, shape)
-            .risoClickable(enabled = enabled, role = role, shape = shape, onClick = onClick)
+            .risoClickable(enabled = enabled, role = role, shape = shape, outlined = true, onClick = onClick)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

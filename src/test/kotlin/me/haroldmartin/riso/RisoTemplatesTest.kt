@@ -1,12 +1,17 @@
 package me.haroldmartin.riso
 
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.Window
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -29,6 +35,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,6 +73,37 @@ class RisoTemplatesTest {
         composeRule.runOnIdle { layoutMode.value = RisoLayoutMode.TwoPane }
 
         composeRule.onNodeWithText("Secondary 1").assertIsDisplayed()
+    }
+
+    @Test
+    fun removedSecondaryPaneForgetsItsSavedState() {
+        val hasSecondary = mutableStateOf(true)
+        composeRule.setContent {
+            RisoTheme {
+                Box(modifier = Modifier.size(900.dp, 600.dp)) {
+                    RisoAdaptivePaneLayout(
+                        layoutMode = RisoLayoutMode.TwoPane,
+                        primaryPane = { Text("Primary") },
+                        secondaryPane = if (hasSecondary.value) {
+                            {
+                                val clicks = rememberSaveable { mutableIntStateOf(0) }
+                                RisoButton(onClick = { clicks.intValue++ }) { Text("Secondary ${clicks.intValue}") }
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Secondary 0").performClick()
+        composeRule.onNodeWithText("Secondary 1").assertIsDisplayed()
+        composeRule.runOnIdle { hasSecondary.value = false }
+        composeRule.onNodeWithText("Secondary 1").assertDoesNotExist()
+        composeRule.runOnIdle { hasSecondary.value = true }
+
+        composeRule.onNodeWithText("Secondary 0").assertIsDisplayed()
     }
 
     @Test
@@ -162,6 +200,51 @@ class RisoTemplatesTest {
         )
     }
 
+    @Test
+    fun pickerDialogCapsACallerFillMaxSize() {
+        composeRule.setContent {
+            RisoTheme(layout = RisoLayoutTokens(dialogMaxWidth = 200.dp)) {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = { Text("Choose item") },
+                    primaryPane = {},
+                    modifier = Modifier.fillMaxSize().testTag("picker"),
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("picker").assertWidthIsEqualTo(200.dp)
+    }
+
+    @Test
+    fun pickerDialogDismissesOnAnOutsideTapEvenWhenTheCallerFillsMaxSize() {
+        val fillsMaxSize = mutableStateOf(false)
+        var dismissals = 0
+        lateinit var window: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = { dismissals++ },
+                    title = { Text("Choose item") },
+                    primaryPane = { window = (LocalView.current.parent as DialogWindowProvider).window },
+                    modifier = if (fillsMaxSize.value) Modifier.fillMaxSize() else Modifier,
+                )
+            }
+        }
+
+        composeRule.runOnIdle {
+            window.tap(x = OUTSIDE_TAP, y = OUTSIDE_TAP)
+            assertEquals("outside tap", 1, dismissals)
+            window.tap(x = window.decorView.width / 2f, y = window.decorView.height / 2f)
+            assertEquals("inside tap", 1, dismissals)
+            fillsMaxSize.value = true
+        }
+        composeRule.runOnIdle {
+            window.tap(x = OUTSIDE_TAP, y = OUTSIDE_TAP)
+            assertEquals("outside tap with fillMaxSize", 2, dismissals)
+        }
+    }
+
     // Text measurement needs native graphics; legacy graphics measures every label a few pixels wide.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -240,6 +323,33 @@ class RisoTemplatesTest {
     }
 
     @Test
+    fun scaffoldGapsTheActionOnlyWhenItShows() {
+        val action = mutableStateOf<(@Composable () -> Unit)?>(null)
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    scrollPanes = false,
+                    floatingActionButton = action.value,
+                    primaryPane = { Box(modifier = Modifier.fillMaxSize().testTag("pane")) },
+                )
+            }
+        }
+        val withoutAction = composeRule.onNodeWithTag("pane").getBoundsInRoot()
+
+        composeRule.runOnIdle { action.value = {} }
+        assertEquals(withoutAction, composeRule.onNodeWithTag("pane").getBoundsInRoot())
+
+        composeRule.runOnIdle {
+            action.value = {
+                RisoFloatingActionButton(onClick = {}, modifier = Modifier.testTag("action")) { Text("Add") }
+            }
+        }
+        val pane = composeRule.onNodeWithTag("pane").getBoundsInRoot()
+        val shown = composeRule.onNodeWithTag("action").getBoundsInRoot()
+        assertEquals(RisoThemeDefaults.spacing.medium, shown.top - pane.bottom)
+    }
+
+    @Test
     fun surfacesProvideTheirContentColor() {
         val inverse = RisoColors(
             background = Color.Black,
@@ -272,5 +382,20 @@ class RisoTemplatesTest {
             assertEquals(Color.Black, surfaceContent)
             assertEquals(Color.White, pickerContent)
         }
+    }
+
+    // Sends a whole tap through the dialog, as the platform delivers it, so the dialog's outside-tap handling runs.
+    private fun Window.tap(x: Float, y: Float) {
+        val time = SystemClock.uptimeMillis()
+        listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach { action ->
+            val event = MotionEvent.obtain(time, time, action, x, y, 0)
+            callback.dispatchTouchEvent(event)
+            event.recycle()
+        }
+    }
+
+    private companion object {
+        // In the window's corner, inside the margin the dialog leaves around itself.
+        const val OUTSIDE_TAP = 2f
     }
 }

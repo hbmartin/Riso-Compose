@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlin.math.roundToInt
@@ -63,7 +65,8 @@ public enum class RisoPane {
  * A pane keeps all of its state while it stays on screen, including when the layout switches between one and two
  * panes. A pane hidden in single-pane mode leaves the composition: when it returns, state it kept with
  * `rememberSaveable` is restored, but state it kept with `remember` starts over. Hoist anything else a hidden pane
- * must keep.
+ * must keep. Passing `null` for [secondaryPane] removes the pane and discards its saved state, so the next secondary
+ * pane starts fresh.
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the layout.
@@ -82,6 +85,10 @@ public fun RisoAdaptivePaneLayout(
     val paneStates = rememberSaveableStateHolder()
     val primaryContent = rememberMovablePaneContent(RisoPane.Primary, paneStates, primaryPane)
     val secondaryContent = rememberOptionalPaneContent(RisoPane.Secondary, paneStates, secondaryPane)
+    if (secondaryPane == null) {
+        // A removed slot isn't merely hidden: forget its state so the next secondary pane can't inherit it.
+        SideEffect { paneStates.removeState(RisoPane.Secondary.name) }
+    }
     BoxWithConstraints(modifier = modifier) {
         val resolvedMode = when {
             secondaryContent == null -> RisoLayoutMode.SinglePane
@@ -187,7 +194,6 @@ public fun RisoScaffold(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(RisoTheme.layout.screenPadding),
-            verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             RisoAdaptivePaneLayout(
@@ -205,7 +211,12 @@ public fun RisoScaffold(
                 },
             )
             if (floatingActionButton != null) {
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .gapAboveUnlessEmpty(RisoTheme.spacing.medium),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
                     floatingActionButton()
                 }
             }
@@ -264,11 +275,14 @@ public fun RisoPickerDialog(
         // The surface is the dialog's only content, so the window around it counts as outside the dialog.
         val layout = RisoTheme.layout
         RisoSurface(
-            modifier = modifier.fractionOfWindow(
-                widthFraction = layout.dialogWidthFraction,
-                heightFraction = layout.dialogHeightFraction,
-                maxWidth = layout.dialogMaxWidth,
-            ),
+            // Size first, so the caller's modifier, even fillMaxSize(), works within the capped size.
+            modifier = Modifier
+                .fractionOfWindow(
+                    widthFraction = layout.dialogWidthFraction,
+                    heightFraction = layout.dialogHeightFraction,
+                    maxWidth = layout.dialogMaxWidth,
+                )
+                .then(modifier),
             borderWidth = RisoTheme.borders.strong,
         ) {
             Column(
@@ -314,3 +328,15 @@ private fun Modifier.fractionOfWindow(widthFraction: Float, heightFraction: Floa
         val placeable = measurable.measure(Constraints.fixed(width = width, height = height))
         layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
     }
+
+// Puts a gap above the content, but only when the content takes up space, so an action slot that draws nothing
+// doesn't shrink the panes.
+private fun Modifier.gapAboveUnlessEmpty(gap: Dp): Modifier = layout { measurable, constraints ->
+    val gapPx = gap.roundToPx()
+    val placeable = measurable.measure(constraints.offset(vertical = -gapPx))
+    if (placeable.height == 0) {
+        layout(width = placeable.width, height = 0) { placeable.place(x = 0, y = 0) }
+    } else {
+        layout(width = placeable.width, height = placeable.height + gapPx) { placeable.place(x = 0, y = gapPx) }
+    }
+}

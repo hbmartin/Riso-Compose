@@ -1,5 +1,7 @@
 package me.haroldmartin.riso
 
+import android.os.Build
+import android.view.View
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -19,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 class RisoHideSystemBarsTest {
@@ -85,6 +88,88 @@ class RisoHideSystemBarsTest {
         }
 
         composeRule.runOnIdle { assertBarsRestored(window) }
+    }
+
+    @Test
+    fun restoresTheBehaviorTheWindowAlreadyHad() {
+        val hides = mutableStateOf(false)
+        val window = showDialog { if (hides.value) RisoHideSystemBars() }
+        val controller = checkNotNull(window.insetsController)
+
+        composeRule.runOnIdle {
+            controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hides.value = true
+        }
+        composeRule.runOnIdle {
+            assertBarsHidden(window)
+            hides.value = false
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE, controller.systemBarsBehavior)
+        }
+    }
+
+    @Test
+    fun touchesOnlyTheStatusAndNavigationBars() {
+        val hides = mutableStateOf(false)
+        val window = showDialog { if (hides.value) RisoHideSystemBars() }
+        val controller = checkNotNull(window.insetsController)
+        val captionBarBefore = composeRule.runOnIdle { controller.requestsVisible(WindowInsets.Type.captionBar()) }
+
+        composeRule.runOnIdle { hides.value = true }
+        composeRule.runOnIdle {
+            assertEquals(captionBarBefore, controller.requestsVisible(WindowInsets.Type.captionBar()))
+            hides.value = false
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(captionBarBefore, controller.requestsVisible(WindowInsets.Type.captionBar()))
+        }
+    }
+
+    @Test
+    fun leavesABarTheWindowAlreadyHidHidden() {
+        val hides = mutableStateOf(false)
+        val window = showDialog { if (hides.value) RisoHideSystemBars() }
+        val controller = checkNotNull(window.insetsController)
+
+        composeRule.runOnIdle {
+            controller.hide(WindowInsets.Type.navigationBars())
+            hides.value = true
+        }
+        composeRule.runOnIdle { hides.value = false }
+
+        composeRule.runOnIdle {
+            assertTrue(controller.requestsVisible(WindowInsets.Type.statusBars()))
+            assertFalse(controller.requestsVisible(WindowInsets.Type.navigationBars()))
+        }
+    }
+
+    // Before API 30 the bars are system UI visibility flags, which the compat controller's behavior getter can't read.
+    @Suppress("DEPRECATION")
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.Q])
+    fun restoresImmersiveFlagsTheWindowAlreadyHadBeforeApi30() {
+        val hides = mutableStateOf(false)
+        val window = showDialog { if (hides.value) RisoHideSystemBars() }
+        val decorView = window.decorView
+        val preconfigured = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+
+        composeRule.runOnIdle {
+            decorView.systemUiVisibility = preconfigured
+            hides.value = true
+        }
+        composeRule.runOnIdle {
+            val hidden = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            assertEquals(hidden, decorView.systemUiVisibility and hidden)
+            assertEquals(0, decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_IMMERSIVE)
+            hides.value = false
+        }
+
+        composeRule.runOnIdle { assertEquals(preconfigured, decorView.systemUiVisibility) }
     }
 
     private fun showDialog(content: @Composable () -> Unit): Window {

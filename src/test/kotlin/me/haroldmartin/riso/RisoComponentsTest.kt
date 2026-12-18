@@ -1,15 +1,24 @@
 package me.haroldmartin.riso
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -24,11 +33,15 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +49,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 class RisoComponentsTest {
@@ -210,6 +224,39 @@ class RisoComponentsTest {
     }
 
     @Test
+    fun textFieldExposesItsLabelAsTheAccessibilityHint() {
+        lateinit var view: View
+        composeRule.setContent {
+            view = LocalView.current
+            RisoTheme {
+                Column {
+                    RisoTextField(
+                        state = TextFieldState(),
+                        label = "Page count",
+                        modifier = Modifier.testTag("empty"),
+                    )
+                    RisoTextField(
+                        state = TextFieldState("5"),
+                        label = "Page count",
+                        modifier = Modifier.testTag("filled"),
+                    )
+                }
+            }
+        }
+
+        listOf("empty" to "", "filled" to "5").forEach { (tag, text) ->
+            val id = composeRule.onNodeWithTag(tag).fetchSemanticsNode().id
+            val info = composeRule.runOnIdle {
+                checkNotNull(view.accessibilityNodeProvider).createAccessibilityNodeInfo(id)
+            }
+            checkNotNull(info)
+            assertTrue("$tag field isn't editable", info.isEditable)
+            assertEquals("$tag field's hint", "Page count", info.hintText?.toString())
+            assertEquals("$tag field's text", text, info.text?.toString().orEmpty())
+        }
+    }
+
+    @Test
     fun stepperClampsWithoutOverflowing() {
         val value = mutableIntStateOf(Int.MAX_VALUE - 1)
         composeRule.setContent {
@@ -256,6 +303,39 @@ class RisoComponentsTest {
 
         assertEquals(before, composeRule.onNodeWithContentDescription("Random").getBoundsInRoot())
         composeRule.onNodeWithText("Random", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    // Text measurement needs native graphics; legacy graphics measures every label a few pixels wide.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun randomSwatchGrowsToFitLargeText() {
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density = density.density, fontScale = 2f)) {
+                RisoTheme {
+                    // One swatch per row is taller than the window, and FlowRow drops the rows that don't fit.
+                    Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        RisoColorChooser(
+                            selection = RisoColorChoice.Random,
+                            onSelectionChange = {},
+                            modifier = Modifier.width(100.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        val swatch = composeRule.onNodeWithContentDescription("Random").fetchSemanticsNode()
+        val label = composeRule.onNodeWithText("Random", useUnmergedTree = true).fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        label.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val labelLayout = layouts.single()
+        assertFalse("label clipped vertically", labelLayout.didOverflowHeight)
+        val touchTarget = with(composeRule.density) { 48.dp.roundToPx() }
+        assertTrue("swatch shorter than its touch target", swatch.size.height >= touchTarget)
+        val swatchBounds = Rect(offset = swatch.positionInRoot, size = swatch.size.toSize())
+        val labelBounds = Rect(offset = label.positionInRoot, size = label.size.toSize())
+        assertTrue("$labelBounds spills out of $swatchBounds", swatchBounds.intersect(labelBounds) == labelBounds)
     }
 
     @Test
