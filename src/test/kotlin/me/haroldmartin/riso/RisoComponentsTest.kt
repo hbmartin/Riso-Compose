@@ -5,6 +5,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.translation.TranslationResponseValue
 import android.view.translation.TranslationSpec
+import android.view.translation.ViewTranslationCallback
 import android.view.translation.ViewTranslationRequest
 import android.view.translation.ViewTranslationResponse
 import androidx.compose.foundation.ScrollState
@@ -312,14 +313,16 @@ class RisoComponentsTest {
         assertEquals("filled field's label", 1, spokenLabelCount(view = view, tag = "field", label = "Page count"))
     }
 
-    // Android's view translation asks the view for every text, then hands the translations back. The drawn label has to
-    // take its translation, which needs the text substitution actions that clearing its semantics would remove.
+    // Android's view translation asks the view for every text, hands the translations back, then shows or clears them.
+    // The label has to take its translation, and TalkBack has to announce the label in the language that's shown.
     @Test
     fun textFieldLabelTakesAViewTranslation() {
         lateinit var view: View
         composeRule.setContent {
             view = LocalView.current
-            RisoTheme { RisoTextField(state = TextFieldState(), label = "Page count") }
+            RisoTheme {
+                RisoTextField(state = TextFieldState(), label = "Page count", modifier = Modifier.testTag("field"))
+            }
         }
 
         val responses = LongSparseArray<ViewTranslationResponse>()
@@ -349,6 +352,16 @@ class RisoComponentsTest {
             SemanticsMatcher.expectValue(SemanticsProperties.TextSubstitution, AnnotatedString("Nombre de pages")),
             useUnmergedTree = true,
         ).assertExists()
+
+        // The system calls the view's translation callback, whose getter isn't in the SDK.
+        val callback = View::class.java.getMethod("getViewTranslationCallback").invoke(view) as ViewTranslationCallback
+        composeRule.runOnIdle { callback.onShowTranslation(view) }
+        assertEquals("translated label", 1, spokenLabelCount(view = view, tag = "field", label = "Nombre de pages"))
+        assertEquals("original label", 0, spokenLabelCount(view = view, tag = "field", label = "Page count"))
+
+        composeRule.runOnIdle { callback.onClearTranslation(view) }
+        assertEquals("original label after clearing", 1, spokenLabelCount(view = view, tag = "field", label = "Page count"))
+        assertEquals("translation after clearing", 0, spokenLabelCount(view, tag = "field", label = "Nombre de pages"))
     }
 
     private fun accessibilityNodeInfo(view: View, tag: String): AccessibilityNodeInfo {

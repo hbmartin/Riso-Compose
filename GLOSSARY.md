@@ -29,8 +29,8 @@ _Avoid_: hit area
 
 **Focus ring**:
 The static outline drawn inside a control while it has keyboard or D-pad focus: inset from the outline of a control
-that has one, and along the edge of a borderless row or link. It uses the accent color, or black or white where the
-accent doesn't contrast with what's behind the ring: the control's own fill, or else the Riso surface it sits on.
+that has one, and along the edge of a borderless row or link. It is a black band with a thin white band inside it, so
+one of the two stands out from any background.
 _Avoid_: focus indicator, highlight
 
 ### Components

@@ -36,7 +36,7 @@ private val DEFAULT_DISABLED_COLOR = Color(0xFF666666)
  * @property content Draws text, glyphs and checked states.
  * @property outline Draws the persistent borders of surfaces and controls.
  * @property disabled Draws the content and borders of disabled controls.
- * @property accent Reinforces focus and selection. It never carries meaning on its own.
+ * @property accent Reinforces selection. It never carries meaning on its own.
  */
 @Immutable
 public data class RisoColors(

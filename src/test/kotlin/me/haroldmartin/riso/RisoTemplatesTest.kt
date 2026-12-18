@@ -1,10 +1,12 @@
 package me.haroldmartin.riso
 
+import android.content.pm.ApplicationInfo
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.Window
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,7 +26,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -42,6 +46,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -347,6 +353,113 @@ class RisoTemplatesTest {
         composeRule.onNodeWithText("Done").assertIsDisplayed()
     }
 
+    // An action that fills the height it's given gets at most the dialog's, so it can't push the other action out.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun heightFillingActionLeavesTheOtherReachable() {
+        var confirmed = false
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = { Text("Choose item") },
+                    primaryPane = {},
+                    modifier = Modifier.width(200.dp).height(280.dp),
+                    confirmButton = { RisoButton(onClick = { confirmed = true }) { Text("Done") } },
+                    dismissButton = {
+                        RisoButton(
+                            onClick = {},
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight().testTag("dismiss"),
+                        ) {
+                            Text("Cancel")
+                        }
+                    },
+                )
+            }
+        }
+
+        val dismissHeight = with(composeRule.density) {
+            composeRule.onNodeWithTag("dismiss").fetchSemanticsNode().size.height.toDp()
+        }
+        // The dialog's content area: its 280dp less 16dp of padding above and below.
+        assertTrue("dismiss action is $dismissHeight tall", dismissHeight <= 248.dp)
+        composeRule.onNodeWithText("Done").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertTrue("confirm action wasn't clicked", confirmed) }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun actionsShareALineAtTheEnd() {
+        assertActionsShareALineAtTheEnd(LayoutDirection.Ltr)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun actionsShareALineAtTheEndRightToLeft() {
+        assertActionsShareALineAtTheEnd(LayoutDirection.Rtl)
+    }
+
+    private fun assertActionsShareALineAtTheEnd(direction: LayoutDirection) {
+        showActionsPicker(pickerModifier = Modifier, direction = direction)
+        val content = pickerContentBounds()
+        val cancel = composeRule.onNodeWithText("Cancel").getBoundsInRoot()
+        val done = composeRule.onNodeWithText("Done").getBoundsInRoot()
+
+        assertEquals("tops", cancel.top.value, done.top.value, PIXEL)
+        if (direction == LayoutDirection.Ltr) {
+            assertEquals("confirm at the end", content.right.value, done.right.value, PIXEL)
+            assertTrue("dismiss before confirm", cancel.right < done.left)
+        } else {
+            assertEquals("confirm at the end", content.left.value, done.left.value, PIXEL)
+            assertTrue("dismiss before confirm", done.right < cancel.left)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun confirmWrapsBelowDismissWhenTheyDontFitSideBySide() {
+        showActionsPicker(pickerModifier = Modifier.width(120.dp).height(400.dp), direction = LayoutDirection.Ltr)
+        val content = pickerContentBounds()
+        val cancel = composeRule.onNodeWithText("Cancel").getBoundsInRoot()
+        val done = composeRule.onNodeWithText("Done").getBoundsInRoot()
+
+        assertTrue("confirm below dismiss", done.top >= cancel.bottom)
+        assertEquals("dismiss at the end", content.right.value, cancel.right.value, PIXEL)
+        assertEquals("confirm at the end", content.right.value, done.right.value, PIXEL)
+    }
+
+    private fun showActionsPicker(pickerModifier: Modifier, direction: LayoutDirection) {
+        composeRule.setContent {
+            // The dialog hands the layout direction to its own window's view, which only resolves a right-to-left
+            // direction in an app that declares RTL support.
+            val applicationInfo = LocalContext.current.applicationInfo
+            applicationInfo.flags = applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                RisoTheme {
+                    RisoPickerDialog(
+                        onDismissRequest = {},
+                        title = { Text("Choose item") },
+                        primaryPane = {},
+                        modifier = pickerModifier.testTag("picker"),
+                        confirmButton = { RisoButton(onClick = {}) { Text("Done") } },
+                        dismissButton = { RisoButton(onClick = {}) { Text("Cancel") } },
+                    )
+                }
+            }
+        }
+    }
+
+    // The picker's bounds less its 16dp padding.
+    private fun pickerContentBounds(): DpRect {
+        val picker = composeRule.onNodeWithTag("picker").getBoundsInRoot()
+        return DpRect(
+            left = picker.left + 16.dp,
+            top = picker.top + 16.dp,
+            right = picker.right - 16.dp,
+            bottom = picker.bottom - 16.dp,
+        )
+    }
+
     @Test
     fun pickerDialogDismissesOnAnOutsideTapEvenWhenTheCallerFillsMaxSize() {
         val fillsMaxSize = mutableStateOf(false)
@@ -548,5 +661,8 @@ class RisoTemplatesTest {
     private companion object {
         // In the window's corner, inside the margin the dialog leaves around itself.
         const val OUTSIDE_TAP = 2f
+
+        // Tolerance, in dp, for comparing edges that are rounded to whole pixels.
+        const val PIXEL = 1f
     }
 }
