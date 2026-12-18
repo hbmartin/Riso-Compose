@@ -1,7 +1,12 @@
 package me.haroldmartin.riso
 
+import android.util.LongSparseArray
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.translation.TranslationResponseValue
+import android.view.translation.TranslationSpec
+import android.view.translation.ViewTranslationRequest
+import android.view.translation.ViewTranslationResponse
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,10 +46,12 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -57,6 +64,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
+
+// A scrolling form with room above and below a text field, for clipping the field at either edge.
+private val FORM_HEIGHT = 160.dp
+private val SPACE_ABOVE_FIELD = 200.dp
 
 @RunWith(AndroidJUnit4::class)
 class RisoComponentsTest {
@@ -259,31 +270,85 @@ class RisoComponentsTest {
         }
     }
 
+    // The label scrolls out above the viewport, leaving the 48dp input box at its top.
     @Test
-    fun textFieldKeepsItsLabelWhenTheLabelScrollsOutOfView() {
+    fun textFieldKeepsItsLabelWhenOnlyItsBoxIsVisible() {
+        assertLabelSpokenOnceWhenScrolled { fieldHeight ->
+            SPACE_ABOVE_FIELD.roundToPx() + fieldHeight - 48.dp.roundToPx()
+        }
+    }
+
+    // Only the top 10dp of the label shows, at the bottom of the viewport, with the input box below it.
+    @Test
+    fun textFieldKeepsItsLabelWhenOnlyItsLabelIsVisible() {
+        assertLabelSpokenOnceWhenScrolled { _ ->
+            SPACE_ABOVE_FIELD.roundToPx() - (FORM_HEIGHT - 10.dp).roundToPx()
+        }
+    }
+
+    private fun assertLabelSpokenOnceWhenScrolled(scrollBy: Density.(fieldHeight: Int) -> Int) {
         lateinit var view: View
         val state = TextFieldState()
         val scroll = ScrollState(initial = 0)
         composeRule.setContent {
             view = LocalView.current
             RisoTheme {
-                Column(modifier = Modifier.height(160.dp).verticalScroll(scroll)) {
-                    Spacer(modifier = Modifier.height(200.dp))
+                Column(modifier = Modifier.height(FORM_HEIGHT).verticalScroll(scroll)) {
+                    Spacer(modifier = Modifier.height(SPACE_ABOVE_FIELD))
                     RisoTextField(state = state, label = "Page count", modifier = Modifier.testTag("field"))
-                    Spacer(modifier = Modifier.height(400.dp))
+                    Spacer(modifier = Modifier.height(SPACE_ABOVE_FIELD * 2))
                 }
             }
         }
 
-        // Scroll the label just out of view, leaving the 48dp input box at the top of the viewport.
-        val field = composeRule.onNodeWithTag("field").fetchSemanticsNode()
-        val offset = with(composeRule.density) { 200.dp.roundToPx() + field.size.height - 48.dp.roundToPx() }
+        val fieldHeight = composeRule.onNodeWithTag("field").fetchSemanticsNode().size.height
+        val offset = composeRule.density.scrollBy(fieldHeight)
         composeRule.runOnIdle { scroll.dispatchRawDelta(offset.toFloat()) }
         composeRule.runOnIdle { assertEquals(offset, scroll.value) }
 
+        assertTrue("field isn't visible to accessibility", accessibilityNodeInfo(view, "field").isVisibleToUser)
         assertEquals("empty field's label", 1, spokenLabelCount(view = view, tag = "field", label = "Page count"))
         composeRule.runOnIdle { state.setTextAndPlaceCursorAtEnd("5") }
         assertEquals("filled field's label", 1, spokenLabelCount(view = view, tag = "field", label = "Page count"))
+    }
+
+    // Android's view translation asks the view for every text, then hands the translations back. The drawn label has to
+    // take its translation, which needs the text substitution actions that clearing its semantics would remove.
+    @Test
+    fun textFieldLabelTakesAViewTranslation() {
+        lateinit var view: View
+        composeRule.setContent {
+            view = LocalView.current
+            RisoTheme { RisoTextField(state = TextFieldState(), label = "Page count") }
+        }
+
+        val responses = LongSparseArray<ViewTranslationResponse>()
+        composeRule.runOnIdle {
+            composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode().selfAndDescendants().forEach { node ->
+                val id = node.id.toLong()
+                view.onCreateVirtualViewTranslationRequests(
+                    longArrayOf(id),
+                    intArrayOf(TranslationSpec.DATA_FORMAT_TEXT),
+                ) { request ->
+                    if (request.getValue(ViewTranslationRequest.ID_TEXT).text?.toString() == "Page count") {
+                        val translation = TranslationResponseValue.Builder(TranslationResponseValue.STATUS_SUCCESS)
+                            .setText("Nombre de pages")
+                            .build()
+                        val response = ViewTranslationResponse.Builder(request.autofillId)
+                            .setValue(ViewTranslationRequest.ID_TEXT, translation)
+                            .build()
+                        responses.put(id, response)
+                    }
+                }
+            }
+        }
+        assertTrue("no translation request for the label", responses.size() > 0)
+        composeRule.runOnIdle { view.onVirtualViewTranslationResponses(responses) }
+
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.TextSubstitution, AnnotatedString("Nombre de pages")),
+            useUnmergedTree = true,
+        ).assertExists()
     }
 
     private fun accessibilityNodeInfo(view: View, tag: String): AccessibilityNodeInfo {

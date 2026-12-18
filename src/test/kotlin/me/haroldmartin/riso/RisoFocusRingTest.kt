@@ -2,6 +2,7 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -86,6 +87,28 @@ class RisoFocusRingTest {
         assertRingFollowsFocus(ringDepth = EDGE_RING) { focusModifier ->
             RisoLink(text = "Help", onClick = {}, modifier = focusModifier)
         }
+    }
+
+    // Inside a black card the link's ring sits on black that Riso painted, so it can't keep the black accent.
+    @Test
+    fun transparentControlStandsOutOnARisoSurface() {
+        colors.value = RisoColors(surface = Color.Black, accent = Color.Black)
+        val focus = showFocusable { focusModifier ->
+            RisoCard {
+                Box(modifier = Modifier.padding(FRAME_PADDING)) {
+                    RisoLink(text = "Help", onClick = {}, modifier = focusModifier)
+                }
+            }
+        }
+        focus.focusControl()
+
+        val contrast = contrastRatio(ringPixel(EDGE_RING), Color.Black)
+        assertTrue("ring on the black card has contrast $contrast", contrast >= MINIMUM_FOCUS_CONTRAST)
+
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        composeRule.onNodeWithTag("control").assertIsNotFocused()
+
+        assertEquals("card after focus moved on", Color.Black, ringPixel(EDGE_RING))
     }
 
     @Test
