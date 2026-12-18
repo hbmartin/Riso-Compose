@@ -4,12 +4,15 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.Window
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +37,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
@@ -268,6 +272,79 @@ class RisoTemplatesTest {
         listOf(dismiss, confirm).forEach { action ->
             composeRule.onNodeWithText(action).performScrollTo().assertIsDisplayed()
         }
+    }
+
+    // The actions must not crowd out the pane: the user has to be able to choose before applying.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactPickerKeepsItsPaneUsable() {
+        var applied: String? = null
+        composeRule.setContent {
+            RisoTheme {
+                val choice = remember { mutableStateOf("A") }
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = { Text("Choose item") },
+                    primaryPane = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("pane")
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            listOf("A", "B").forEach { option ->
+                                RisoRadioRow(selected = choice.value == option, onClick = { choice.value = option }) {
+                                    Text("Option $option")
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.width(200.dp).height(160.dp),
+                    confirmButton = { RisoButton(onClick = { applied = choice.value }) { Text("Apply selection") } },
+                    dismissButton = { RisoButton(onClick = {}) { Text("Cancel selection") } },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("pane").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithText("Option B").performScrollTo().performClick()
+        composeRule.onNodeWithText("Apply selection").performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals("B", applied) }
+    }
+
+    // A scroll container can't measure with an unbounded height, so an action slot must never get one.
+    @Test
+    fun scrollInsideAnActionWorksInADefaultSizePicker() {
+        assertScrollingActionShows(pickerModifier = Modifier)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun scrollInsideAnActionWorksInACompactPicker() {
+        assertScrollingActionShows(pickerModifier = Modifier.width(200.dp).height(160.dp))
+    }
+
+    private fun assertScrollingActionShows(pickerModifier: Modifier) {
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = { Text("Choose item") },
+                    primaryPane = {},
+                    modifier = pickerModifier,
+                    confirmButton = {
+                        Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            RisoButton(onClick = {}) { Text("Done") }
+                        }
+                    },
+                    dismissButton = { RisoButton(onClick = {}) { Text("Cancel selection") } },
+                )
+            }
+        }
+
+        // performScrollTo only scrolls the closest scroll container, so scroll the dialog to the action's own.
+        composeRule.onNodeWithText("Done").onParent().performScrollTo()
+        composeRule.onNodeWithText("Done").assertIsDisplayed()
     }
 
     @Test
