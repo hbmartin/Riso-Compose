@@ -48,8 +48,7 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   keep the `minimumTouchTarget`, and never convey state with the accent color alone. Apply `risoClickable` before any
   `clip`: Compose hit-tests against the clip shape, so a clip first shrinks the touch target. A control that draws its
   own outline passes `indication = rememberRisoFocusIndication(shape, outlined = true)`, so the ring is inset past the
-  outline. Pass `fill` only when the control paints that fill itself. A transparent control's ring is checked against
-  `LocalRisoBackdrop`, so every Riso container that paints a background must provide it, as `RisoSurface` and
-  `RisoScaffold` do (`ProvideRisoBackdrop`). On an unknown host background the ring keeps the accent.
+  outline. The ring is black with a white band inside it, visible on any background, so never color it from the theme
+  or compute a color for it.
 - String resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.

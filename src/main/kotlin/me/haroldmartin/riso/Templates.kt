@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,9 +26,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.window.Dialog
@@ -185,42 +185,39 @@ public fun RisoScaffold(
     floatingActionButton: (@Composable () -> Unit)? = null,
     secondaryPane: (@Composable () -> Unit)? = null,
 ) {
-    val background = RisoTheme.colors.background
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = background,
+        containerColor = RisoTheme.colors.background,
     ) { innerPadding ->
-        ProvideRisoBackdrop(fill = background) {
-            Column(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(RisoTheme.layout.screenPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            RisoAdaptivePaneLayout(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(RisoTheme.layout.screenPadding),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                RisoAdaptivePaneLayout(
-                    modifier = Modifier
-                        .weight(1f)
-                        .widthIn(max = RisoTheme.layout.dialogMaxWidth)
-                        .fillMaxWidth(),
-                    layoutMode = layoutMode,
-                    activePane = activePane,
-                    primaryPane = { ScaffoldPane(scroll = scrollPanes, content = primaryPane) },
-                    secondaryPane = secondaryPane?.let { pane ->
-                        {
-                            ScaffoldPane(scroll = scrollPanes, content = pane)
-                        }
-                    },
-                )
-                if (floatingActionButton != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .gapAboveUnlessEmpty(RisoTheme.spacing.medium),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        floatingActionButton()
+                    .weight(1f)
+                    .widthIn(max = RisoTheme.layout.dialogMaxWidth)
+                    .fillMaxWidth(),
+                layoutMode = layoutMode,
+                activePane = activePane,
+                primaryPane = { ScaffoldPane(scroll = scrollPanes, content = primaryPane) },
+                secondaryPane = secondaryPane?.let { pane ->
+                    {
+                        ScaffoldPane(scroll = scrollPanes, content = pane)
                     }
+                },
+            )
+            if (floatingActionButton != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .gapAboveUnlessEmpty(RisoTheme.spacing.medium),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    floatingActionButton()
                 }
             }
         }
@@ -248,7 +245,7 @@ private fun ScaffoldPane(scroll: Boolean, content: @Composable () -> Unit) {
  * [RisoLayoutTokens.dialogMaxWidth], and [RisoLayoutTokens.dialogHeightFraction] of its height. A tap outside its
  * outline calls [onDismissRequest]. The panes take the height the title and actions leave. When a small dialog can't
  * fit everything, the panes keep at least [RisoLayoutTokens.minimumTouchTarget] of height and the whole dialog scrolls,
- * so every action stays reachable.
+ * so every action stays reachable. Each action gets at most the dialog's visible height.
  *
  * @param onDismissRequest Called when the user dismisses the dialog, including by tapping outside it.
  * @param title The dialog's title.
@@ -270,8 +267,8 @@ public fun RisoPickerDialog(
     layoutMode: RisoLayoutMode = RisoLayoutMode.Auto,
     activePane: RisoPane = RisoPane.Primary,
     secondaryPane: (@Composable () -> Unit)? = null,
-    confirmButton: @Composable RowScope.() -> Unit = {},
-    dismissButton: @Composable RowScope.() -> Unit = {},
+    confirmButton: @Composable () -> Unit = {},
+    dismissButton: @Composable () -> Unit = {},
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -304,17 +301,8 @@ public fun RisoPickerDialog(
                     )
                 },
                 actions = {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(
-                            space = RisoTheme.spacing.small,
-                            alignment = Alignment.End,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
-                    ) {
-                        dismissButton()
-                        confirmButton()
-                    }
+                    dismissButton()
+                    confirmButton()
                 },
             )
         }
@@ -327,6 +315,7 @@ public fun RisoPickerDialog(
 @Composable
 private fun PickerBody(title: @Composable () -> Unit, panes: @Composable () -> Unit, actions: @Composable () -> Unit) {
     val gap = RisoTheme.spacing.medium
+    val actionGap = RisoTheme.spacing.small
     val minimumPaneHeight = RisoTheme.layout.minimumTouchTarget
     Layout(
         contents = listOf(title, panes, actions),
@@ -335,26 +324,59 @@ private fun PickerBody(title: @Composable () -> Unit, panes: @Composable () -> U
             .padding(gap)
             .verticalScroll(state = rememberScrollState(), overscrollEffect = null),
     ) { (titleNodes, paneNodes, actionNodes), constraints ->
-        // The scroll leaves its viewport's height as the minimum. A title gets at most that height. The actions get
-        // a finite height they never fill, so FlowRow drops none of their rows, yet a scroll inside one can measure.
+        // The scroll leaves its viewport's height as the minimum. Only the panes can be taller: the title and each
+        // action get at most the viewport, so no action can crowd the others out.
         val viewport = constraints.minHeight
-        val nodeConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val titlePlaceables = titleNodes.map { node -> node.measure(nodeConstraints.copy(maxHeight = viewport)) }
-        val actionPlaceables = actionNodes.map { node -> node.measure(nodeConstraints.withFiniteHeight()) }
+        val width = constraints.maxWidth
+        val withinViewport = Constraints(maxWidth = width, maxHeight = viewport)
+        val titlePlaceables = titleNodes.map { node -> node.measure(withinViewport) }
+        val actionLines = wrapActions(
+            placeables = actionNodes.map { node -> node.measure(withinViewport) },
+            width = width,
+            gap = actionGap.roundToPx(),
+        )
         val gapPx = gap.roundToPx()
-        val gaps = gapPx * (titleNodes.size + paneNodes.size + actionNodes.size - 1).coerceAtLeast(0)
+        // The actions count as one row, even when there are none, so the panes end the same gap above them.
+        val gaps = gapPx * (titleNodes.size + paneNodes.size)
         val paneHeight = maxOf(
-            a = viewport - gaps - (titlePlaceables + actionPlaceables).sumOf { placeable -> placeable.height },
+            a = viewport - gaps - titlePlaceables.sumOf { placeable -> placeable.height } - actionLines.height,
             b = minimumPaneHeight.roundToPx(),
         )
-        val paneConstraints = nodeConstraints.copy(minHeight = paneHeight, maxHeight = paneHeight)
-        val placeables = titlePlaceables + paneNodes.map { node -> node.measure(paneConstraints) } + actionPlaceables
-        val tops = placeables.runningFold(initial = 0) { top, placeable -> top + placeable.height + gapPx }
-        val height = placeables.sumOf { placeable -> placeable.height } + gaps
-        layout(width = constraints.maxWidth, height = constraints.constrainHeight(height)) {
-            placeables.forEachIndexed { index, placeable -> placeable.placeRelative(x = 0, y = tops[index]) }
+        val paneConstraints = Constraints(maxWidth = width, minHeight = paneHeight, maxHeight = paneHeight)
+        val rows = titlePlaceables + paneNodes.map { node -> node.measure(paneConstraints) }
+        val tops = rows.runningFold(initial = 0) { top, placeable -> top + placeable.height + gapPx }
+        val actionsTop = tops[rows.size]
+        layout(width = width, height = constraints.constrainHeight(actionsTop + actionLines.height)) {
+            rows.forEachIndexed { index, placeable -> placeable.placeRelative(x = 0, y = tops[index]) }
+            actionLines.placeables.forEachIndexed { index, placeable ->
+                val offset = actionLines.offsets[index]
+                placeable.placeRelative(x = offset.x, y = actionsTop + offset.y)
+            }
         }
     }
+}
+
+// Actions wrapped into lines: each line holds as many as fit side by side and is aligned to the end. The offsets are
+// from the block's top start, and placeRelative mirrors them in a right-to-left layout.
+private data class ActionLines(val placeables: List<Placeable>, val offsets: List<IntOffset>, val height: Int)
+
+private fun wrapActions(placeables: List<Placeable>, width: Int, gap: Int): ActionLines {
+    val lines = placeables.fold(initial = emptyList<List<Placeable>>()) { wrapped, placeable ->
+        val line = wrapped.lastOrNull()
+        if (line != null && line.sumOf { item -> item.width + gap } + placeable.width <= width) {
+            wrapped.dropLast(1) + listOf(line + placeable)
+        } else {
+            wrapped + listOf(listOf(placeable))
+        }
+    }
+    val lineTops = lines.runningFold(initial = 0) { top, line -> top + line.maxOf { item -> item.height } + gap }
+    val offsets = lines.flatMapIndexed { lineIndex, line ->
+        val lineWidth = line.sumOf { item -> item.width } + gap * (line.size - 1)
+        val starts = line.runningFold(initial = width - lineWidth) { start, item -> start + item.width + gap }
+        line.indices.map { index -> IntOffset(x = starts[index], y = lineTops[lineIndex]) }
+    }
+    val height = if (lines.isEmpty()) 0 else lineTops[lines.size] - gap
+    return ActionLines(placeables = lines.flatten(), offsets = offsets, height = height)
 }
 
 // Sizes to a fraction of the incoming bounds, capping the width at maxWidth. The fraction applies to the window, not

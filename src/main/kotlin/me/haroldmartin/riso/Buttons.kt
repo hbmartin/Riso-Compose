@@ -83,7 +83,7 @@ public fun RisoButton(
             .risoClickable(
                 enabled = enabled,
                 role = role,
-                indication = rememberRisoFocusIndication(shape = shape, outlined = true, fill = colors.surface),
+                indication = rememberRisoFocusIndication(shape = shape, outlined = true),
                 onClick = onClick,
             )
             .clip(shape)

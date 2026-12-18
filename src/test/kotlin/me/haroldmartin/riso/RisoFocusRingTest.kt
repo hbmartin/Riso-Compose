@@ -14,12 +14,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -40,12 +39,16 @@ import org.robolectric.annotation.GraphicsMode
 
 private val FRAME_PADDING = 16.dp
 
-// A borderless control's ring spans 0dp to 2dp inside its edge.
-private val EDGE_RING = 1.dp
+// The ring is a 2dp black band with a 1dp white band just inside it. These are the middles of the two bands, measured
+// from the control's top edge: along a borderless control's edge, and inset 3dp, past an outlined control's outline.
+private val EDGE_RING = listOf(1.dp, 2.5.dp)
+private val INSET_RING = listOf(4.dp, 5.5.dp)
 
-// An outlined control's ring spans 3dp to 5dp inside its edge, clear of even a strong 2dp outline.
-private val INSET_RING = 4.dp
+private fun displayP3(red: Float, green: Float, blue: Float) =
+    Color(red = red, green = green, blue = blue, colorSpace = ColorSpaces.DisplayP3)
 
+// Each test checks the ring the way WCAG measures a focus indicator: focus has to change the ring's pixels by at least
+// 3:1, on whatever the control and its host paint, and moving focus on has to restore them.
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RisoFocusRingTest {
@@ -56,14 +59,14 @@ class RisoFocusRingTest {
 
     @Test
     fun linkShowsRingAlongItsEdgeOnlyWhileFocused() {
-        assertRingFollowsFocus(ringDepth = EDGE_RING) { focusModifier ->
+        assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
             RisoLink(text = "Help", onClick = {}, modifier = focusModifier)
         }
     }
 
     @Test
     fun strongButtonShowsRingInsideItsOwnOutline() {
-        assertRingFollowsFocus(ringDepth = INSET_RING) { focusModifier ->
+        assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier, emphasis = RisoButtonEmphasis.Strong) {
                 Text("Save")
             }
@@ -72,77 +75,108 @@ class RisoFocusRingTest {
 
     @Test
     fun tightCardDoesNotClipTheRing() {
-        assertRingFollowsFocus(ringDepth = INSET_RING) { focusModifier ->
+        assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
             RisoCard {
                 RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
             }
         }
     }
 
-    // A link paints no fill, so its ring can't know its backdrop and must keep the accent: here, black on the white
-    // host, even though the theme's surface is black too.
     @Test
-    fun transparentControlKeepsTheAccentOverAnUnknownBackdrop() {
+    fun ringStandsOutOnABlackCard() {
         colors.value = RisoColors(surface = Color.Black, accent = Color.Black)
-        assertRingFollowsFocus(ringDepth = EDGE_RING) { focusModifier ->
-            RisoLink(text = "Help", onClick = {}, modifier = focusModifier)
-        }
-    }
-
-    // Inside a black card the link's ring sits on black that Riso painted, so it can't keep the black accent.
-    @Test
-    fun transparentControlStandsOutOnARisoSurface() {
-        colors.value = RisoColors(surface = Color.Black, accent = Color.Black)
-        val focus = showFocusable { focusModifier ->
+        assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
             RisoCard {
                 Box(modifier = Modifier.padding(FRAME_PADDING)) {
                     RisoLink(text = "Help", onClick = {}, modifier = focusModifier)
                 }
             }
         }
-        focus.focusControl()
+    }
 
-        val contrast = contrastRatio(ringPixel(EDGE_RING), Color.Black)
-        assertTrue("ring on the black card has contrast $contrast", contrast >= MINIMUM_FOCUS_CONTRAST)
+    // The host paints black inside a white card, which Riso can't know about.
+    @Test
+    fun ringStandsOutOnAHostBackgroundInsideACard() {
+        colors.value = RisoColors(accent = Color.White)
+        assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
+            RisoCard {
+                Box(modifier = Modifier.background(Color.Black).padding(FRAME_PADDING)) {
+                    RisoLink(text = "Help", onClick = {}, modifier = focusModifier)
+                }
+            }
+        }
+    }
 
-        composeRule.runOnIdle { focus.other.requestFocus() }
-        composeRule.onNodeWithTag("control").assertIsNotFocused()
+    @Test
+    fun ringStandsOutOnATranslucentLightButton() {
+        colors.value = RisoColors(surface = Color.White.copy(alpha = 0.9f), accent = Color.White)
+        assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
+            RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
+        }
+    }
 
-        assertEquals("card after focus moved on", Color.Black, ringPixel(EDGE_RING))
+    @Test
+    fun ringStandsOutWithATranslucentAccent() {
+        colors.value = RisoColors(surface = Color.Black.copy(alpha = 0.6f), accent = Color.Black.copy(alpha = 0.1f))
+        assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
+            RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
+        }
+    }
+
+    // Wide-gamut colors that an sRGB window clips: the ring has to stand out on the fill as it's actually drawn.
+    @Test
+    fun ringStandsOutOnWideGamutColors() {
+        colors.value = RisoColors(
+            surface = displayP3(red = 0.47f, green = 0.02f, blue = 0.13f),
+            accent = displayP3(red = 1f, green = 0.26f, blue = 0.2f),
+        )
+        assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
+            RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
+        }
+    }
+
+    // Android blends a translucent fill in the window's color space, not in the colors' own.
+    @Test
+    fun ringStandsOutOnATranslucentFillOverALinearHost() {
+        colors.value = RisoColors(surface = Color.Black.copy(alpha = 0.75f))
+        assertRingFollowsFocus(ring = INSET_RING, host = Color.White.convert(ColorSpaces.LinearSrgb)) { focusModifier ->
+            RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
+        }
     }
 
     @Test
     fun accentInANonRgbColorSpaceStillDrawsTheRing() {
         colors.value = RisoColors(accent = Color.Black.convert(ColorSpaces.CieLab))
-        assertRingFollowsFocus(ringDepth = INSET_RING) { focusModifier ->
+        assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
         }
     }
 
     @Test
     fun ringSurvivesAThemeChangeWhileFocused() {
-        showFocusable { focusModifier ->
+        val focus = showFocusable(host = Color.White) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
-        }.focusControl()
+        }
+        val unfocused = composeRule.onNodeWithTag("control").ringPixels(INSET_RING)
+        focus.focusControl()
 
         composeRule.runOnIdle { colors.value = RisoColors(accent = Color.Red) }
 
         composeRule.onNodeWithTag("control").assertIsFocused()
-        assertEquals(Color.Red, ringPixel(INSET_RING))
+        assertStandsOut(unfocused = unfocused, focused = composeRule.onNodeWithTag("control").ringPixels(INSET_RING))
     }
 
     @Test
     fun ringStandsOutOnADarkSwatch() {
-        assertSwatchRingStandsOut(swatch = "Black", fill = RisoPaletteColor.Black.color, accent = RisoColors().accent)
+        assertSwatchRingStandsOut(swatch = "Black", accent = RisoColors().accent)
     }
 
     @Test
     fun ringStandsOutOnASwatchMatchingTheAccent() {
-        val red = RisoPaletteColor.Red.color
-        assertSwatchRingStandsOut(swatch = "Red", fill = red, accent = red)
+        assertSwatchRingStandsOut(swatch = "Red", accent = RisoPaletteColor.Red.color)
     }
 
-    private fun assertSwatchRingStandsOut(swatch: String, fill: Color, accent: Color) {
+    private fun assertSwatchRingStandsOut(swatch: String, accent: Color) {
         lateinit var inputModeManager: InputModeManager
         composeRule.setContent {
             inputModeManager = LocalInputModeManager.current
@@ -150,34 +184,49 @@ class RisoFocusRingTest {
                 RisoColorChooser(selection = null, onSelectionChange = {})
             }
         }
+        val unfocused = composeRule.onNodeWithContentDescription(swatch).ringPixels(INSET_RING)
         composeRule.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
         composeRule.onNodeWithContentDescription(swatch).requestFocus().assertIsFocused()
 
-        val pixels = composeRule.onNodeWithContentDescription(swatch).captureToImage().toPixelMap()
-        val ring = pixels[pixels.width / 2, with(composeRule.density) { INSET_RING.roundToPx() }]
-        val contrast = contrastRatio(ring, fill)
-        assertTrue("ring on $swatch has contrast $contrast", contrast >= MINIMUM_FOCUS_CONTRAST)
+        assertStandsOut(
+            unfocused = unfocused,
+            focused = composeRule.onNodeWithContentDescription(swatch).ringPixels(INSET_RING),
+        )
     }
 
-    private fun assertRingFollowsFocus(ringDepth: Dp, control: @Composable (Modifier) -> Unit) {
-        val focus = showFocusable(control)
+    private fun assertRingFollowsFocus(
+        ring: List<Dp>,
+        host: Color = Color.White,
+        control: @Composable (Modifier) -> Unit,
+    ) {
+        val focus = showFocusable(host = host, control = control)
+        val unfocused = composeRule.onNodeWithTag("control").ringPixels(ring)
         focus.focusControl()
 
-        assertTrue("ring missing while focused", ringPixel(ringDepth).luminance() < DARK_LUMINANCE)
+        assertStandsOut(unfocused = unfocused, focused = composeRule.onNodeWithTag("control").ringPixels(ring))
 
         composeRule.runOnIdle { focus.other.requestFocus() }
         composeRule.onNodeWithTag("control").assertIsNotFocused()
 
-        assertFalse("ring still drawn after focus moved on", ringPixel(ringDepth).luminance() < DARK_LUMINANCE)
+        assertEquals("ring still drawn after focus moved on", unfocused, composeRule.onNodeWithTag("control").ringPixels(ring))
     }
 
-    private fun showFocusable(control: @Composable (Modifier) -> Unit): Focus {
+    // At least one band of the ring has to differ from what was there before focus by WCAG's 3:1.
+    private fun assertStandsOut(unfocused: List<Color>, focused: List<Color>) {
+        val contrast = focused.zip(unfocused) { band, before -> contrastRatio(band, before) }.max()
+        assertTrue(
+            "focus changes the ring's pixels from $unfocused to $focused, at most $contrast:1",
+            contrast >= MINIMUM_FOCUS_CONTRAST,
+        )
+    }
+
+    private fun showFocusable(host: Color, control: @Composable (Modifier) -> Unit): Focus {
         val focus = Focus(control = FocusRequester(), other = FocusRequester())
         composeRule.setContent {
             focus.inputModeManager = LocalInputModeManager.current
             RisoTheme(colors = colors.value) {
                 Row(
-                    modifier = Modifier.background(Color.White).padding(FRAME_PADDING),
+                    modifier = Modifier.background(host).padding(FRAME_PADDING),
                     horizontalArrangement = Arrangement.spacedBy(FRAME_PADDING),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -197,11 +246,10 @@ class RisoFocusRingTest {
         composeRule.onNodeWithTag("control").assertIsFocused()
     }
 
-    // Samples the control's own pixels at the horizontal center, ringDepth below its top edge.
-    private fun ringPixel(ringDepth: Dp): Color {
-        val pixels = composeRule.onNodeWithTag("control").captureToImage().toPixelMap()
-        val y = with(composeRule.density) { ringDepth.roundToPx() }
-        return pixels[pixels.width / 2, y]
+    // Samples the node's pixels at the horizontal center, at each depth below its top edge.
+    private fun SemanticsNodeInteraction.ringPixels(depths: List<Dp>): List<Color> {
+        val pixels = captureToImage().toPixelMap()
+        return depths.map { depth -> pixels[pixels.width / 2, with(composeRule.density) { depth.toPx().toInt() }] }
     }
 
     private class Focus(val control: FocusRequester, val other: FocusRequester) {
@@ -209,8 +257,6 @@ class RisoFocusRingTest {
     }
 
     private companion object {
-        const val DARK_LUMINANCE = 0.5f
-
         // WCAG's minimum contrast for a focus indicator against the colors next to it.
         const val MINIMUM_FOCUS_CONTRAST = 3f
     }

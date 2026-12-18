@@ -36,13 +36,13 @@ Riso exposes Compose UI, Foundation and Material 3 as API dependencies. It requi
 
 ## Principles
 
-- Every state is understandable in black and white. An optional accent reinforces focus and selection but never
-  carries meaning on its own.
+- Every state is understandable in black and white. An optional accent reinforces selection but never carries meaning
+  on its own.
 - Components draw no ripple, elevation, shadow, or authored transition animation. Keyboard and D-pad focus is a
   static focus ring drawn inside the control: inset from an outlined control's edge, so it stays distinct from the
   strong outline that marks selection and emphasis, and along the edge of borderless rows and links. Because it never
-  leaves the control's bounds, cards and other clipping containers can't hide it. It uses the accent color, or black
-  or white where the accent wouldn't stand out from the control's fill, such as on a dark swatch.
+  leaves the control's bounds, cards and other clipping containers can't hide it. It is a black band with a thin white
+  band inside it, so it stands out on any background, light or dark, whatever the theme's colors.
 - Direct interaction remains intact, including scrolling, text entry, focus, and IME behavior.
 - Controls use opaque colors, persistent outlines, and at least 48dp touch targets.
 - Callers own public state. Built-in state is limited to presentational disclosure.

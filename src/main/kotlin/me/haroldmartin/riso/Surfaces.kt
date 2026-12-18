@@ -8,7 +8,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.NonRestartableComposable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -44,10 +43,7 @@ public fun RisoSurface(
             .background(backgroundColor)
             .border(borderWidth, borderColor, shape),
     ) {
-        CompositionLocalProvider(
-            LocalContentColor provides contentColor,
-            LocalRisoBackdrop provides backgroundColor.paintedOver(LocalRisoBackdrop.current),
-        ) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
             content()
         }
     }
@@ -72,16 +68,4 @@ public fun RisoCard(
         borderWidth = borderWidth,
         content = content,
     )
-}
-
-// The color Riso painted behind the current content, or unspecified where that's unknown, as on a host's own
-// background. A focus ring on a control that paints no fill checks its contrast against it. Internal, so only Riso's
-// own containers set it.
-@Suppress("CompositionLocalAllowlist")
-internal val LocalRisoBackdrop = compositionLocalOf { Color.Unspecified }
-
-// Gives content the backdrop a container paints behind it: its fill, over whatever was behind the container.
-@Composable
-internal fun ProvideRisoBackdrop(fill: Color, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalRisoBackdrop provides fill.paintedOver(LocalRisoBackdrop.current), content = content)
 }

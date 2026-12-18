@@ -165,7 +165,7 @@ private fun ColorSwatch(color: Color, description: String, selected: Boolean, en
             .risoClickable(
                 enabled = enabled,
                 role = Role.RadioButton,
-                indication = rememberRisoFocusIndication(shape = shape, outlined = true, fill = color),
+                indication = rememberRisoFocusIndication(shape = shape, outlined = true),
                 onClick = onClick,
             )
             .semantics {
@@ -199,11 +199,7 @@ private fun RandomSwatch(selected: Boolean, enabled: Boolean, onClick: () -> Uni
             .risoClickable(
                 enabled = enabled,
                 role = Role.RadioButton,
-                indication = rememberRisoFocusIndication(
-                    shape = shape,
-                    outlined = true,
-                    fill = RisoTheme.colors.surface,
-                ),
+                indication = rememberRisoFocusIndication(shape = shape, outlined = true),
                 onClick = onClick,
             )
             .semantics {

@@ -18,16 +18,23 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.clearTextSubstitution
 import androidx.compose.ui.semantics.error
-import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.isShowingTextSubstitution
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setTextSubstitution
+import androidx.compose.ui.semantics.showTextSubstitution
 import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.textSubstitution
 import androidx.compose.ui.text.AnnotatedString
 
 /**
@@ -112,18 +119,18 @@ private fun TextFieldDecoration(
     val shape = RisoTheme.shapes.control
     // An error's supporting text is already announced as the field's error, so don't read it twice.
     val supportingSemantics = if (isError) Modifier.clearAndSetSemantics {} else Modifier
+    val translation = remember(label) { label?.let(::LabelTranslation) }
     // TalkBack names a filled field from its text and adds only the visible text inside it. The drawn label can scroll
     // out of view while the rest of the field stays visible, so the whole decoration carries the label instead.
-    Column(modifier = Modifier.labelSemantics(label)) {
-        if (label != null) {
+    Column(modifier = translation?.let(Modifier::labelSemantics) ?: Modifier) {
+        if (translation != null) {
             Text(
-                text = label,
+                text = translation.shown,
                 color = contentColor,
                 style = RisoTheme.typography.label,
-                // Hidden from accessibility so the label is announced once. Unlike clearing its semantics, this keeps
-                // the text and its substitution actions, which Android's view translation uses to translate it.
+                // The decoration carries the label, its translation included, so it's announced once.
                 modifier = Modifier
-                    .semantics { hideFromAccessibility() }
+                    .clearAndSetSemantics {}
                     .padding(bottom = RisoTheme.spacing.extraSmall),
             )
         }
@@ -149,5 +156,39 @@ private fun TextFieldDecoration(
     }
 }
 
-private fun Modifier.labelSemantics(label: String?): Modifier =
-    if (label == null) this else semantics { text = AnnotatedString(label) }
+// A label and Android's view translation of it: the translated text, once it arrives, and whether it's shown.
+private class LabelTranslation(private val label: String) {
+    var substitution by mutableStateOf<String?>(null)
+    var isShowing by mutableStateOf(false)
+
+    // The translation while it's shown, else the original label.
+    val shown: String
+        get() = substitution?.takeIf { isShowing } ?: label
+}
+
+// The label node takes Android's view translation itself, and both the drawn label and the text TalkBack reads follow
+// it. A Compose Text that took the translation would draw it but keep announcing the original.
+private fun Modifier.labelSemantics(translation: LabelTranslation): Modifier {
+    // Read while composing, so showing or clearing the translation recomposes and refreshes these semantics.
+    val shown = translation.shown
+    val translated = translation.substitution
+    val isShowingTranslation = translated != null && translation.isShowing
+    return semantics {
+        text = AnnotatedString(shown)
+        if (translated != null) textSubstitution = AnnotatedString(translated)
+        isShowingTextSubstitution = isShowingTranslation
+        setTextSubstitution { substitution ->
+            translation.substitution = substitution.text
+            true
+        }
+        showTextSubstitution { show ->
+            translation.isShowing = show
+            translation.substitution != null
+        }
+        clearTextSubstitution {
+            translation.substitution = null
+            translation.isShowing = false
+            true
+        }
+    }
+}
