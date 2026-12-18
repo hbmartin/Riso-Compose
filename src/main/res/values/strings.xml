@@ -1,0 +1,14 @@
+<resources>
+    <string name="riso_random">Random</string>
+    <string name="riso_decrease">Decrease</string>
+    <string name="riso_increase">Increase</string>
+    <string name="riso_color_red">Red</string>
+    <string name="riso_color_pink">Pink</string>
+    <string name="riso_color_purple">Purple</string>
+    <string name="riso_color_cyan">Cyan</string>
+    <string name="riso_color_green">Green</string>
+    <string name="riso_color_yellow">Yellow</string>
+    <string name="riso_color_blue_gray">Blue gray</string>
+    <string name="riso_color_black">Black</string>
+    <string name="riso_color_white">White</string>
+</resources>
