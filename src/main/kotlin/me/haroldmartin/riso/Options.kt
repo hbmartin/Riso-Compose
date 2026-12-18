@@ -59,7 +59,8 @@ public fun RisoChoiceButton(
  *
  * @param T The type of the options.
  * @param options The options, in display order.
- * @param selected The current option. If it is not in [options], every option is shown unselected.
+ * @param selected The current option. If several options equal it, only the first is shown selected. If none does,
+ * every option is shown unselected.
  * @param onSelectionChange Called with the option the user clicks.
  * @param modifier The modifier applied to the group.
  * @param label The group's label, or `null` for none.
@@ -75,10 +76,11 @@ public fun <T> RisoOptionGroup(
     label: String? = null,
     optionLabel: @Composable (T) -> String,
 ) {
+    val selectedIndex = options.indexOf(selected)
     OptionGroupLayout(label = label, modifier = modifier) {
-        options.forEach { option ->
+        options.forEachIndexed { index, option ->
             RisoChoiceButton(
-                selected = option == selected,
+                selected = index == selectedIndex,
                 onClick = { onSelectionChange(option) },
             ) {
                 Text(optionLabel(option))
@@ -92,7 +94,8 @@ public fun <T> RisoOptionGroup(
  *
  * @param T The type of the option values.
  * @param options The options as display text and value, in display order.
- * @param selected The current value. If no option has it, every option is shown unselected.
+ * @param selected The current value. If several options have it, only the first is shown selected. If none does,
+ * every option is shown unselected.
  * @param onSelectionChange Called with the value of the option the user clicks.
  * @param modifier The modifier applied to the group.
  * @param label The group's label, or `null` for none.
@@ -105,10 +108,11 @@ public fun <T> RisoOptionGroup(
     modifier: Modifier = Modifier,
     label: String? = null,
 ) {
+    val selectedIndex = options.indexOfFirst { (_, value) -> value == selected }
     OptionGroupLayout(label = label, modifier = modifier) {
-        options.forEach { (text, value) ->
+        options.forEachIndexed { index, (text, value) ->
             RisoChoiceButton(
-                selected = value == selected,
+                selected = index == selectedIndex,
                 onClick = { onSelectionChange(value) },
             ) {
                 Text(text)

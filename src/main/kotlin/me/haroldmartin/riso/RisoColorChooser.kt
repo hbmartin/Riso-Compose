@@ -9,17 +9,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
@@ -124,7 +124,7 @@ public fun RisoColorChooser(
     showRandom: Boolean = true,
 ) {
     FlowRow(
-        modifier = modifier,
+        modifier = modifier.selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
         verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
     ) {
@@ -155,14 +155,13 @@ private fun ColorSwatch(color: Color, description: String, selected: Boolean, en
         else -> RisoTheme.colors.outline
     }
     val borderWidth = if (selected) RisoTheme.borders.strong else RisoTheme.borders.standard
-    val checkColor = if (color.luminance() > LIGHT_COLOR_THRESHOLD) Color.Black else Color.White
+    val shape = RisoTheme.shapes.control
     Box(
         modifier = Modifier
             .size(RisoTheme.layout.minimumTouchTarget)
-            .clip(RisoTheme.shapes.control)
-            .background(color)
-            .border(borderWidth, outline, RisoTheme.shapes.control)
-            .risoClickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .background(color, shape)
+            .border(borderWidth, outline, shape)
+            .risoClickable(enabled = enabled, role = Role.RadioButton, shape = shape, onClick = onClick)
             .semantics {
                 contentDescription = description
                 this.selected = selected
@@ -170,7 +169,7 @@ private fun ColorSwatch(color: Color, description: String, selected: Boolean, en
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) SelectedCheckmark(checkColor)
+        if (selected) SelectedCheckmark(checkColorFor(color))
     }
 }
 
@@ -183,32 +182,33 @@ private fun RandomSwatch(selected: Boolean, enabled: Boolean, onClick: () -> Uni
         else -> RisoTheme.colors.outline
     }
     val borderWidth = if (selected) RisoTheme.borders.strong else RisoTheme.borders.standard
-    Box(
+    val shape = RisoTheme.shapes.control
+    Row(
         modifier = Modifier
             .height(RisoTheme.layout.minimumTouchTarget)
             .widthIn(min = RisoTheme.layout.minimumTouchTarget)
-            .clip(RisoTheme.shapes.control)
-            .background(RisoTheme.colors.surface)
-            .border(borderWidth, outline, RisoTheme.shapes.control)
-            .risoClickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .background(RisoTheme.colors.surface, shape)
+            .border(borderWidth, outline, shape)
+            .risoClickable(enabled = enabled, role = Role.RadioButton, shape = shape, onClick = onClick)
             .semantics {
                 contentDescription = description
                 this.selected = selected
                 if (!enabled) disabled()
-            },
-        contentAlignment = Alignment.Center,
+            }
+            .padding(horizontal = RisoTheme.spacing.small),
+        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (selected) {
-            SelectedCheckmark(RisoTheme.colors.accent)
-        } else {
-            Text(
-                text = description,
-                modifier = Modifier.padding(horizontal = RisoTheme.spacing.small),
-                color = if (enabled) RisoTheme.colors.content else RisoTheme.colors.disabled,
-                fontWeight = FontWeight.Bold,
-                style = RisoTheme.typography.supporting,
-            )
+        // The check's slot is reserved in both states, so selecting Random never changes its width.
+        Box(modifier = Modifier.size(RisoTheme.spacing.medium)) {
+            if (selected) SelectedCheckmark(RisoTheme.colors.accent)
         }
+        Text(
+            text = description,
+            color = if (enabled) RisoTheme.colors.content else RisoTheme.colors.disabled,
+            fontWeight = FontWeight.Bold,
+            style = RisoTheme.typography.supporting,
+        )
     }
 }
 
@@ -216,11 +216,24 @@ private fun RandomSwatch(selected: Boolean, enabled: Boolean, onClick: () -> Uni
 private fun SelectedCheckmark(color: Color) {
     RisoGlyph(
         glyph = RisoGlyphs.Check,
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(RisoTheme.spacing.medium),
+        modifier = Modifier.size(RisoTheme.spacing.medium),
         color = color,
     )
 }
 
-private const val LIGHT_COLOR_THRESHOLD = 0.5f
+// Black or white, whichever contrasts more with the swatch.
+internal fun checkColorFor(swatch: Color): Color =
+    if (contrastRatio(first = Color.Black, second = swatch) >= contrastRatio(first = Color.White, second = swatch)) {
+        Color.Black
+    } else {
+        Color.White
+    }
+
+// The WCAG contrast ratio between two opaque colors, from 1 to 21.
+internal fun contrastRatio(first: Color, second: Color): Float {
+    val lighter = maxOf(a = first.luminance(), b = second.luminance())
+    val darker = minOf(a = first.luminance(), b = second.luminance())
+    return (lighter + LUMINANCE_OFFSET) / (darker + LUMINANCE_OFFSET)
+}
+
+private const val LUMINANCE_OFFSET = 0.05f

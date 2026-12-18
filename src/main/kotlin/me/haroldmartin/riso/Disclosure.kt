@@ -17,9 +17,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 
 /**
@@ -53,7 +57,8 @@ public fun RisoDisclosure(
 }
 
 /**
- * A full-width row that toggles disclosed content, led by a [RisoDisclosure].
+ * A full-width row that toggles disclosed content, led by a [RisoDisclosure]. Accessibility services hear whether it is
+ * expanded or collapsed and can expand or collapse it directly.
  *
  * @param expanded Whether the disclosed content is open.
  * @param onExpandedChange Called with the new state when the row is clicked.
@@ -67,10 +72,25 @@ public fun RisoDisclosureRow(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val stateText = stringResource(if (expanded) R.string.riso_expanded else R.string.riso_collapsed)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .risoClickable(role = Role.Button) { onExpandedChange(!expanded) }
+            .semantics {
+                stateDescription = stateText
+                if (expanded) {
+                    collapse {
+                        onExpandedChange(false)
+                        true
+                    }
+                } else {
+                    expand {
+                        onExpandedChange(true)
+                        true
+                    }
+                }
+            }
             .padding(vertical = RisoTheme.spacing.small),
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
         verticalAlignment = Alignment.CenterVertically,

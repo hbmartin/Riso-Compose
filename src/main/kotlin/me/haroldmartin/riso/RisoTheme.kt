@@ -5,6 +5,7 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -212,6 +213,7 @@ public object RisoTheme {
 
 /**
  * Provides Riso tokens to [content] and maps them onto a light [MaterialTheme], so Material text and containers match.
+ * It also provides [RisoColors.content] as the default content color.
  *
  * Each token group can be replaced independently. The theme is light-only.
  *
@@ -244,6 +246,7 @@ public fun RisoTheme(
         LocalRisoBorders provides borders,
         LocalRisoShapes provides shapes,
         LocalRisoLayout provides layout,
+        LocalContentColor provides resolvedColors.content,
     ) {
         MaterialTheme(
             colorScheme = lightColorScheme(

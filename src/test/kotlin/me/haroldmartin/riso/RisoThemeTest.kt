@@ -1,13 +1,11 @@
 package me.haroldmartin.riso
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val MINIMUM_TEXT_CONTRAST = 4.5f
-private const val LUMINANCE_OFFSET = 0.05f
 
 class RisoThemeTest {
     @Test
@@ -36,10 +34,12 @@ class RisoThemeTest {
             RisoPaletteColor.entries.map(RisoPaletteColor::color),
         )
     }
-}
 
-private fun contrastRatio(first: Color, second: Color): Float {
-    val lighter = maxOf(first.luminance(), second.luminance())
-    val darker = minOf(first.luminance(), second.luminance())
-    return (lighter + LUMINANCE_OFFSET) / (darker + LUMINANCE_OFFSET)
+    @Test
+    fun `selected check contrasts with every palette color`() {
+        RisoPaletteColor.entries.forEach { paletteColor ->
+            val contrast = contrastRatio(checkColorFor(paletteColor.color), paletteColor.color)
+            assertTrue("$paletteColor check contrast is $contrast", contrast >= MINIMUM_TEXT_CONTRAST)
+        }
+    }
 }

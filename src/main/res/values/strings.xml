@@ -11,4 +11,7 @@
     <string name="riso_color_blue_gray">Blue gray</string>
     <string name="riso_color_black">Black</string>
     <string name="riso_color_white">White</string>
+    <string name="riso_invalid_input">Invalid input</string>
+    <string name="riso_expanded">Expanded</string>
+    <string name="riso_collapsed">Collapsed</string>
 </resources>

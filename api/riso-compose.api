@@ -283,7 +283,7 @@ public final class me/haroldmartin/riso/SelectionsKt {
 
 public final class me/haroldmartin/riso/SurfacesKt {
 	public static final fun RisoCard-uFdPcIQ (Landroidx/compose/ui/Modifier;FLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
-	public static final fun RisoSurface-_UMDTes (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/graphics/Shape;JJFLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoSurface-fZTg4ik (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/graphics/Shape;JJJFLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/SystemBarsKt {
@@ -293,6 +293,6 @@ public final class me/haroldmartin/riso/SystemBarsKt {
 public final class me/haroldmartin/riso/TemplatesKt {
 	public static final fun RisoAdaptivePaneLayout (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 	public static final fun RisoPickerDialog (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
-	public static final fun RisoScaffold (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoScaffold (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;ZLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 }
 

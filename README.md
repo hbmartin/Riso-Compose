@@ -32,13 +32,14 @@ dependencies {
 ```
 
 Riso exposes Compose UI, Foundation and Material 3 as API dependencies. It requires `compileSdk` 37.1 or later and
-supports `minSdk` 23.
+`minSdk` 24 or later, the minimum its Compose dependencies declare.
 
 ## Principles
 
 - Every state is understandable in black and white. An optional accent reinforces focus and selection but never
   carries meaning on its own.
-- Components draw no ripple, elevation, shadow, or authored transition animation.
+- Components draw no ripple, elevation, shadow, or authored transition animation. Keyboard and D-pad focus is a
+  static focus ring drawn just outside the control, distinct from the strong outline that marks selection and emphasis.
 - Direct interaction remains intact, including scrolling, text entry, focus, and IME behavior.
 - Controls use opaque colors, persistent outlines, and at least 48dp touch targets.
 - Callers own public state. Built-in state is limited to presentational disclosure.
@@ -54,8 +55,9 @@ RisoTheme(accent = Color(0xFF546E7A)) {
 ```
 
 `RisoColors`, `RisoTypography`, `RisoSpacing`, `RisoBorders`, `RisoShapes`, and `RisoLayoutTokens` can each be
-replaced independently. The default theme is light-only. `RisoTheme` also maps its tokens onto a light `MaterialTheme`,
-so Material 3 `Text` inside Riso components picks up their content color.
+replaced independently. The default theme is light-only. `RisoTheme` also maps its tokens onto a light `MaterialTheme`
+and provides `RisoColors.content` as the content color. `RisoSurface` and `RisoCard` provide their own content color,
+so Material 3 `Text` inside them stays legible with custom colors.
 
 ## Components
 
@@ -70,7 +72,13 @@ so Material 3 `Text` inside Riso components picks up their content color.
   `RisoColorChoice.Random`
 
 Adaptive templates default to `RisoLayoutMode.Auto` and can be forced to `SinglePane` or `TwoPane`. Callers own the
-active pane and all navigation state.
+active pane and all navigation state. A pane hidden in single-pane mode keeps only its `rememberSaveable` state, such as
+the scaffold's scroll position, so hoist anything else it must keep.
+
+`RisoScaffold` docks its action at the bottom end, below the panes, so pane content never sits underneath it. It
+scrolls each pane by default; pass `scrollPanes = false` when a pane scrolls itself, for example with a `LazyColumn`.
+`RisoPickerDialog` leaves a margin around its outline, and tapping there dismisses it. Its actions wrap onto another
+line when they don't fit side by side.
 
 The vocabulary used throughout the API is defined in [GLOSSARY.md](GLOSSARY.md). API docs are published at
 <https://hbmartin.github.io/Riso-Compose/>.

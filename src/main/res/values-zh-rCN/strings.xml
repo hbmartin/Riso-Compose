@@ -11,4 +11,7 @@
     <string name="riso_color_blue_gray">蓝灰色</string>
     <string name="riso_color_black">黑色</string>
     <string name="riso_color_white">白色</string>
+    <string name="riso_invalid_input">输入无效</string>
+    <string name="riso_expanded">已展开</string>
+    <string name="riso_collapsed">已收起</string>
 </resources>

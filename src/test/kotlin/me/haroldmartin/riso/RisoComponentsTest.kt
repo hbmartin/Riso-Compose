@@ -3,27 +3,36 @@ package me.haroldmartin.riso
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -180,6 +189,101 @@ class RisoComponentsTest {
 
         composeRule.onNodeWithText("b3").performTextReplacement("b36/s23")
         composeRule.runOnIdle { assertEquals("b36/s23", state.text.toString()) }
-        composeRule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Error, "Invalid rule")).assertExists()
+        composeRule.onNode(
+            hasSetTextAction() and
+                hasText("Rule") and
+                SemanticsMatcher.expectValue(SemanticsProperties.Error, "Invalid rule"),
+        ).assertExists()
+    }
+
+    @Test
+    fun textFieldErrorWithoutSupportingTextUsesGenericMessage() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(state = TextFieldState("b3"), label = "Rule", isError = true)
+            }
+        }
+
+        composeRule.onNode(
+            hasSetTextAction() and SemanticsMatcher.expectValue(SemanticsProperties.Error, "Invalid input"),
+        ).assertExists()
+    }
+
+    @Test
+    fun stepperClampsWithoutOverflowing() {
+        val value = mutableIntStateOf(Int.MAX_VALUE - 1)
+        composeRule.setContent {
+            RisoTheme {
+                RisoStepper(
+                    value = value.intValue,
+                    onValueChange = { value.intValue = it },
+                    valueRange = 0..Int.MAX_VALUE,
+                    step = 2,
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Increase").performClick()
+        composeRule.runOnIdle { assertEquals(Int.MAX_VALUE, value.intValue) }
+    }
+
+    @Test
+    fun colorChooserGroupsItsChoices() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoColorChooser(selection = null, onSelectionChange = {})
+            }
+        }
+
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).assertExists()
+    }
+
+    @Test
+    fun selectingRandomKeepsItsLabelAndSize() {
+        composeRule.setContent {
+            val selection = remember { mutableStateOf<RisoColorChoice?>(null) }
+            RisoTheme {
+                RisoColorChooser(
+                    selection = selection.value,
+                    onSelectionChange = { selection.value = it },
+                    modifier = Modifier.width(300.dp),
+                )
+            }
+        }
+        val before = composeRule.onNodeWithContentDescription("Random").getBoundsInRoot()
+
+        composeRule.onNodeWithContentDescription("Random").performClick().assertIsSelected()
+
+        assertEquals(before, composeRule.onNodeWithContentDescription("Random").getBoundsInRoot())
+        composeRule.onNodeWithText("Random", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun disclosureRowExposesExpandedStateAndActions() {
+        val expanded = mutableStateOf(false)
+        composeRule.setContent {
+            RisoTheme {
+                RisoExpandableSection(
+                    expanded = expanded.value,
+                    onExpandedChange = { expanded.value = it },
+                    title = { Text("Advanced") },
+                ) {
+                    Text("Details")
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Advanced")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Collapse))
+            .performSemanticsAction(SemanticsActions.Expand)
+
+        composeRule.runOnIdle { assertTrue(expanded.value) }
+        composeRule.onNodeWithText("Details").assertIsDisplayed()
+        composeRule.onNodeWithText("Advanced")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Expand))
+            .performSemanticsAction(SemanticsActions.Collapse)
+        composeRule.runOnIdle { assertFalse(expanded.value) }
     }
 }

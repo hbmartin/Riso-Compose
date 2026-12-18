@@ -1,6 +1,10 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,23 +18,22 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 
 /**
- * An outlined text field backed by a [TextFieldState]. Focus shows a strong accent outline; errors show a strong
- * outline and are announced through [supportingText].
+ * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring outside the outline. An error shows a
+ * strong outline and is announced on the editable field with [supportingText], or with a generic localized message
+ * when there is none. The label is announced as part of the editable field.
  *
  * @param state Holds the text and selection. Create it with `rememberTextFieldState()`.
- * @param modifier The modifier applied to the field and its labels.
+ * @param modifier The modifier applied to the whole field, including its label and supporting text.
  * @param enabled Whether the field accepts input.
  * @param label The label shown above the field, or `null` for none.
  * @param isError Whether the current text is invalid.
@@ -57,22 +60,55 @@ public fun RisoTextField(
     inputTransformation: InputTransformation? = null,
     outputTransformation: OutputTransformation? = null,
 ) {
-    var isFocused by remember { mutableStateOf(false) }
-    val colors = RisoTheme.colors
-    val borderColor = when {
-        !enabled -> colors.disabled
-        isFocused -> colors.accent
-        else -> colors.outline
-    }
-    val borderWidth = if (isFocused || isError) RisoTheme.borders.strong else RisoTheme.borders.standard
-    val contentColor = if (enabled) colors.content else colors.disabled
-    val semanticsModifier = if (isError && supportingText != null) {
-        Modifier.semantics { error(supportingText) }
-    } else {
-        Modifier
-    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val contentColor = if (enabled) RisoTheme.colors.content else RisoTheme.colors.disabled
+    val fallbackErrorMessage = stringResource(R.string.riso_invalid_input)
+    val errorMessage = if (isError) supportingText ?: fallbackErrorMessage else null
 
-    Column(modifier = modifier.then(semanticsModifier)) {
+    BasicTextField(
+        state = state,
+        // The decorated field is one semantics node, so the editable text, label and error are announced together.
+        modifier = modifier.semantics { if (errorMessage != null) error(errorMessage) },
+        enabled = enabled,
+        inputTransformation = inputTransformation,
+        textStyle = RisoTheme.typography.body.copy(color = contentColor),
+        keyboardOptions = keyboardOptions,
+        onKeyboardAction = onKeyboardAction,
+        lineLimits = lineLimits,
+        interactionSource = interactionSource,
+        cursorBrush = SolidColor(contentColor),
+        outputTransformation = outputTransformation,
+        decorator = { innerTextField ->
+            TextFieldDecoration(
+                label = label,
+                supportingText = supportingText,
+                isError = isError,
+                enabled = enabled,
+                interactionSource = interactionSource,
+                innerTextField = innerTextField,
+            )
+        },
+    )
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun TextFieldDecoration(
+    label: String?,
+    supportingText: String?,
+    isError: Boolean,
+    enabled: Boolean,
+    interactionSource: InteractionSource,
+    innerTextField: @Composable () -> Unit,
+) {
+    val colors = RisoTheme.colors
+    val contentColor = if (enabled) colors.content else colors.disabled
+    val borderColor = if (enabled) colors.outline else colors.disabled
+    val borderWidth = if (isError) RisoTheme.borders.strong else RisoTheme.borders.standard
+    val shape = RisoTheme.shapes.control
+    // An error's supporting text is already announced as the field's error, so don't read it twice.
+    val supportingSemantics = if (isError) Modifier.clearAndSetSemantics {} else Modifier
+    Column {
         if (label != null) {
             Text(
                 text = label,
@@ -81,30 +117,23 @@ public fun RisoTextField(
                 modifier = Modifier.padding(bottom = RisoTheme.spacing.extraSmall),
             )
         }
-        BasicTextField(
-            state = state,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
-                .onFocusChanged { focusState -> isFocused = focusState.isFocused }
-                .clip(RisoTheme.shapes.control)
-                .border(borderWidth, borderColor, RisoTheme.shapes.control)
+                .indication(interactionSource, rememberRisoFocusIndication(shape))
+                .border(width = borderWidth, color = borderColor, shape = shape)
                 .padding(RisoTheme.spacing.small),
-            enabled = enabled,
-            inputTransformation = inputTransformation,
-            textStyle = RisoTheme.typography.body.copy(color = contentColor),
-            keyboardOptions = keyboardOptions,
-            onKeyboardAction = onKeyboardAction,
-            lineLimits = lineLimits,
-            cursorBrush = SolidColor(contentColor),
-            outputTransformation = outputTransformation,
-        )
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            innerTextField()
+        }
         if (supportingText != null) {
             Text(
                 text = supportingText,
                 color = contentColor,
                 style = RisoTheme.typography.supporting,
-                modifier = Modifier.padding(top = RisoTheme.spacing.extraSmall),
+                modifier = supportingSemantics.padding(top = RisoTheme.spacing.extraSmall),
             )
         }
     }

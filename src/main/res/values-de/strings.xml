@@ -11,4 +11,7 @@
     <string name="riso_color_blue_gray">Blaugrau</string>
     <string name="riso_color_black">Schwarz</string>
     <string name="riso_color_white">Weiß</string>
+    <string name="riso_invalid_input">Ungültige Eingabe</string>
+    <string name="riso_expanded">Ausgeklappt</string>
+    <string name="riso_collapsed">Eingeklappt</string>
 </resources>

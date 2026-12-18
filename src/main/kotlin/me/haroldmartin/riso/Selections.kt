@@ -290,7 +290,7 @@ public fun RisoRadioRow(
  *
  * @param T The type of the options.
  * @param options The options, in display order.
- * @param selected The current option.
+ * @param selected The current option. If several options equal it, only the first is shown selected.
  * @param onSelectionChange Called with the option the user clicks.
  * @param modifier The modifier applied to the group.
  * @param optionContent Draws the label of an option.
@@ -303,13 +303,14 @@ public fun <T> RisoRadioGroup(
     modifier: Modifier = Modifier,
     optionContent: @Composable RowScope.(T) -> Unit,
 ) {
+    val selectedIndex = options.indexOf(selected)
     Column(
         modifier = modifier.selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
     ) {
-        options.forEach { option ->
+        options.forEachIndexed { index, option ->
             RisoRadioRow(
-                selected = option == selected,
+                selected = index == selectedIndex,
                 onClick = { onSelectionChange(option) },
             ) {
                 optionContent(option)

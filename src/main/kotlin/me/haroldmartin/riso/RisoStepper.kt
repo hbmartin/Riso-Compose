@@ -14,7 +14,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 
 /**
- * Decrease and increase buttons around a formatted value, clamped to [valueRange].
+ * Decrease and increase buttons around a formatted value. Every value the stepper reports lies in [valueRange], even
+ * when [value] itself is outside it.
  *
  * @param value The current value.
  * @param onValueChange Called with the new value after a step.
@@ -52,7 +53,7 @@ public fun RisoStepper(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RisoIconButton(
-                onClick = { onValueChange((value - step).coerceAtLeast(valueRange.first)) },
+                onClick = { onValueChange(steppedValue(value = value, delta = -step, range = valueRange)) },
                 enabled = value > valueRange.first,
                 modifier = Modifier.semantics { contentDescription = decrementDescription },
             ) {
@@ -64,7 +65,7 @@ public fun RisoStepper(
                 style = RisoTheme.typography.body,
             )
             RisoIconButton(
-                onClick = { onValueChange((value + step).coerceAtMost(valueRange.last)) },
+                onClick = { onValueChange(steppedValue(value = value, delta = step, range = valueRange)) },
                 enabled = value < valueRange.last,
                 modifier = Modifier.semantics { contentDescription = incrementDescription },
             ) {
@@ -73,3 +74,7 @@ public fun RisoStepper(
         }
     }
 }
+
+// Steps in Long so the sum can't wrap around, then clamps to both ends of the range.
+internal fun steppedValue(value: Int, delta: Int, range: IntRange): Int =
+    (value.toLong() + delta).coerceIn(minimumValue = range.first.toLong(), maximumValue = range.last.toLong()).toInt()
