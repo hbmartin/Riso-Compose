@@ -1,0 +1,144 @@
+package me.haroldmartin.riso
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+
+/**
+ * A [RisoButton] that represents one exclusive choice. When selected it shows a strong outline and an accent check.
+ *
+ * @param selected Whether this choice is the current one.
+ * @param onClick Called when the choice is clicked.
+ * @param modifier The modifier applied to the button.
+ * @param enabled Whether the choice can be clicked.
+ * @param content The choice's label.
+ */
+@Composable
+public fun RisoChoiceButton(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val accent = RisoTheme.colors.accent
+    RisoButton(
+        onClick = onClick,
+        modifier = modifier.semantics { this.selected = selected },
+        enabled = enabled,
+        role = Role.RadioButton,
+        emphasis = if (selected) RisoButtonEmphasis.Strong else RisoButtonEmphasis.Standard,
+    ) {
+        if (selected) {
+            RisoGlyph(
+                glyph = RisoGlyphs.Check,
+                modifier = Modifier
+                    .padding(end = RisoTheme.spacing.extraSmall)
+                    .size(RisoTheme.spacing.medium),
+                color = accent,
+            )
+        }
+        content()
+    }
+}
+
+/**
+ * A labeled group of [RisoChoiceButton]s, exactly one of which is selected.
+ *
+ * @param T The type of the options.
+ * @param options The options, in display order.
+ * @param selected The current option. If it is not in [options], every option is shown unselected.
+ * @param onSelectionChange Called with the option the user clicks.
+ * @param modifier The modifier applied to the group.
+ * @param label The group's label, or `null` for none.
+ * @param optionLabel Returns the text shown for an option.
+ */
+@Composable
+@Suppress("LongParameterList")
+public fun <T> RisoOptionGroup(
+    options: List<T>,
+    selected: T,
+    onSelectionChange: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    optionLabel: @Composable (T) -> String,
+) {
+    OptionGroupLayout(label = label, modifier = modifier) {
+        options.forEach { option ->
+            RisoChoiceButton(
+                selected = option == selected,
+                onClick = { onSelectionChange(option) },
+            ) {
+                Text(optionLabel(option))
+            }
+        }
+    }
+}
+
+/**
+ * A labeled group of [RisoChoiceButton]s built from text and value pairs, exactly one of which is selected.
+ *
+ * @param T The type of the option values.
+ * @param options The options as display text and value, in display order.
+ * @param selected The current value. If no option has it, every option is shown unselected.
+ * @param onSelectionChange Called with the value of the option the user clicks.
+ * @param modifier The modifier applied to the group.
+ * @param label The group's label, or `null` for none.
+ */
+@Composable
+public fun <T> RisoOptionGroup(
+    options: List<Pair<String, T>>,
+    selected: T,
+    onSelectionChange: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+) {
+    OptionGroupLayout(label = label, modifier = modifier) {
+        options.forEach { (text, value) ->
+            RisoChoiceButton(
+                selected = value == selected,
+                onClick = { onSelectionChange(value) },
+            ) {
+                Text(text)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionGroupLayout(
+    label: String?,
+    modifier: Modifier = Modifier,
+    choices: @Composable FlowRowScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
+    ) {
+        if (label != null) {
+            Text(
+                text = label,
+                style = RisoTheme.typography.label,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        FlowRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
+            verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
+            content = choices,
+        )
+    }
+}

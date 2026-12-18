@@ -1,0 +1,86 @@
+# Riso
+
+Riso is a Jetpack Compose design system for e-ink displays. This glossary fixes the words used for its concepts in code, docs
+and issues.
+
+## Language
+
+### Medium and principles
+
+**Riso**:
+The design system for **E-ink displays** that this library provides.
+_Avoid_: eink-ui, Eink
+
+**E-ink display**:
+A reflective, slow-refresh, mostly monochrome screen, the medium Riso is designed for.
+_Avoid_: e-paper, EPD
+
+**Accent**:
+An optional color that reinforces focus and selection but never carries meaning on its own.
+_Avoid_: primary, highlight
+
+**Emphasis**:
+A control's visual weight, either Standard or Strong.
+_Avoid_: variant, style
+
+**Touch target**:
+The minimum interactive area every control keeps, regardless of how small it is drawn.
+_Avoid_: hit area
+
+### Components
+
+**Surface**:
+An opaque, outlined container.
+_Avoid_: panel, box
+
+**Card**:
+A **Surface** with default styling.
+
+**Glyph**:
+A vector mark that Riso draws itself, such as an arrow, close mark, check or **Disclosure**.
+_Avoid_: icon
+
+**Disclosure**:
+The triangle **Glyph** that shows whether an **Expandable section** is open.
+_Avoid_: chevron, caret
+
+**Expandable section**:
+An outlined block whose content is revealed through its **Disclosure** row.
+_Avoid_: accordion, collapsible
+
+**Option group**:
+A labeled set of mutually exclusive choice buttons.
+_Avoid_: option row, segmented control
+
+### Layout templates
+
+**Pane**:
+One content region of an adaptive layout, either Primary or Secondary.
+_Avoid_: column, panel, detail
+
+**Active pane**:
+The **Pane** shown when only one fits.
+
+**Layout mode**:
+How **Panes** are arranged: Auto, SinglePane or TwoPane. Auto decides from the available size.
+
+**Scaffold**:
+The screen template made of a background, padding, an optional floating action, and one or two scrolling **Panes**.
+_Avoid_: settings screen
+
+**Picker dialog**:
+The modal template with a title, **Panes**, and confirm and dismiss actions.
+
+### Color
+
+**Palette color**:
+One of Riso's nine fixed, named colors.
+_Avoid_: swatch
+
+**Color choice**:
+What a user picks in the color chooser: a **Palette color** or **Random**.
+_Avoid_: selection
+
+**Random**:
+A **Color choice** that defers picking a **Palette color** until the caller needs one.
+_Avoid_: shuffle

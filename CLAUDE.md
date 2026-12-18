@@ -1,0 +1,41 @@
+# Riso Compose
+
+An Android Jetpack Compose design system for e-ink displays, published to Maven Central as
+`me.haroldmartin:riso-compose`. The library is the root Gradle project. Use the terms in `GLOSSARY.md`.
+
+## Commands
+
+- `./gradlew testDebugUnitTest`: unit tests, including the Compose UI tests, which run on Robolectric.
+- `./gradlew detektMain`: detekt 2 with `allRules = true`, compose-rules and hbmartin-detekt-rules. Must report zero
+  issues. `./gradlew detektDebug --auto-correct` fixes formatting (the option isn't accepted on `detektMain`).
+- `./gradlew lintDebug`: Android Lint with `abortOnError` and `warningsAsErrors`, no baseline.
+- `./gradlew releaseApiCheck` / `releaseApiDump`: checks or updates the committed public API dump in
+  `api/riso-compose.api`. Run `releaseApiDump` and commit the result whenever the public API changes on purpose.
+- CI (`.github/workflows/pre-merge.yml`) runs
+  `assemble testDebugUnitTest lintDebug detektMain releaseApiCheck createDebugUnitTestCoverageReport dokkaGenerate`.
+
+## Build constraints
+
+- AGP 9 built-in Kotlin: there is no `org.jetbrains.kotlin.android` plugin, and `gradle.properties` must not opt out
+  with `android.builtInKotlin=false` or `android.newDsl=false`.
+- `compileSdk` is 37.1 because Compose 1.13.1's AARs require it. `minSdk` is 23 and bytecode targets JVM 21.
+- `explicitApi()` is strict. detekt's `RedundantVisibilityModifier` is off because it conflicts with this.
+- Dokka must be applied after `com.android.library` (Kotlin/dokka#4415). Configure its source sets with
+  `configureEach`, not `named("release")` (Kotlin/dokka#4499).
+- KGP's own ABI validation doesn't work under built-in Kotlin yet (KT-83410), so the API dump comes from
+  `io.github.tjokinen.android-bcv-bridge`. Compose's generated `ComposableSingletons$*` classes are excluded from the
+  dump in `build.gradle.kts`.
+- JaCoCo needs `isIncludeNoLocationClasses = true` on test tasks, or the Robolectric tests report almost no coverage.
+- The publish and pages workflows run `./gradlew --version` before `printVersion`, so the wrapper's download log
+  doesn't leak into the captured version.
+
+## API conventions
+
+- Every public symbol has KDoc (detekt's `UndocumentedPublic*` rules are on). Document every parameter, and every
+  primary constructor property with `@property`.
+- Public state belongs to callers. Components take a value and a change callback; only presentational disclosure
+  (`RisoExpandableSection`'s convenience overload) keeps its own state.
+- Interactive components use the internal `risoClickable` (no indication), keep the `minimumTouchTarget`, and never
+  convey state with the accent color alone.
+- String resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
+- Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.
