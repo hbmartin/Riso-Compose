@@ -14,6 +14,13 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
 - CI (`.github/workflows/pre-merge.yml`) runs
   `assemble testDebugUnitTest lintDebug detektMain releaseApiCheck createDebugUnitTestCoverageReport dokkaGenerate`.
 
+## Publishing
+
+- Releases: publishing a GitHub release runs `publish.yml`, which requires the release tag to equal the Gradle version
+  and then publishes and releases to Maven Central.
+- Snapshots: run the "Publish snapshot to Maven Central" workflow (`publish-snapshot.yml`) by hand on `main`. It
+  refuses versions without `-SNAPSHOT` and uploads to `https://central.sonatype.com/repository/maven-snapshots/`.
+
 ## Build constraints
 
 - AGP 9 built-in Kotlin: there is no `org.jetbrains.kotlin.android` plugin, and `gradle.properties` must not opt out
