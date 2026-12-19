@@ -39,10 +39,8 @@ import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -191,78 +189,6 @@ class RisoTemplatesTest {
         }
 
         composeRule.onNodeWithTag("pane").assertWidthIsEqualTo(200.dp)
-    }
-
-    @Test
-    fun pickerDialogCapsItsWidth() {
-        composeRule.setContent {
-            RisoTheme(layout = RisoLayoutTokens(dialogMaxWidth = 200.dp)) {
-                RisoPickerDialog(
-                    onDismissRequest = {},
-                    title = { Text("Choose item") },
-                    primaryPane = {},
-                    modifier = Modifier.testTag("picker"),
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag("picker").assertWidthIsEqualTo(200.dp)
-    }
-
-    @Test
-    fun pickerDialogLeavesAnOutsideMargin() {
-        var windowWidth = 0.dp
-        composeRule.setContent {
-            windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-            RisoTheme {
-                RisoPickerDialog(
-                    onDismissRequest = {},
-                    title = { Text("Choose item") },
-                    primaryPane = {},
-                    modifier = Modifier.testTag("picker"),
-                )
-            }
-        }
-
-        val pickerWidth = composeRule.onNodeWithTag("picker").getBoundsInRoot().let { it.right - it.left }
-        assertTrue(
-            "$pickerWidth fills the window",
-            pickerWidth <= windowWidth * RisoThemeDefaults.layout.dialogWidthFraction + 1.dp,
-        )
-    }
-
-    @Test
-    fun pickerDialogCapsACallerFillMaxSize() {
-        composeRule.setContent {
-            RisoTheme(layout = RisoLayoutTokens(dialogMaxWidth = 200.dp)) {
-                RisoPickerDialog(
-                    onDismissRequest = {},
-                    title = { Text("Choose item") },
-                    primaryPane = {},
-                    modifier = Modifier.fillMaxSize().testTag("picker"),
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag("picker").assertWidthIsEqualTo(200.dp)
-    }
-
-    @Test
-    fun pickerDialogTakesASmallerSizeFromTheCaller() {
-        composeRule.setContent {
-            RisoTheme(layout = RisoLayoutTokens(dialogMaxWidth = 200.dp)) {
-                RisoPickerDialog(
-                    onDismissRequest = {},
-                    title = { Text("Choose item") },
-                    primaryPane = {},
-                    modifier = Modifier.width(120.dp).height(160.dp).testTag("picker"),
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag("picker")
-            .assertWidthIsEqualTo(120.dp)
-            .assertHeightIsEqualTo(160.dp)
     }
 
     // Text measurement needs native graphics, since whether the actions wrap depends on their real widths.

@@ -79,7 +79,7 @@ so Material 3 `Text` inside them stays legible with custom colors.
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosureRow`
 - Glyphs: `RisoGlyph` with `RisoGlyphs.ArrowUp`, `ArrowDown`, `Close`, `Check`, `DisclosureCollapsed`,
   `DisclosureExpanded`
-- Templates: `RisoScaffold`, `RisoPickerDialog`, `RisoAdaptivePaneLayout`
+- Templates: `RisoScaffold`, `RisoDialog`, `RisoPickerDialog`, `RisoAdaptivePaneLayout`
 - Utilities: `RisoHideSystemBars()` for full-screen dialogs, `RisoPaletteColor.random(except)` for resolving a
   `RisoColorChoice.Random`
 
@@ -89,6 +89,23 @@ the scaffold's scroll position, so hoist anything else it must keep.
 
 `RisoScaffold` docks its action at the bottom end, below the panes, so pane content never sits underneath it. It
 scrolls each pane by default; pass `scrollPanes = false` when a pane scrolls itself, for example with a `LazyColumn`.
+
+Use `RisoDialog` for custom titles, scrolling footers or other controls. Back and outside taps request
+dismissal. The caller controls visibility. The surface provides a finite area within the theme's window
+fractions and width cap. Supply your own padding and scroll containers. A weighted list can scroll while
+a custom footer stays in place.
+
+```kotlin
+RisoDialog(onDismissRequest = onDismiss) {
+    Column(Modifier.fillMaxSize().padding(RisoTheme.spacing.medium)) {
+        LazyColumn(Modifier.weight(1f)) {
+            items(100) { index -> Text("Item $index") }
+        }
+        RisoLink("Close", onClick = onDismiss)
+    }
+}
+```
+
 `RisoPickerDialog` leaves a margin around its outline, and tapping there dismisses it. Its modifier can make it
 smaller, but not larger than that margin allows. Its actions wrap onto another line when they don't fit side by side.
 When a small picker can't fit everything, its panes keep at least a touch target's height and the whole dialog scrolls,
