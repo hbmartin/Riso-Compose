@@ -1,12 +1,7 @@
 package me.haroldmartin.riso
 
 // All values are pixels. Offsets are relative to the top start of the whole scrollable body.
-internal data class PickerLayout(
-    val paneTop: Int,
-    val paneHeight: Int,
-    val actions: List<Position>,
-    val height: Int,
-) {
+internal data class PickerLayout(val paneTop: Int, val paneHeight: Int, val actions: List<Position>, val height: Int) {
     data class Position(val start: Int, val top: Int)
 
     data class Button(val width: Int, val height: Int)
@@ -24,10 +19,10 @@ internal fun pickerLayout(
     minimumPaneHeight: Int,
 ): PickerLayout {
     require(buttons.size <= 2)
-    val pair = buttons.size == 2
-    val lineWidth = buttons.sumOf { it.width } + if (pair) actionGap else 0
-    val stacked = pair && lineWidth > contentWidth
-    val footerHeight = if (stacked) {
+    val hasPair = buttons.size == 2
+    val lineWidth = buttons.sumOf { it.width } + if (hasPair) actionGap else 0
+    val isStacked = hasPair && lineWidth > contentWidth
+    val footerHeight = if (isStacked) {
         buttons.sumOf { it.height } + actionGap
     } else {
         buttons.maxOfOrNull { it.height } ?: 0
@@ -39,8 +34,8 @@ internal fun pickerLayout(
     val footerTop = paneTop + paneHeight + footerGap
     val end = inset + contentWidth
     val actions = buttons.mapIndexed { index, button ->
-        val start = if (index == 0 && !stacked) end - lineWidth else end - button.width
-        val top = if (index == 1 && stacked) footerTop + buttons.first().height + actionGap else footerTop
+        val start = if (index == 0 && !isStacked) end - lineWidth else end - button.width
+        val top = if (index == 1 && isStacked) footerTop + footerHeight - button.height else footerTop
         PickerLayout.Position(start = start, top = top)
     }
     return PickerLayout(

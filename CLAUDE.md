@@ -59,5 +59,9 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   2dp and 1dp. An edge a caller draws around a borderless control belongs on a wrapper with padding, so the ring sits
   inside it, and so does a rounded clip, with padding of at least a third of its corner radius so the square ring stays
   whole.
+- Use `RisoPickerDialog` for a localized text title, bounded panes and optional `RisoPickerAction` values.
+  Dismiss and confirm invoke their own callbacks. The caller owns visibility, selection and scrolling within
+  each pane. Only the title and the buttons can receive unbounded height. Keep placement in `PickerLayout.kt`
+  in start-relative pixels. Use `placeRelative` once. Use `RisoDialog` for a custom title, footer or layout.
 - String resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.

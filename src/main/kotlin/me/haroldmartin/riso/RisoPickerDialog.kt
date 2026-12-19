@@ -1,0 +1,109 @@
+package me.haroldmartin.riso
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+
+/**
+ * A text title, one or two bounded panes and up to two end-aligned actions in a [RisoDialog].
+ * Buttons stack in reading order when they cannot share a line. The panes keep at least one
+ * [RisoLayoutTokens.minimumTouchTarget] of height. The whole dialog body scrolls when necessary.
+ * Each pane handles its own scrolling. Use [RisoDialog] directly for custom titles or controls.
+ *
+ * @param onDismissRequest Requests dismissal on Back or a tap outside the surface.
+ * @param title The localized title.
+ * @param primaryPane The main choices or form.
+ * @param modifier Applied to the dialog surface inside the window limits.
+ * @param layoutMode How [RisoAdaptivePaneLayout] arranges the panes within their available area.
+ * @param activePane The visible pane in single-pane mode when both panes are supplied.
+ * @param secondaryPane Optional additional choices or details.
+ * @param dismiss Optional standard action, placed first. Its callback controls dismissal.
+ * @param confirm Optional emphasized action, placed last. Its callback controls dismissal.
+ */
+@Composable
+@Suppress("LongParameterList")
+public fun RisoPickerDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    primaryPane: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    layoutMode: RisoLayoutMode = RisoLayoutMode.Auto,
+    activePane: RisoPane = RisoPane.Primary,
+    secondaryPane: (@Composable () -> Unit)? = null,
+    dismiss: RisoPickerAction? = null,
+    confirm: RisoPickerAction? = null,
+) {
+    RisoDialog(onDismissRequest = onDismissRequest, modifier = modifier) {
+        PickerContent(title = title, dismiss = dismiss, confirm = confirm) {
+            RisoAdaptivePaneLayout(
+                primaryPane = primaryPane,
+                layoutMode = layoutMode,
+                activePane = activePane,
+                secondaryPane = secondaryPane,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PickerContent(
+    title: String,
+    dismiss: RisoPickerAction?,
+    confirm: RisoPickerAction?,
+    panes: @Composable () -> Unit,
+) {
+    val spacing = RisoTheme.spacing
+    val minimum = RisoTheme.layout.minimumTouchTarget
+    Layout(
+        contents = listOf(
+            { Text(text = title, style = RisoTheme.typography.title) },
+            panes,
+            {
+                if (dismiss != null) PickerButton(action = dismiss, emphasis = RisoButtonEmphasis.Standard)
+                if (confirm != null) PickerButton(action = confirm, emphasis = RisoButtonEmphasis.Strong)
+            },
+        ),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(state = rememberScrollState(), overscrollEffect = null),
+    ) { (titleNodes, paneNodes, actionNodes), constraints ->
+        // fillMaxSize leaves the viewport height as the minimum inside the scroll. Only the title and
+        // buttons measure at natural height. Caller content always receives finite constraints.
+        val inset = spacing.medium.roundToPx()
+        val width = (constraints.maxWidth - inset * 2).coerceAtLeast(minimumValue = 0)
+        val natural = Constraints(maxWidth = width)
+        val heading = checkNotNull(titleNodes.singleOrNull()).measure(natural)
+        val buttons = actionNodes.map { it.measure(natural) }
+        val body = pickerLayout(
+            contentWidth = width,
+            viewportHeight = constraints.minHeight,
+            titleHeight = heading.height,
+            buttons = buttons.map { PickerLayout.Button(width = it.width, height = it.height) },
+            inset = inset,
+            actionGap = spacing.small.roundToPx(),
+            minimumPaneHeight = minimum.roundToPx(),
+        )
+        val paneSize = Constraints.fixed(width = width, height = body.paneHeight)
+        val pane = checkNotNull(paneNodes.singleOrNull()).measure(paneSize)
+        layout(width = constraints.maxWidth, height = body.height) {
+            heading.placeRelative(x = inset, y = inset)
+            pane.placeRelative(x = inset, y = body.paneTop)
+            buttons.forEachIndexed { index, button ->
+                val position = body.actions[index]
+                button.placeRelative(x = position.start, y = position.top)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerButton(action: RisoPickerAction, emphasis: RisoButtonEmphasis) {
+    RisoButton(onClick = action.onClick, enabled = action.enabled, emphasis = emphasis) {
+        Text(text = action.label)
+    }
+}
