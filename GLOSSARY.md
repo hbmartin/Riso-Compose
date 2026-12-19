@@ -79,7 +79,11 @@ _Avoid_: settings screen
 An outlined modal surface with finite bounds. The caller arranges its content and handles dismissal.
 
 **Picker dialog**:
-The modal template with a title, **Panes**, and confirm and dismiss actions.
+A **Dialog** with a text title, one or two **Panes**, and optional dismiss and confirm **Picker actions**.
+
+**Picker action**
+A labeled button with a caller-supplied callback and enabled state. Dismiss appears first and confirm has
+strong emphasis. Neither closes the **Picker dialog** automatically.
 
 ### Color
 

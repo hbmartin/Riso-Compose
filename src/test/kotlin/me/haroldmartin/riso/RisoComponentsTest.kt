@@ -220,10 +220,10 @@ class RisoComponentsTest {
             RisoTheme {
                 RisoPickerDialog(
                     onDismissRequest = {},
-                    title = { Text("Choose item") },
+                    title = "Choose item",
                     primaryPane = { Box(modifier = Modifier.heightIn(max = 360.dp)) },
-                    confirmButton = { RisoButton(onClick = {}) { Text("Done") } },
-                    dismissButton = { RisoButton(onClick = {}) { Text("Cancel") } },
+                    confirm = RisoPickerAction("Done", {}),
+                    dismiss = RisoPickerAction("Cancel", {}),
                 )
             }
         }

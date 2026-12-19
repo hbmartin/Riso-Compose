@@ -57,7 +57,7 @@ class RisoPickerWorkflowTest {
                     RisoPickerDialog(
                         onDismissRequest = cancel,
                         modifier = size,
-                        title = { Text("Calendars") },
+                        title = "Calendars",
                         primaryPane = {
                             LazyColumn(modifier = Modifier.testTag("calendars")) {
                                 items(count = 50, key = { it }) { index ->
@@ -75,13 +75,14 @@ class RisoPickerWorkflowTest {
                                 }
                             }
                         },
-                        dismissButton = { RisoButton(onClick = cancel) { Text("Cancel") } },
-                        confirmButton = {
-                            RisoButton(onClick = {
+                        dismiss = RisoPickerAction("Cancel", cancel),
+                        confirm = RisoPickerAction(
+                            label = "Done",
+                            onClick = {
                                 committed = draft
                                 open = false
-                            }) { Text("Done") }
-                        },
+                            },
+                        ),
                     )
                 }
             }
@@ -114,7 +115,7 @@ class RisoPickerWorkflowTest {
                         RisoPickerDialog(
                             onDismissRequest = cancel,
                             modifier = size,
-                            title = { Text("Patterns") },
+                            title = "Patterns",
                             primaryPane = {
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                                     repeat(30) { Text("Preset $it") }
@@ -136,7 +137,7 @@ class RisoPickerWorkflowTest {
                                     }) { Text("Apply") }
                                 }
                             },
-                            dismissButton = { RisoButton(onClick = cancel) { Text("Cancel") } },
+                            dismiss = RisoPickerAction("Cancel", cancel),
                         )
                     }
                 }

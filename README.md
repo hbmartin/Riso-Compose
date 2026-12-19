@@ -106,10 +106,37 @@ RisoDialog(onDismissRequest = onDismiss) {
 }
 ```
 
-`RisoPickerDialog` leaves a margin around its outline, and tapping there dismisses it. Its modifier can make it
-smaller, but not larger than that margin allows. Its actions wrap onto another line when they don't fit side by side.
-When a small picker can't fit everything, its panes keep at least a touch target's height and the whole dialog scrolls,
-so every action stays reachable.
+`RisoPickerDialog` renders a localized title and up to two `RisoPickerAction` buttons. Dismiss comes
+first, then the emphasized confirm button. The buttons stack when their labels need more room. A button
+calls its own callback. Back and outside taps call `onDismissRequest`. In every case the caller decides
+when to close the picker.
+
+Give each pane its own scrolling content, such as a lazy list or a scrolling form. The picker reserves at
+least one touch target of height for the panes. If the title, panes, buttons and padding exceed the
+viewport, the whole body scrolls so every section is reachable. `Auto` uses the available pane area.
+
+```kotlin
+RisoPickerDialog(
+    onDismissRequest = onCancel,
+    title = "Calendars",
+    primaryPane = {
+        LazyColumn {
+            items(calendars, key = { it.id }) { calendar ->
+                RisoCheckboxRow(
+                    checked = calendar.id in draft,
+                    onCheckedChange = { checked -> setSelected(calendar.id, checked) },
+                ) { Text(calendar.name) }
+            }
+        }
+    },
+    dismiss = RisoPickerAction("Cancel", onCancel),
+    confirm = RisoPickerAction("Done", onConfirm, enabled = draft.isNotEmpty()),
+)
+```
+
+To migrate, pass the title string directly and replace `dismissButton` and `confirmButton` lambdas with
+`dismiss` and `confirm` values. Omit an action to hide it. Use `RisoDialog` for arbitrary footer content.
+
 `RisoColorChooser` scrolls when it gets less height than its rows need, so every choice stays reachable at large text
 sizes.
 
