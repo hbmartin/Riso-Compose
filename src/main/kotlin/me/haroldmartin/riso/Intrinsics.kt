@@ -10,13 +10,6 @@ import androidx.compose.ui.layout.IntrinsicMeasurable
 // follows propagates.
 
 @Suppress("TooGenericExceptionCaught")
-internal fun IntrinsicMeasurable.maxIntrinsicWidthOrNull(height: Int): Int? = try {
-    maxIntrinsicWidth(height = height)
-} catch (expected: RuntimeException) {
-    null
-}
-
-@Suppress("TooGenericExceptionCaught")
 internal fun IntrinsicMeasurable.maxIntrinsicHeightOrNull(width: Int): Int? = try {
     maxIntrinsicHeight(width = width)
 } catch (expected: RuntimeException) {

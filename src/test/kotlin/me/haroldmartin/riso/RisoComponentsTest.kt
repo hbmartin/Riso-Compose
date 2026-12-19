@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -55,6 +56,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -62,7 +64,15 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 
 // A caller's label that can't report its size in advance.
-private object NoIntrinsicSize : MeasurePolicy {
+internal class NoIntrinsicSize : MeasurePolicy {
+    var queries = 0
+        private set
+
+    private fun unexpectedQuery(): Nothing {
+        queries++
+        error("Unexpected intrinsic query")
+    }
+
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val placeables = measurables.map { measurable -> measurable.measure(constraints) }
         return layout(
@@ -74,16 +84,16 @@ private object NoIntrinsicSize : MeasurePolicy {
     }
 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
-        throw IllegalArgumentException("no intrinsic size")
+        unexpectedQuery()
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
-        throw IllegalArgumentException("no intrinsic size")
+        unexpectedQuery()
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
-        throw IllegalArgumentException("no intrinsic size")
+        unexpectedQuery()
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
-        throw IllegalArgumentException("no intrinsic size")
+        unexpectedQuery()
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -225,6 +235,7 @@ class RisoComponentsTest {
     // A row's label is the caller's, so a row in a tight size never asks it its size in advance.
     @Test
     fun tightRowLeavesItsLabelsSizeAlone() {
+        val policy = NoIntrinsicSize()
         composeRule.setContent {
             RisoTheme {
                 RisoCheckboxRow(
@@ -234,12 +245,13 @@ class RisoComponentsTest {
                 ) {
                     Layout(
                         content = { Text("Notify me") },
-                        measurePolicy = NoIntrinsicSize,
+                        measurePolicy = policy,
                     )
                 }
             }
         }
 
+        composeRule.runOnIdle { assertEquals(0, policy.queries) }
         // The row merges its label into its own node, so the label is found in the unmerged tree.
         composeRule.onNodeWithText("Notify me", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Notify me").assertIsDisplayed().assertIsOff()
@@ -273,13 +285,57 @@ class RisoComponentsTest {
         }
     }
 
+    @Test
+    fun unconstrainedRowAddsTheRingAroundTallContent() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoCheckboxRow(false, {}, Modifier.width(180.dp).testTag("row")) {
+                    Box(Modifier.height(48.dp))
+                }
+            }
+        }
+        composeRule.onNodeWithTag("row").assertHeightIsEqualTo(54.dp)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun largeWeightedTextCanGrowWithTheRow() {
+        composeRule.setContent {
+            val large = Density(LocalDensity.current.density, fontScale = 2f)
+            CompositionLocalProvider(LocalDensity provides large) {
+                RisoTheme {
+                    RisoSwitchRow(false, {}, Modifier.width(240.dp).testTag("row")) {
+                        Text("Name\nAccount", Modifier.weight(1f).testTag("label"))
+                    }
+                }
+            }
+        }
+        val label = composeRule.onNodeWithTag("label", useUnmergedTree = true).fetchSemanticsNode()
+        val row = composeRule.onNodeWithTag("row").fetchSemanticsNode()
+        assertTrue(label.size.height > with(composeRule.density) { 48.dp.roundToPx() })
+        assertEquals(label.size.height + with(composeRule.density) { 3.dp.roundToPx() * 2 }, row.size.height)
+    }
+
+    @Test
+    fun rowPropagatesLayoutFailures() {
+        val failure = assertThrows(IllegalStateException::class.java) {
+            composeRule.setContent {
+                RisoTheme {
+                    RisoCheckboxRow(false, {}) {
+                        Layout(content = {}) { _, _ -> error("real measurement") }
+                    }
+                }
+            }
+        }
+        assertEquals("real measurement", failure.message)
+    }
+
     @Composable
     private fun TwoLineLabel(tag: String) {
         Text("Email me\nweekly", modifier = Modifier.testTag(tag))
     }
 
-    // A row's label can be a view that can't report its size: Compose asks a view by measuring it with an unspecified
-    // width, which this one refuses. The row then keeps the ring's whole room and measures the view as usual.
+    // A bounded row passes a bounded width even on the first measure of an Android view.
     @Test
     fun tightRowMeasuresAViewThatCantReportItsSize() {
         val widthModes = mutableListOf<Int>()
@@ -291,13 +347,17 @@ class RisoComponentsTest {
                     onCheckedChange = {},
                     modifier = Modifier.size(width = 180.dp, height = 48.dp),
                 ) {
-                    AndroidView(factory = { context -> boundedWidthView(context, widthModes).also { view = it } })
+                    AndroidView(
+                        factory = { context -> boundedWidthView(context, widthModes).also { view = it } },
+                        modifier = Modifier.testTag("view"),
+                    )
                 }
             }
         }
 
+        composeRule.onNodeWithTag("view", useUnmergedTree = true).assertIsDisplayed()
         composeRule.runOnIdle {
-            assertTrue("the row never asked the view its size", View.MeasureSpec.UNSPECIFIED in widthModes)
+            assertFalse("row probed the view with an unspecified width", View.MeasureSpec.UNSPECIFIED in widthModes)
             assertNotEquals("the view's last width mode", View.MeasureSpec.UNSPECIFIED, widthModes.last())
             assertTrue("the view is ${view.width}px wide", view.width > 0)
         }

@@ -53,6 +53,7 @@ public fun RisoCheckbox(
                 toggleableState = ToggleableState(checked)
                 if (!enabled) disabled()
             }
+            .ringSpace()
     } else {
         modifier
     }
@@ -76,6 +77,7 @@ public fun RisoCheckbox(
 
 /**
  * A full-width, clickable row led by a [RisoCheckbox]. The whole row toggles the state.
+ * The row reserves horizontal space for the focus ring and uses spare height for its top and bottom bands.
  *
  * @param checked Whether the box is checked.
  * @param onCheckedChange Called with the new state when the row is clicked.
@@ -133,6 +135,7 @@ public fun RisoSwitch(
                 toggleableState = ToggleableState(checked)
                 if (!enabled) disabled()
             }
+            .ringSpace()
     } else {
         modifier
     }
@@ -158,6 +161,7 @@ public fun RisoSwitch(
 
 /**
  * A full-width, clickable row led by a [RisoSwitch]. The whole row toggles the state.
+ * The row reserves horizontal space for the focus ring and uses spare height for its top and bottom bands.
  *
  * @param checked Whether the switch is on.
  * @param onCheckedChange Called with the new state when the row is clicked.
@@ -217,6 +221,7 @@ public fun RisoRadioButton(
                 this.selected = selected
                 if (!enabled) disabled()
             }
+            .ringSpace()
     } else {
         modifier
     }
@@ -235,6 +240,7 @@ public fun RisoRadioButton(
 
 /**
  * A full-width, clickable row led by a [RisoRadioButton].
+ * The row reserves horizontal space for the focus ring and uses spare height for its top and bottom bands.
  *
  * @param selected Whether this option is selected.
  * @param onClick Called when the row is clicked.

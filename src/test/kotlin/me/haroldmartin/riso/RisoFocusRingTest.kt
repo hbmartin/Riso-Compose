@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -13,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,7 +27,9 @@ import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -42,10 +46,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.ceil
+import kotlin.math.floor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -54,8 +62,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.ceil
-import kotlin.math.floor
 
 private val FRAME_PADDING = 16.dp
 
@@ -121,6 +127,32 @@ class RisoFocusRingTest {
         }
     }
 
+    // Soft wrapping can consume the full available width even if the link has room to grow taller.
+    @Test
+    fun ringClearsSoftWrappedLinkText() {
+        val text = "Weekly news and weather"
+        assertRingFollowsFocus(
+            ring = EDGE_RING,
+            beforeFocus = { assertTextLaysOutInLines(text = text, lines = 2) },
+        ) { modifier ->
+            RisoLink(text = text, onClick = {}, modifier = modifier.width(128.dp))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w480dp-h800dp-xxxhdpi")
+    fun ringClearsSoftWrappedLinkAtLargeFontScaleInRtl() {
+        val text = "افتح الإعدادات لتغيير طريقة عرض الإشعارات على الشاشة"
+        assertRingFollowsFocus(ring = EDGE_RING) { modifier ->
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f),
+            ) {
+                RisoLink(text = text, onClick = {}, modifier = modifier.width(280.dp))
+            }
+        }
+    }
+
     // A caller's size that leaves the text too little room for the ring's: the text keeps its room, so before any focus
     // it lays out in its own two lines. The ring still draws both bands at the edge, and only here may it overlap the
     // text's edge.
@@ -162,6 +194,38 @@ class RisoFocusRingTest {
                 RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
             }
         }
+    }
+
+    @Test
+    fun weightedLabelKeepsBothBandsClear() = checkRowEdges(LayoutDirection.Ltr, weighted = true)
+
+    @Test
+    fun fillingLabelKeepsBothBandsClearInRtl() = checkRowEdges(LayoutDirection.Rtl, weighted = false)
+
+    private fun checkRowEdges(direction: LayoutDirection, weighted: Boolean) {
+        borders.value = RisoBorders(standard = 2.dp, strong = 3.dp)
+        val focus = showFocusable(host = Color.White) { modifier ->
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                RisoCheckboxRow(false, {}, modifier.width(180.dp)) {
+                    val size = if (weighted) Modifier.weight(1f) else Modifier.fillMaxWidth()
+                    Text("Calendar", modifier = size.testTag("label"))
+                }
+            }
+        }
+        val row = composeRule.onNodeWithTag("control")
+        val label = composeRule.onNodeWithTag("label", useUnmergedTree = true)
+        val before = label.fetchSemanticsNode().boundsInRoot
+        val outer = row.fetchSemanticsNode().boundsInRoot
+        val space = with(composeRule.density) { 5.dp.toPx() }
+        val end = if (direction == LayoutDirection.Ltr) outer.right - before.right else before.left - outer.left
+        assertEquals(space, end, 1f)
+        val unfocused = row.pixels()
+        focus.focusControl()
+        assertRingDrawn(row, unfocused, Ring(inset = 0.dp, black = 3.dp, white = 2.dp))
+        assertEquals(before, label.fetchSemanticsNode().boundsInRoot)
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        assertEquals(before, label.fetchSemanticsNode().boundsInRoot)
+        assertTrue(unfocused.buffer.contentEquals(row.pixels().buffer))
     }
 
     @Test
