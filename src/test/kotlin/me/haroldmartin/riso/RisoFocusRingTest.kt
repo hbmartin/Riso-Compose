@@ -314,6 +314,32 @@ class RisoFocusRingTest {
     }
 
     @Test
+    fun ringUsesTheCurrentShapeAndWidthsUntilBlur() {
+        val focus = showFocusable(host = Color.White) { modifier ->
+            RisoButton(onClick = {}, modifier = modifier) { Text("Save") }
+        }
+        val control = composeRule.onNodeWithTag("control")
+        focus.focusControl()
+        assertBands(control.pixels(), INSET_RING)
+
+        composeRule.runOnIdle {
+            borders.value = RisoBorders(standard = 2.dp, strong = 3.dp)
+            shapes.value = RisoShapes(control = RoundedCornerShape(0.dp))
+        }
+        val ring = Ring(inset = 5.dp, black = 3.dp, white = 2.dp)
+        val focused = control.assertIsFocused().pixels()
+        assertBands(focused, ring)
+        assertCornersDrawn(focused, ring)
+
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        val blurred = control.assertIsNotFocused().pixels()
+        assertStandsOut(unfocused = blurred, focused = focused, ring = ring)
+        focus.focusControl()
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        assertTrue(blurred.buffer.contentEquals(control.pixels().buffer))
+    }
+
+    @Test
     fun ringStandsOutOnADarkSwatch() {
         assertSwatchRingStandsOut(swatch = "Black", accent = RisoColors().accent)
     }

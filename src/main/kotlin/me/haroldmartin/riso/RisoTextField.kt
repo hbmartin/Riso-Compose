@@ -1,9 +1,9 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -134,6 +134,7 @@ private fun TextFieldDecoration(
     val borderColor = if (enabled) colors.outline else colors.disabled
     val borderWidth = if (isError) RisoTheme.borders.strong else RisoTheme.borders.standard
     val shape = RisoTheme.shapes.control
+    val focused = interactionSource.collectIsFocusedAsState()
     val labelTranslation = remember(label) { label?.let(::TextTranslation) }
     val supportingTranslation = remember(supportingText) { supportingText?.let(::TextTranslation) }
     // A new label rebuilds the labelled block, and the supporting text moves into the new one instead of being
@@ -167,7 +168,7 @@ private fun TextFieldDecoration(
                 modifier = Modifier
                     .fillMaxWidth()
                     .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
-                    .indication(interactionSource, rememberRisoFocusIndication(shape = shape, outlined = true))
+                    .risoFocusRing(outline = shape) { focused.value }
                     .border(width = borderWidth, color = borderColor, shape = shape)
                     .padding(RisoTheme.spacing.small),
                 contentAlignment = Alignment.CenterStart,
