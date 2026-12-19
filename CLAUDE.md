@@ -52,10 +52,11 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   so the ring never covers its content in any theme; don't add a second padding for it. When a caller's size leaves the
   content too little room for both, the room shrinks so the content lays out as it would without it. That asks the
   content its intrinsic size, which a caller's slot may not support, so ask through the helpers in `Intrinsics.kt`,
-  which treat a query that throws as no answer, and never ask at a size the content can't get. The ring is black with
-  a white band inside it, visible on any background of one color, so never color it from the theme or compute a color
-  for it. Its bands follow `borders.strong` and `borders.standard` but never get thinner than 2dp and 1dp. An edge a
-  caller draws around a borderless control belongs on a wrapper with padding, so the ring sits inside it, and so does a
-  rounded clip, with padding of at least a third of its corner radius so the square ring stays whole.
+  which treat a query that throws a `RuntimeException` as no answer, and never ask at a size the content can't get.
+  The ring is black with a white band inside it, visible on any background of one color, so never color it from the
+  theme or compute a color for it. Its bands follow `borders.strong` and `borders.standard` but never get thinner than
+  2dp and 1dp. An edge a caller draws around a borderless control belongs on a wrapper with padding, so the ring sits
+  inside it, and so does a rounded clip, with padding of at least a third of its corner radius so the square ring stays
+  whole.
 - String resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.

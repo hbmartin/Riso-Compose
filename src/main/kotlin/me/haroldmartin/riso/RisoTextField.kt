@@ -228,18 +228,22 @@ private val FieldLayoutPolicy = object : MultiContentMeasurePolicy {
         } else {
             Constraints.Infinity
         }
+        val blockTop = top.coerceAtMost(blockHeight)
         val blockConstraints = Constraints.fitPrioritizingWidth(
             minWidth = constraints.constrainWidth(rows.maxOfOrNull { row -> row.width } ?: 0),
             maxWidth = constraints.maxWidth,
-            minHeight = top.coerceAtMost(blockHeight),
+            minHeight = blockTop,
             maxHeight = blockHeight,
         )
+        // What clamping took off the block's minimum: the block is placed that much lower, so its content still starts
+        // below the input box.
+        val shift = blockTop - blockConstraints.minHeight
         val blocks = blockNodes.map { node -> node.measure(blockConstraints) }
         return layout(
             width = blocks.maxOfOrNull { block -> block.width } ?: blockConstraints.minWidth,
-            height = constraints.constrainHeight(blocks.maxOfOrNull { block -> block.height } ?: top),
+            height = constraints.constrainHeight(blocks.maxOfOrNull { block -> block.height + shift } ?: top),
         ) {
-            blocks.forEach { block -> block.placeRelative(x = 0, y = 0) }
+            blocks.forEach { block -> block.placeRelative(x = 0, y = shift) }
             rows.forEachIndexed { index, row -> row.placeRelative(x = 0, y = tops[index]) }
         }
     }
