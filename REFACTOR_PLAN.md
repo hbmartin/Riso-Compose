@@ -199,7 +199,8 @@ the sum of the black and white band widths, 3dp by default.
 | Control | Horizontal space | Vertical space |
 | --- | --- | --- |
 | Full-width selection and disclosure rows | Reserve one depth per edge before measuring the content, including weighted or filling labels. | Use spare height after measuring the content. Shrink decorative space first. |
-| Links and standalone borderless controls | Give content priority, then use spare width. | Give content priority, then use spare height. |
+| Links with flexible height | Reserve one depth per edge so the text wraps inside the ring. | Give content priority, then use spare height. |
+| Fixed-height links and standalone borderless controls | Give content priority, then use spare width. | Give content priority, then use spare height. |
 | Outlined buttons, swatches and the input box | Keep the existing outline and internal padding. | Keep the existing outline and internal padding. |
 
 - [ ] On each flexible axis, lower the incoming minimum by twice the preferred inset, clamped at zero.

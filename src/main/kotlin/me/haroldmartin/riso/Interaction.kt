@@ -48,19 +48,33 @@ internal fun Modifier.risoClickable(
         )
 }
 
-// Full-width rows reserve the horizontal bands even for a filling label. On every other axis the content gets
-// the full maximum. Only the minimum shrinks, so content can leave space for the ring and any preferred padding.
+internal enum class HorizontalRingSpace {
+    Flexible,
+    Reserved,
+    WrappingText,
+}
+
+// Rows with filling labels and soft-wrapped text can use all the width they receive. Reserve both
+// bands before measuring them. A fixed-height link needs the full width to avoid clipping another line.
 @Composable
-internal fun Modifier.ringSpace(fullWidthRow: Boolean = false, verticalPadding: Dp = 0.dp): Modifier {
+internal fun Modifier.ringSpace(
+    horizontalSpace: HorizontalRingSpace = HorizontalRingSpace.Flexible,
+    verticalPadding: Dp = 0.dp,
+): Modifier {
     val borders = RisoTheme.borders
     val depth = borders.ringWidth() + borders.haloWidth()
     return layout { measurable, constraints ->
+        val isWidthReserved = when (horizontalSpace) {
+            HorizontalRingSpace.Flexible -> false
+            HorizontalRingSpace.Reserved -> true
+            HorizontalRingSpace.WrappingText -> !constraints.hasFixedHeight
+        }
         val horizontal = depth.roundToPx() * 2
         val vertical = (depth + verticalPadding).roundToPx() * 2
         val child = measurable.measure(
             constraints.copy(
                 minWidth = (constraints.minWidth - horizontal).coerceAtLeast(minimumValue = 0),
-                maxWidth = if (fullWidthRow && constraints.hasBoundedWidth) {
+                maxWidth = if (isWidthReserved && constraints.hasBoundedWidth) {
                     (constraints.maxWidth - horizontal).coerceAtLeast(minimumValue = 0)
                 } else {
                     constraints.maxWidth

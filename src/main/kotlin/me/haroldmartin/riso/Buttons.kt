@@ -150,7 +150,8 @@ public fun RisoFloatingActionButton(
 }
 
 /**
- * Underlined text that acts as a button. The focus ring uses spare space and may overlap tightly sized text.
+ * Underlined text that acts as a button. Unless the height is fixed, the text wraps inside the focus ring.
+ * With tight bounds, the ring may overlap the text.
  *
  * @param text The link text.
  * @param onClick Called when the link is clicked.
@@ -170,7 +171,7 @@ public fun RisoLink(
         modifier = modifier
             .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
             .risoClickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .ringSpace(),
+            .ringSpace(horizontalSpace = HorizontalRingSpace.WrappingText),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

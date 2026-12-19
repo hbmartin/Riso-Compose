@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -45,6 +46,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -122,6 +124,32 @@ class RisoFocusRingTest {
         shapes.value = RisoShapes(control = RoundedCornerShape(percent = 50))
         assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
             RisoLink(text = "WWW\nWWW", onClick = {}, modifier = focusModifier)
+        }
+    }
+
+    // Soft wrapping can consume the full available width even if the link has room to grow taller.
+    @Test
+    fun ringClearsSoftWrappedLinkText() {
+        val text = "Weekly news and weather"
+        assertRingFollowsFocus(
+            ring = EDGE_RING,
+            beforeFocus = { assertTextLaysOutInLines(text = text, lines = 2) },
+        ) { modifier ->
+            RisoLink(text = text, onClick = {}, modifier = modifier.width(128.dp))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w480dp-h800dp-xxxhdpi")
+    fun ringClearsSoftWrappedLinkAtLargeFontScaleInRtl() {
+        val text = "افتح الإعدادات لتغيير طريقة عرض الإشعارات على الشاشة"
+        assertRingFollowsFocus(ring = EDGE_RING) { modifier ->
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f),
+            ) {
+                RisoLink(text = text, onClick = {}, modifier = modifier.width(280.dp))
+            }
         }
     }
 

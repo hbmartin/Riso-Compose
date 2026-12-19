@@ -37,7 +37,7 @@ internal fun ControlRow(
                 state()
                 if (!enabled) disabled()
             }
-            .ringSpace(fullWidthRow = true, verticalPadding = verticalPadding),
+            .ringSpace(horizontalSpace = HorizontalRingSpace.Reserved, verticalPadding = verticalPadding),
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
