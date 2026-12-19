@@ -246,8 +246,10 @@ private fun ScaffoldPane(scroll: Boolean, content: @Composable () -> Unit) {
  * [RisoLayoutTokens.dialogMaxWidth], and [RisoLayoutTokens.dialogHeightFraction] of its height. A tap outside its
  * outline calls [onDismissRequest]. The panes take the height the title and actions leave. When a small dialog can't
  * fit everything, the panes keep at least [RisoLayoutTokens.minimumTouchTarget] of height and the whole dialog scrolls,
- * so every action stays reachable. Each action is as tall as its content, and one that fills the height it's given
- * gets the dialog's visible height.
+ * so every action stays reachable. Each action is at least as tall as its content, so nothing in it clips, and the
+ * dialog scrolls to any part that doesn't fit. An action that fills the height it's given gets the dialog's visible
+ * height when its content is shorter. A scroll inside an action is as tall as its content, so the dialog scrolls it
+ * instead, unless it can't report its height in advance, like a lazy list, which gets the visible height.
  *
  * @param onDismissRequest Called when the user dismisses the dialog, including by tapping outside it.
  * @param title The dialog's title.
@@ -313,7 +315,8 @@ public fun RisoPickerDialog(
 
 // The picker's title, panes and actions, top to bottom. The panes take the height the title and actions leave, but
 // never less than a touch target. When a small dialog can't fit all three, the whole body scrolls instead, so the panes
-// stay usable and every action stays reachable.
+// stay usable and every action stays reachable. The padding scrolls with the content, so the whole dialog height is
+// the viewport and a touch target fits in it even in a short dialog.
 @Composable
 private fun PickerBody(title: @Composable () -> Unit, panes: @Composable () -> Unit, actions: @Composable () -> Unit) {
     val gap = RisoTheme.spacing.medium
@@ -323,10 +326,10 @@ private fun PickerBody(title: @Composable () -> Unit, panes: @Composable () -> U
         contents = listOf(title, panes, actions),
         modifier = Modifier
             .fillMaxSize()
-            .padding(gap)
-            .verticalScroll(state = rememberScrollState(), overscrollEffect = null),
+            .verticalScroll(state = rememberScrollState(), overscrollEffect = null)
+            .padding(gap),
     ) { (titleNodes, paneNodes, actionNodes), constraints ->
-        // The scroll leaves its viewport's height as the minimum.
+        // The scroll leaves its viewport's height as the minimum, less the padding.
         val viewport = constraints.minHeight
         val width = constraints.maxWidth
         val titlePlaceables = titleNodes.map { node -> node.measureNaturally(width = width, viewport = viewport) }
@@ -357,15 +360,19 @@ private fun PickerBody(title: @Composable () -> Unit, panes: @Composable () -> U
 }
 
 // Measures a title or an action as tall as its content, which the body scrolls to when it doesn't fit. Content that
-// fills the height it's given gets the viewport, so it can't push the rest out of reach. Content that can't report
-// its height, such as a lazy list or BoxWithConstraints, gets the viewport too.
+// fills the height it's given gets the viewport, so it can't push the rest out of reach. Content that can't report a
+// usable height gets the viewport too: a lazy list or BoxWithConstraints, which throw when asked, a layout that
+// reports an infinite height, and one too tall for Constraints to hold alongside the width.
 private fun Measurable.measureNaturally(width: Int, viewport: Int): Placeable {
     val naturalHeight = try {
         maxIntrinsicHeight(width)
     } catch (expected: IllegalStateException) {
         viewport
     }
-    return measure(Constraints(maxWidth = width, maxHeight = maxOf(a = viewport, b = naturalHeight)))
+    val height = maxOf(a = viewport, b = naturalHeight)
+    val natural = Constraints.fitPrioritizingWidth(minWidth = 0, maxWidth = width, minHeight = 0, maxHeight = height)
+    val isUsable = height != Constraints.Infinity && natural.maxHeight == height
+    return measure(if (isUsable) natural else Constraints(maxWidth = width, maxHeight = viewport))
 }
 
 // Actions wrapped into lines: each line holds as many as fit side by side and is aligned to the end. The offsets are

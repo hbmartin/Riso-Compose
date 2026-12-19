@@ -21,6 +21,9 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -31,29 +34,41 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.ceil
+import kotlin.math.floor
 
 private val FRAME_PADDING = 16.dp
 
-// The ring is a black band at least 2dp wide with a white band at least 1dp wide just inside it. These are where the
-// white band starts, inside the control's edge: along a borderless control's edge, and with the default borders,
-// inset 3dp past an outlined control's outline.
-private val EDGE_RING = 2.dp
-private val INSET_RING = 5.dp
+// Where a ring's bands sit inside a control's edge: a black band, then a white band just inside it.
+private data class Ring(val inset: Dp, val black: Dp = 2.dp, val white: Dp = 1.dp) {
+    val depth: Dp
+        get() = inset + black + white
+}
+
+// Along a borderless control's edge, and with the default borders, inset 3dp past an outlined control's outline.
+private val EDGE_RING = Ring(inset = 0.dp)
+private val INSET_RING = Ring(inset = 3.dp)
 
 private fun displayP3(red: Float, green: Float, blue: Float) =
     Color(red = red, green = green, blue = blue, colorSpace = ColorSpaces.DisplayP3)
 
-// Each test checks the ring the way WCAG measures a focus indicator, by the pixels focus changes by at least 3:1, on
-// whatever the control and its host paint. They have to cover a whole 1dp band all around, and moving focus on has
-// to restore every pixel.
+// Each test checks where the ring's two bands are and how wide, then the pixels focus changes by at least 3:1, the way
+// WCAG measures a focus indicator, on whatever the control and its host paint. Those have to cover a whole 1dp band
+// all around. Focus must not change the control's content, and moving focus on has to restore every pixel. At
+// xxxhdpi every quarter-dp edge, like a 0.25dp outline's, falls on a pixel boundary.
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "xxxhdpi")
 class RisoFocusRingTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -63,6 +78,23 @@ class RisoFocusRingTest {
 
     @Test
     fun linkShowsRingAlongItsEdgeOnlyWhileFocused() {
+        assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
+            RisoLink(text = "Help", onClick = {}, modifier = focusModifier)
+        }
+    }
+
+    // A link barely wider than its glyph still has room for both bands, which never cover the glyph.
+    @Test
+    fun ringFitsAroundANarrowLink() {
+        assertRingFollowsFocus(ring = EDGE_RING, host = Color.Black) { focusModifier ->
+            RisoLink(text = "I", onClick = {}, modifier = focusModifier, color = Color.White)
+        }
+    }
+
+    // A thin theme outline makes neither band thinner, and the ring stays clear of the link's text.
+    @Test
+    fun ringLeavesALinksTextAloneWithThinOutlines() {
+        borders.value = RisoBorders(standard = 0.25.dp, strong = 2.dp)
         assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
             RisoLink(text = "Help", onClick = {}, modifier = focusModifier)
         }
@@ -153,8 +185,7 @@ class RisoFocusRingTest {
     fun ringStandsOutOnADarkButtonWithThinOutlines() {
         colors.value = RisoColors(surface = Color.Black, content = Color.White, outline = Color.White)
         borders.value = RisoBorders(standard = 0.25.dp, strong = 2.dp)
-        // Inset 2.25dp past the outlines, then 2dp of black.
-        assertRingFollowsFocus(ring = 4.25.dp) { focusModifier ->
+        assertRingFollowsFocus(ring = Ring(inset = 2.25.dp)) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
         }
     }
@@ -163,8 +194,7 @@ class RisoFocusRingTest {
     @Test
     fun ringStandsOutOnALightButtonWithAThinStrongOutline() {
         borders.value = RisoBorders(standard = 1.dp, strong = 0.5.dp)
-        // Inset 1.5dp past the outlines, then 2dp of black.
-        assertRingFollowsFocus(ring = 3.5.dp) { focusModifier ->
+        assertRingFollowsFocus(ring = Ring(inset = 1.5.dp)) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
         }
     }
@@ -198,7 +228,7 @@ class RisoFocusRingTest {
         composeRule.runOnIdle { colors.value = RisoColors(accent = Color.Red) }
 
         composeRule.onNodeWithTag("control").assertIsFocused()
-        assertStandsOut(unfocused = unfocused, focused = composeRule.onNodeWithTag("control").pixels(), ring = INSET_RING)
+        assertRingDrawn(control = composeRule.onNodeWithTag("control"), unfocused = unfocused, ring = INSET_RING)
     }
 
     @Test
@@ -223,15 +253,15 @@ class RisoFocusRingTest {
         composeRule.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
         composeRule.onNodeWithContentDescription(swatch).requestFocus().assertIsFocused()
 
-        assertStandsOut(
+        assertRingDrawn(
+            control = composeRule.onNodeWithContentDescription(swatch),
             unfocused = unfocused,
-            focused = composeRule.onNodeWithContentDescription(swatch).pixels(),
             ring = INSET_RING,
         )
     }
 
     private fun assertRingFollowsFocus(
-        ring: Dp,
+        ring: Ring,
         host: Color = Color.White,
         control: @Composable (Modifier) -> Unit,
     ) {
@@ -239,7 +269,7 @@ class RisoFocusRingTest {
         val unfocused = composeRule.onNodeWithTag("control").pixels()
         focus.focusControl()
 
-        assertStandsOut(unfocused = unfocused, focused = composeRule.onNodeWithTag("control").pixels(), ring = ring)
+        assertRingDrawn(control = composeRule.onNodeWithTag("control"), unfocused = unfocused, ring = ring)
 
         composeRule.runOnIdle { focus.other.requestFocus() }
         composeRule.onNodeWithTag("control").assertIsNotFocused()
@@ -250,25 +280,82 @@ class RisoFocusRingTest {
         )
     }
 
-    // Counts the pixels focus changes by WCAG's 3:1. They have to cover most of a 1dp band where the white band starts,
-    // ring inside the control's edge: the narrower of the two bands, and the only one that shows on a dark control.
-    private fun assertStandsOut(unfocused: PixelMap, focused: PixelMap, ring: Dp) {
+    private fun assertRingDrawn(control: SemanticsNodeInteraction, unfocused: PixelMap, ring: Ring) {
+        val focused = control.pixels()
+        assertBands(focused = focused, ring = ring)
+        assertStandsOut(unfocused = unfocused, focused = focused, ring = ring)
+        assertContentUnchanged(control = control, unfocused = unfocused, focused = focused)
+    }
+
+    // At the middle of each side, every pixel wholly inside a band has the band's color, give or take the antialiasing
+    // where a narrow control's rounded corners meet.
+    private fun assertBands(focused: PixelMap, ring: Ring) = with(composeRule.density) {
+        val bands = listOf(
+            Triple("black", Color.Black, ring.inset to ring.inset + ring.black),
+            Triple("white", Color.White, ring.inset + ring.black to ring.depth),
+        )
+        bands.forEach { (name, color, span) ->
+            val depths = ceil(span.first.toPx()).toInt() until floor(span.second.toPx()).toInt()
+            assertFalse("the $name band covers no whole pixel", depths.isEmpty())
+            depths.forEach { depth ->
+                focused.sides(depth).forEach { (side, pixel) ->
+                    assertTrue(
+                        "$name band, $side side, ${depth}px deep, is $pixel",
+                        contrastRatio(pixel, color) < BAND_COLOR_TOLERANCE,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun PixelMap.sides(depth: Int): List<Pair<String, Color>> = listOf(
+        "top" to this[width / 2, depth],
+        "bottom" to this[width / 2, height - 1 - depth],
+        "start" to this[depth, height / 2],
+        "end" to this[width - 1 - depth, height / 2],
+    )
+
+    // Counts the pixels focus changes by WCAG's 3:1. They have to cover most of 1dp of the white band, all around: the
+    // narrower of the two bands, and the only one that shows on a dark control.
+    private fun assertStandsOut(unfocused: PixelMap, focused: PixelMap, ring: Ring) {
         val changed = (0 until focused.width).sumOf { x ->
             (0 until focused.height).count { y ->
                 contrastRatio(focused[x, y], unfocused[x, y]) >= MINIMUM_FOCUS_CONTRAST
             }
         }
         val band = with(composeRule.density) {
-            val offset = ring.toPx()
-            val width = focused.width - offset * 2
-            val height = focused.height - offset * 2
-            (width + height) * 2 - BAND_CORNERS
+            val offset = (ring.inset + ring.black).toPx() * 2
+            val width = 1.dp.toPx() * 2
+            (focused.width - offset) * (focused.height - offset) -
+                (focused.width - offset - width) * (focused.height - offset - width)
         }
         assertTrue(
-            "focus changes $changed pixels by 3:1 or more; a 1dp band around the control covers $band",
+            "focus changes $changed pixels by 3:1 or more; 1dp of the white band covers $band",
             changed >= band * MINIMUM_BAND_COVERAGE,
         )
     }
+
+    // The ring never covers the control's text, so focus leaves every pixel of it alone. The text nodes are merged into
+    // the control, so they're found among its unmerged descendants.
+    private fun assertContentUnchanged(control: SemanticsNodeInteraction, unfocused: PixelMap, focused: PixelMap) {
+        val id = control.fetchSemanticsNode().id
+        val node = composeRule.onNode(SemanticsMatcher("id $id") { node -> node.id == id }, useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val origin = node.boundsInRoot.topLeft
+        node.children
+            .flatMap { child -> child.selfAndDescendants() }
+            .filter { text -> text.config.contains(SemanticsProperties.Text) }
+            .map { text -> text.boundsInRoot.translate(-origin).roundToIntRect() }
+            .forEach { bounds ->
+                val changed = (bounds.left until bounds.right).sumOf { x ->
+                    (bounds.top until bounds.bottom).count { y -> focused[x, y] != unfocused[x, y] }
+                }
+                assertEquals("pixels focus changes inside the text at $bounds", 0, changed)
+            }
+    }
+
+    private fun SemanticsNode.selfAndDescendants(): List<SemanticsNode> =
+        listOf(this) + children.flatMap { child -> child.selfAndDescendants() }
 
     private fun showFocusable(host: Color, control: @Composable (Modifier) -> Unit): Focus {
         val focus = Focus(control = FocusRequester(), other = FocusRequester())
@@ -306,8 +393,8 @@ class RisoFocusRingTest {
         // WCAG's minimum contrast for a focus indicator against the colors next to it.
         const val MINIMUM_FOCUS_CONTRAST = 3f
 
-        // A 1dp band's four corners overlap, counted once each.
-        const val BAND_CORNERS = 4f
+        // The most a band's pixel may differ from the band's color.
+        const val BAND_COLOR_TOLERANCE = 1.2f
 
         // The share of a full band that has to change, leaving room for the ring's rounded corners.
         const val MINIMUM_BAND_COVERAGE = 0.9f

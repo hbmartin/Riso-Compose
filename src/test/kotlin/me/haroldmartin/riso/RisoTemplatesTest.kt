@@ -4,6 +4,7 @@ import android.content.pm.ApplicationInfo
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.Window
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -39,6 +48,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -47,7 +57,9 @@ import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -422,14 +434,93 @@ class RisoTemplatesTest {
         assertFalse("the label overflows its button", layouts.single().didOverflowHeight)
     }
 
+    // The dialog's padding scrolls with its content, so even a 72dp dialog can show a whole 48dp button. A tap at the
+    // button's center on every dp of its height has to reach it.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun actionKeepsItsTouchTargetInAShortPicker() {
+        var clicks = 0
         showCompactPicker(height = 72.dp) {
-            RisoButton(onClick = {}, modifier = Modifier.testTag("done")) { Text("Done") }
+            RisoButton(onClick = { clicks++ }, modifier = Modifier.testTag("done")) { Text("Done") }
         }
 
-        composeRule.onNodeWithTag("done").assertHeightIsEqualTo(48.dp)
+        val done = composeRule.onNodeWithTag("done").performScrollTo().assertHeightIsEqualTo(48.dp)
+        repeat(TOUCH_TARGET_DP) { row ->
+            done.performTouchInput { click(Offset(x = centerX, y = (row + 0.5f).dp.toPx())) }
+        }
+        composeRule.runOnIdle { assertEquals("taps that reached the button", TOUCH_TARGET_DP, clicks) }
+    }
+
+    // Constraints can't hold a height of 288,000px alongside the dialog's width, so the action gets the visible height.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun actionTooTallForConstraintsStillOpens() {
+        assertOtherActionReachable {
+            Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Layout(content = {}) { _, _ -> layout(width = 48, height = 288_000) {} }
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun actionReportingAnInfiniteHeightStillOpens() {
+        assertOtherActionReachable {
+            Layout(
+                content = { Box(modifier = Modifier.verticalScroll(rememberScrollState())) { Text("Scrolling") } },
+                measurePolicy = InfiniteIntrinsicHeight,
+            )
+        }
+    }
+
+    private fun assertOtherActionReachable(confirmButton: @Composable () -> Unit) {
+        var dismissed = false
+        showCompactPicker(
+            height = 160.dp,
+            dismissButton = { RisoButton(onClick = { dismissed = true }) { Text("Cancel") } },
+            confirmButton = confirmButton,
+        )
+
+        composeRule.onNodeWithText("Cancel").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertTrue("dismiss action wasn't clicked", dismissed) }
+    }
+
+    // A scroll inside an action is as tall as its content, so the dialog scrolls it instead, and the next action
+    // follows it.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun scrollingActionTallerThanTheDialogScrollsWithIt() {
+        val rows = ScrollState(initial = 0)
+        var confirmed = false
+        showCompactPicker(
+            height = 160.dp,
+            dismissButton = {
+                Column(modifier = Modifier.fillMaxWidth().verticalScroll(rows).testTag("rows")) {
+                    repeat(ROW_COUNT) { row -> Text("Row $row", modifier = Modifier.height(48.dp)) }
+                }
+            },
+        ) {
+            RisoButton(onClick = { confirmed = true }) { Text("Done") }
+        }
+
+        composeRule.onNodeWithTag("rows").assertHeightIsEqualTo(48.dp * ROW_COUNT)
+        composeRule.runOnIdle { assertEquals("the action's own scroll range", 0, rows.maxValue) }
+        composeRule.onNodeWithText("Done").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertTrue("confirm action wasn't clicked", confirmed) }
+    }
+
+    // A height-filling action with more content than the dialog shows all of it, and the dialog scrolls to the rest.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun heightFillingActionTallerThanTheDialogKeepsAllItsContent() {
+        showCompactPicker(height = 160.dp) {
+            Column(modifier = Modifier.fillMaxWidth().fillMaxHeight().testTag("rows")) {
+                repeat(FILLING_ROW_COUNT) { row -> Text("Row $row", modifier = Modifier.height(48.dp)) }
+            }
+        }
+
+        composeRule.onNodeWithTag("rows").assertHeightIsEqualTo(48.dp * FILLING_ROW_COUNT)
+        composeRule.onNodeWithText("Row ${FILLING_ROW_COUNT - 1}").performScrollTo().assertIsDisplayed()
     }
 
     // Lazy lists and BoxWithConstraints can't report their height in advance, so they get the dialog's visible height.
@@ -748,5 +839,27 @@ class RisoTemplatesTest {
 
         // Tolerance, in dp, for comparing edges that are rounded to whole pixels.
         const val PIXEL = 1f
+
+        const val TOUCH_TARGET_DP = 48
+        const val ROW_COUNT = 20
+        const val FILLING_ROW_COUNT = 8
+
+        // A layout that reports an infinite intrinsic height, and otherwise passes its constraints on.
+        val InfiniteIntrinsicHeight = object : MeasurePolicy {
+            override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+                val placeables = measurables.map { measurable -> measurable.measure(constraints) }
+                return layout(
+                    width = placeables.maxOfOrNull { placeable -> placeable.width } ?: 0,
+                    height = placeables.maxOfOrNull { placeable -> placeable.height } ?: 0,
+                ) {
+                    placeables.forEach { placeable -> placeable.place(x = 0, y = 0) }
+                }
+            }
+
+            override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+                measurables: List<IntrinsicMeasurable>,
+                width: Int,
+            ): Int = Constraints.Infinity
+        }
     }
 }

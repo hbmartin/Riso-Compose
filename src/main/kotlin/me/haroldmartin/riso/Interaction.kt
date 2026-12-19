@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -29,21 +30,28 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 // Clickable without ripple, since e-ink panels cannot animate feedback. Keyboard and D-pad focus draws a static ring
-// inside the bounds, so clipping containers can't hide it. A control that draws its own outline passes an indication
-// made for it. Apply this before any clip, so the whole layout bounds stay touchable.
+// inside the bounds, so clipping containers can't hide it. A control that draws its own outline passes outlined, so
+// the ring is inset past that outline, inside the control's own padding. A borderless control has no such room, so it
+// gets the ring's depth as padding inside its touch area: the ring never covers its content, and the content doesn't
+// move when focus comes and goes. Apply this before any clip, so the whole layout bounds stay touchable.
 @Composable
 internal fun Modifier.risoClickable(
     enabled: Boolean = true,
     role: Role? = null,
-    indication: IndicationNodeFactory = rememberRisoFocusIndication(),
+    outlined: Boolean = false,
+    shape: Shape = RisoTheme.shapes.control,
     onClick: () -> Unit,
-): Modifier = clickable(
-    interactionSource = remember { MutableInteractionSource() },
-    indication = indication,
-    enabled = enabled,
-    role = role,
-    onClick = onClick,
-)
+): Modifier {
+    val clickable = clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = rememberRisoFocusIndication(shape = shape, outlined = outlined),
+        enabled = enabled,
+        role = role,
+        onClick = onClick,
+    )
+    val borders = RisoTheme.borders
+    return if (outlined) clickable else clickable.padding(borders.ringWidth() + borders.haloWidth())
+}
 
 // The focus ring every interactive component shares. On an outlined control it is inset past the strongest outline
 // with a gap, so it stays distinct from strong borders, which mean selection or emphasis. On a borderless control it
@@ -59,8 +67,8 @@ internal fun rememberRisoFocusIndication(
     val borders = RisoTheme.borders
     val style = rememberUpdatedState(
         RisoFocusIndication.Style(
-            width = maxOf(a = borders.strong, b = MINIMUM_RING_WIDTH),
-            haloWidth = maxOf(a = borders.standard, b = MINIMUM_HALO_WIDTH),
+            width = borders.ringWidth(),
+            haloWidth = borders.haloWidth(),
             inset = if (outlined) borders.strong + borders.standard else 0.dp,
             shape = shape,
         ),
@@ -70,6 +78,11 @@ internal fun rememberRisoFocusIndication(
 
 private val MINIMUM_RING_WIDTH = 2.dp
 private val MINIMUM_HALO_WIDTH = 1.dp
+
+// The widths of the ring's black band and of the white band inside it.
+private fun RisoBorders.ringWidth(): Dp = maxOf(a = strong, b = MINIMUM_RING_WIDTH)
+
+private fun RisoBorders.haloWidth(): Dp = maxOf(a = standard, b = MINIMUM_HALO_WIDTH)
 
 // Each remembered instance is its own indication, so clickable keeps the same node, and with it the focus state, while
 // the theme changes the style. The node reads the style during draw, so a change only redraws it.
