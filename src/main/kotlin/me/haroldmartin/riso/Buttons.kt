@@ -169,7 +169,7 @@ public fun RisoLink(
     Row(
         modifier = modifier
             .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
-            .risoClickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .risoClickable(enabled = enabled, role = Role.Button, roomYieldsToContent = true, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

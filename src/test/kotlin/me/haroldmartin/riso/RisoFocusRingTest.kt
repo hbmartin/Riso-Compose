@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -251,6 +253,18 @@ class RisoFocusRingTest {
         }
     }
 
+    // A rounded clip around a borderless control goes on a wrapper whose padding is at least a third of the clip's
+    // corner radius, so the control's square ring sits whole inside the clip, even in a theme of round controls.
+    @Test
+    fun ringStandsOutInsideARoundedClipWithRoom() {
+        shapes.value = RisoShapes(control = CircleShape)
+        assertRingFollowsFocus(ring = EDGE_RING, wholeCorners = true) { focusModifier ->
+            Box(modifier = Modifier.clip(CircleShape).padding(12.dp)) {
+                RisoLink(text = "?", onClick = {}, modifier = focusModifier.size(48.dp))
+            }
+        }
+    }
+
     @Test
     fun accentInANonRgbColorSpaceStillDrawsTheRing() {
         colors.value = RisoColors(accent = Color.Black.convert(ColorSpaces.CieLab))
@@ -306,6 +320,7 @@ class RisoFocusRingTest {
         ring: Ring,
         host: Color = Color.White,
         ringClearsContent: Boolean = true,
+        wholeCorners: Boolean = false,
         beforeFocus: () -> Unit = {},
         control: @Composable (Modifier) -> Unit,
     ) {
@@ -320,6 +335,7 @@ class RisoFocusRingTest {
             ring = ring,
             ringClearsContent = ringClearsContent,
         )
+        if (wholeCorners) assertCornersDrawn(focused = composeRule.onNodeWithTag("control").pixels(), ring = ring)
 
         composeRule.runOnIdle { focus.other.requestFocus() }
         composeRule.onNodeWithTag("control").assertIsNotFocused()
@@ -359,6 +375,24 @@ class RisoFocusRingTest {
                         contrastRatio(pixel, color) < BAND_COLOR_TOLERANCE,
                     )
                 }
+            }
+        }
+    }
+
+    // A square ring is black right into each corner, so a clip that cuts the corners shows here.
+    private fun assertCornersDrawn(focused: PixelMap, ring: Ring) = with(composeRule.density) {
+        val depths = ceil(ring.inset.toPx()).toInt() until floor((ring.inset + ring.black).toPx()).toInt()
+        depths.forEach { depth ->
+            listOf(
+                "top start" to focused[depth, depth],
+                "top end" to focused[focused.width - 1 - depth, depth],
+                "bottom start" to focused[depth, focused.height - 1 - depth],
+                "bottom end" to focused[focused.width - 1 - depth, focused.height - 1 - depth],
+            ).forEach { (corner, pixel) ->
+                assertTrue(
+                    "black band, $corner corner, ${depth}px deep, is $pixel",
+                    contrastRatio(pixel, Color.Black) < BAND_COLOR_TOLERANCE,
+                )
             }
         }
     }

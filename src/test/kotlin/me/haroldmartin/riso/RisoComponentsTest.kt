@@ -30,6 +30,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -42,6 +49,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -58,10 +66,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
@@ -84,6 +94,32 @@ private val SPACE_ABOVE_FIELD = 200.dp
 // Taller than a field with a label, an input box and its supporting text.
 private val TALL_FIELD = 160.dp
 private const val SUPPORTING_TEXT = "Count every printed page"
+private const val SUPPORTING_TRANSLATION = "Comptez chaque page imprimée"
+
+// A caller's label that can't report its size in advance.
+private object NoIntrinsicSize : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val placeables = measurables.map { measurable -> measurable.measure(constraints) }
+        return layout(
+            width = placeables.maxOfOrNull { placeable -> placeable.width } ?: 0,
+            height = placeables.maxOfOrNull { placeable -> placeable.height } ?: 0,
+        ) {
+            placeables.forEach { placeable -> placeable.place(x = 0, y = 0) }
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        throw IllegalArgumentException("no intrinsic size")
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        throw IllegalArgumentException("no intrinsic size")
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        throw IllegalArgumentException("no intrinsic size")
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        throw IllegalArgumentException("no intrinsic size")
+}
 
 @RunWith(AndroidJUnit4::class)
 class RisoComponentsTest {
@@ -358,9 +394,28 @@ class RisoComponentsTest {
         }
     }
 
+    // A field taller than its content, exactly or at least: only its bottom 8dp shows, below its content, while the
+    // editable field is still on screen.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun textFieldKeepsItsLabelWhenOnlyTheBottomOfAFixedHeightFieldIsVisible() {
+        assertLabelSpokenOnceWhenScrolled(fieldHeight = Modifier.height(TALL_FIELD)) { fieldHeight ->
+            SPACE_ABOVE_FIELD.roundToPx() + fieldHeight - 8.dp.roundToPx()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun textFieldKeepsItsLabelWhenOnlyTheBottomOfAMinimumHeightFieldIsVisible() {
+        assertLabelSpokenOnceWhenScrolled(fieldHeight = Modifier.heightIn(min = TALL_FIELD)) { fieldHeight ->
+            SPACE_ABOVE_FIELD.roundToPx() + fieldHeight - 8.dp.roundToPx()
+        }
+    }
+
     private fun assertLabelSpokenOnceWhenScrolled(
         supportingText: String? = null,
         fieldWidth: Dp = Dp.Unspecified,
+        fieldHeight: Modifier = Modifier,
         scrollBy: Density.(fieldHeight: Int) -> Int,
     ) {
         lateinit var view: View
@@ -375,7 +430,7 @@ class RisoComponentsTest {
                         state = state,
                         label = "Page count",
                         supportingText = supportingText,
-                        modifier = Modifier.width(fieldWidth).testTag("field"),
+                        modifier = Modifier.width(fieldWidth).then(fieldHeight).testTag("field"),
                     )
                     Spacer(modifier = Modifier.height(SPACE_ABOVE_FIELD * 2))
                 }
@@ -462,7 +517,72 @@ class RisoComponentsTest {
             SemanticsMatcher.expectValue(SemanticsProperties.TextSubstitution, AnnotatedString("Nombre de pages")),
             useUnmergedTree = true,
         ).assertDoesNotExist()
-        composeRule.onNodeWithTag("field").assertIsFocused()
+        // The input box moved into the rebuilt field, so it still takes typing.
+        composeRule.onNodeWithTag("field").assertIsFocused().performTextInput("1")
+        composeRule.onNodeWithTag("field")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("51")))
+    }
+
+    // With both translations shown, TalkBack reads the label and the supporting text in the language that's shown.
+    @Test
+    fun translatedLabelAndSupportingTextAreBothReadTranslated() {
+        lateinit var view: View
+        composeRule.setContent {
+            view = LocalView.current
+            RisoTheme {
+                RisoTextField(
+                    state = TextFieldState(),
+                    label = "Page count",
+                    supportingText = SUPPORTING_TEXT,
+                    modifier = Modifier.testTag("field"),
+                )
+            }
+        }
+
+        val (labelId, labelRequest) = translationRequest(view = view, text = "Page count")
+        val (supportingId, supportingRequest) = translationRequest(view = view, text = SUPPORTING_TEXT)
+        translate(view = view, id = labelId, request = labelRequest, translation = "Nombre de pages")
+        translate(view = view, id = supportingId, request = supportingRequest, translation = SUPPORTING_TRANSLATION)
+        composeRule.runOnIdle { translationCallback(view).onShowTranslation(view) }
+
+        assertEquals("translated label", 1, spokenLabelCount(view = view, tag = "field", label = "Nombre de pages"))
+        assertEquals("translated supporting text", 1, spokenLabelCount(view, "field", label = SUPPORTING_TRANSLATION))
+        assertEquals("original supporting text", 0, spokenLabelCount(view, tag = "field", label = SUPPORTING_TEXT))
+    }
+
+    // A translation of the old supporting text can arrive after both texts have changed. It must not become the new
+    // supporting text's.
+    @Test
+    fun lateTranslationDoesNotReplaceANewSupportingText() {
+        lateinit var view: View
+        val label = mutableStateOf("Page count")
+        val supportingText = mutableStateOf(SUPPORTING_TEXT)
+        composeRule.setContent {
+            view = LocalView.current
+            RisoTheme {
+                RisoTextField(
+                    state = rememberTextFieldState(),
+                    label = label.value,
+                    supportingText = supportingText.value,
+                    modifier = Modifier.testTag("field"),
+                )
+            }
+        }
+        val (oldId, oldRequest) = translationRequest(view = view, text = SUPPORTING_TEXT)
+
+        composeRule.runOnIdle {
+            label.value = "Chapter count"
+            supportingText.value = "Count every chapter"
+        }
+        translate(view = view, id = oldId, request = oldRequest, translation = SUPPORTING_TRANSLATION)
+        composeRule.runOnIdle { translationCallback(view).onShowTranslation(view) }
+
+        assertEquals("new supporting text", 1, spokenLabelCount(view, tag = "field", label = "Count every chapter"))
+        assertEquals("old translation", 0, spokenLabelCount(view, tag = "field", label = SUPPORTING_TRANSLATION))
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.TextSubstitution, AnnotatedString(SUPPORTING_TRANSLATION)),
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
     }
 
     // A new label rebuilds the label's node, but the supporting text keeps its node and the translation shown in it.
@@ -580,6 +700,29 @@ class RisoComponentsTest {
 
     private fun SemanticsNode.selfAndDescendants(): List<SemanticsNode> =
         listOf(this) + children.flatMap { child -> child.selfAndDescendants() }
+
+    // A row's label is the caller's, so a row in a tight size never asks it its size in advance.
+    @Test
+    fun tightRowLeavesItsLabelsSizeAlone() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoCheckboxRow(
+                    checked = false,
+                    onCheckedChange = {},
+                    modifier = Modifier.size(width = 180.dp, height = 48.dp),
+                ) {
+                    Layout(
+                        content = { Text("Notify me") },
+                        measurePolicy = NoIntrinsicSize,
+                    )
+                }
+            }
+        }
+
+        // The row merges its label into its own node, so the label is found in the unmerged tree.
+        composeRule.onNodeWithText("Notify me", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Notify me").assertIsDisplayed().assertIsOff()
+    }
 
     @Test
     fun stepperClampsWithoutOverflowing() {

@@ -48,7 +48,7 @@ public fun RisoCheckbox(
                 minWidth = RisoTheme.layout.minimumTouchTarget,
                 minHeight = RisoTheme.layout.minimumTouchTarget,
             )
-            .risoClickable(enabled = enabled, role = Role.Checkbox) {
+            .risoClickable(enabled = enabled, role = Role.Checkbox, roomYieldsToContent = true) {
                 onCheckedChange(!checked)
             }
             .semantics {
@@ -136,7 +136,7 @@ public fun RisoSwitch(
                 minWidth = RisoTheme.layout.minimumTouchTarget,
                 minHeight = RisoTheme.layout.minimumTouchTarget,
             )
-            .risoClickable(enabled = enabled, role = Role.Switch) {
+            .risoClickable(enabled = enabled, role = Role.Switch, roomYieldsToContent = true) {
                 onCheckedChange(!checked)
             }
             .semantics {
@@ -230,7 +230,7 @@ public fun RisoRadioButton(
                 minWidth = RisoTheme.layout.minimumTouchTarget,
                 minHeight = RisoTheme.layout.minimumTouchTarget,
             )
-            .risoClickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .risoClickable(enabled = enabled, role = Role.RadioButton, roomYieldsToContent = true, onClick = onClick)
             .semantics {
                 this.selected = selected
                 if (!enabled) disabled()

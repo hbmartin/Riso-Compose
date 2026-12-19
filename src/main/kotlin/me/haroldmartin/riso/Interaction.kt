@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -36,16 +37,20 @@ import androidx.compose.ui.unit.offset
 import kotlinx.coroutines.launch
 
 // Clickable without ripple, since e-ink panels cannot animate feedback. Keyboard and D-pad focus draws a static ring
-// inside the bounds, so clipping containers can't hide it. A control that draws its own outline passes its shape, so
+// inside the bounds, so rectangular clips can't hide it. A control that draws its own outline passes its shape, so
 // the ring is inset past that outline in the same shape, inside the control's own padding. A borderless control has no
 // such room, so it keeps the ring's depth as room inside its touch area, and its ring has square corners, so the ring
-// never covers its content, whatever the theme's corners, and the content doesn't move when focus comes and goes.
-// Apply this before any clip, so the whole layout bounds stay touchable.
+// never covers its content, whatever the theme's corners, and the content doesn't move when focus comes and goes. A
+// control whose content is the library's own, such as a link's text or a toggle's glyph, passes roomYieldsToContent,
+// so a caller's tight size gives the content its room first. That asks the content its size in advance, which a
+// caller's slot may not support, so a control holding one keeps plain padding. Apply this before any clip, so the
+// whole layout bounds stay touchable.
 @Composable
 internal fun Modifier.risoClickable(
     enabled: Boolean = true,
     role: Role? = null,
     outline: Shape? = null,
+    roomYieldsToContent: Boolean = false,
     onClick: () -> Unit,
 ): Modifier {
     val clickable = clickable(
@@ -56,7 +61,12 @@ internal fun Modifier.risoClickable(
         onClick = onClick,
     )
     val borders = RisoTheme.borders
-    return if (outline != null) clickable else clickable.ringRoom(depth = borders.ringWidth() + borders.haloWidth())
+    val depth = borders.ringWidth() + borders.haloWidth()
+    return when {
+        outline != null -> clickable
+        roomYieldsToContent -> clickable.ringRoom(depth = depth)
+        else -> clickable.padding(depth)
+    }
 }
 
 // Keeps the ring's depth as room on each side of a borderless control's content. Where the caller's size leaves the
@@ -65,8 +75,19 @@ internal fun Modifier.risoClickable(
 // that wraps or fills its room anyway keeps the whole depth around it.
 private fun Modifier.ringRoom(depth: Dp): Modifier = layout { measurable, constraints ->
     val full = depth.roundToPx()
+    // Asked at the height the content can get at most, so content that needs a finite height is never asked at an
+    // infinite one.
     val roomX = if (constraints.hasBoundedWidth) {
-        roomAlong(max = constraints.maxWidth, full = full, natural = measurable.naturalWidthOrNull())
+        val innerHeight = if (constraints.hasBoundedHeight) {
+            (constraints.maxHeight - full * 2).coerceAtLeast(minimumValue = 0)
+        } else {
+            Constraints.Infinity
+        }
+        roomAlong(
+            max = constraints.maxWidth,
+            full = full,
+            natural = measurable.naturalWidthOrNull(height = innerHeight),
+        )
     } else {
         full
     }
@@ -99,8 +120,8 @@ private fun roomAlong(max: Int, full: Int, natural: Int?): Int =
     if (natural != null && natural <= max && natural > max - full * 2) (max - natural) / 2 else full
 
 // The content's natural size, or null for content such as a lazy list or BoxWithConstraints, which throws when asked.
-private fun IntrinsicMeasurable.naturalWidthOrNull(): Int? = try {
-    maxIntrinsicWidth(height = Constraints.Infinity)
+private fun IntrinsicMeasurable.naturalWidthOrNull(height: Int): Int? = try {
+    maxIntrinsicWidth(height = height)
 } catch (expected: IllegalStateException) {
     null
 }
