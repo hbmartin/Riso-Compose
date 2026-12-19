@@ -19,18 +19,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 
 // Clickable without ripple, since e-ink panels cannot animate feedback. Keyboard and D-pad focus draws a static ring
 // inside the bounds, so rectangular clips can't hide it. A control that draws its own outline passes its shape, so
-// the ring is inset past that outline in the same shape, inside the control's own padding. A borderless control has no
-// such room, so it keeps the ring's depth as room inside its touch area, and its ring has square corners, so the ring
-// never covers its content, whatever the theme's corners, and the content doesn't move when focus comes and goes.
+// the ring is inset past that outline. Borderless controls use ringSpace inside the click target.
 // Apply this before any clip, so the whole layout bounds stay touchable.
 @Composable
 internal fun Modifier.risoClickable(
@@ -41,7 +37,7 @@ internal fun Modifier.risoClickable(
 ): Modifier {
     // A parent can request focus before an interaction collector starts. Observe the target directly.
     var isFocused by remember { mutableStateOf(false) }
-    val clickable = onFocusChanged { isFocused = it.isFocused }
+    return onFocusChanged { isFocused = it.isFocused }
         .risoFocusRing(outline) { isFocused }
         .clickable(
             interactionSource = null,
@@ -50,59 +46,35 @@ internal fun Modifier.risoClickable(
             role = role,
             onClick = onClick,
         )
+}
+
+// Full-width rows reserve the horizontal bands even for a filling label. On every other axis the content gets
+// the full maximum. Only the minimum shrinks, so content can leave space for the ring and any preferred padding.
+@Composable
+internal fun Modifier.ringSpace(fullWidthRow: Boolean = false, verticalPadding: Dp = 0.dp): Modifier {
     val borders = RisoTheme.borders
-    return if (outline != null) clickable else clickable.ringRoom(depth = borders.ringWidth() + borders.haloWidth())
-}
-
-// Keeps the ring's depth as room on each side of a borderless control's content. Where the caller's size leaves the
-// content too little width or height for both, the room along that axis shrinks just enough for the content to lay out
-// as it would without it: the content keeps its room, and the ring may then overlap its edge while focused. Content
-// that wraps or fills its room anyway, or can't report its size in advance, keeps the whole depth around it.
-private fun Modifier.ringRoom(depth: Dp): Modifier = layout { measurable, constraints ->
-    val full = depth.roundToPx()
-    // Asked at the height the content can get at most, so content that needs a finite height is never asked at an
-    // infinite one.
-    val roomX = if (constraints.hasBoundedWidth) {
-        val innerHeight = if (constraints.hasBoundedHeight) {
-            (constraints.maxHeight - full * 2).coerceAtLeast(minimumValue = 0)
-        } else {
-            Constraints.Infinity
-        }
-        roomAlong(
-            max = constraints.maxWidth,
-            full = full,
-            natural = measurable.maxIntrinsicWidthOrNull(height = innerHeight),
+    val depth = borders.ringWidth() + borders.haloWidth()
+    return layout { measurable, constraints ->
+        val horizontal = depth.roundToPx() * 2
+        val vertical = (depth + verticalPadding).roundToPx() * 2
+        val child = measurable.measure(
+            constraints.copy(
+                minWidth = (constraints.minWidth - horizontal).coerceAtLeast(minimumValue = 0),
+                maxWidth = if (fullWidthRow && constraints.hasBoundedWidth) {
+                    (constraints.maxWidth - horizontal).coerceAtLeast(minimumValue = 0)
+                } else {
+                    constraints.maxWidth
+                },
+                minHeight = (constraints.minHeight - vertical).coerceAtLeast(minimumValue = 0),
+            ),
         )
-    } else {
-        full
-    }
-    val roomY = if (constraints.hasBoundedHeight) {
-        val innerWidth = if (constraints.hasBoundedWidth) {
-            (constraints.maxWidth - roomX * 2).coerceAtLeast(minimumValue = 0)
-        } else {
-            Constraints.Infinity
+        val width = constraints.constrainWidth(child.width + horizontal)
+        val height = constraints.constrainHeight(child.height + vertical)
+        layout(width = width, height = height) {
+            child.placeRelative(x = (width - child.width) / 2, y = (height - child.height) / 2)
         }
-        roomAlong(
-            max = constraints.maxHeight,
-            full = full,
-            natural = measurable.maxIntrinsicHeightOrNull(width = innerWidth),
-        )
-    } else {
-        full
-    }
-    val placeable = measurable.measure(constraints.offset(horizontal = -roomX * 2, vertical = -roomY * 2))
-    layout(
-        width = constraints.constrainWidth(placeable.width + roomX * 2),
-        height = constraints.constrainHeight(placeable.height + roomY * 2),
-    ) {
-        placeable.place(x = roomX, y = roomY)
     }
 }
-
-// The room on each side along an axis of the given maximum size: the full depth, unless the content's natural size
-// fits within the maximum but not within the maximum less the full room on both sides.
-private fun roomAlong(max: Int, full: Int, natural: Int?): Int =
-    if (natural != null && natural <= max && natural > max - full * 2) (max - natural) / 2 else full
 
 private val MINIMUM_RING_WIDTH = 2.dp
 private val MINIMUM_HALO_WIDTH = 1.dp
