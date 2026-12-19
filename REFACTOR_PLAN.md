@@ -147,9 +147,9 @@ field signature, transformations, line limits, keyboard actions and caller state
 - [ ] Group the translation state, substitution actions, spoken description and helper text layout action
   together. Preserve a single editable label, helper character and line navigation, and one error
   announcement with the localized fallback when necessary. Keep visible and spoken translations in sync.
-- [ ] Delete both custom measure policies, their intrinsic overrides, `Constraints.below`, height packing and
-  offset correction. Keep tests in which a **parent** asks the field for its intrinsic size. They protect a
-  supported use of the field.
+- [ ] Delete both custom measure policies and offset correction. Limit intrinsic queries and responses
+  to heights Compose can encode. Preserve unbounded measurement in a scrolling form. Test very tall
+  inputs and helpers both at intrinsic width and in a row sized to its intrinsic height.
 - [ ] Move the field cases and Android translation helpers out of
   [RisoComponentsTest.kt](src/test/kotlin/me/haroldmartin/riso/RisoComponentsTest.kt) into
   `RisoTextFieldTest.kt` and `RisoFieldSemanticsTest.kt` in a mechanical commit.
