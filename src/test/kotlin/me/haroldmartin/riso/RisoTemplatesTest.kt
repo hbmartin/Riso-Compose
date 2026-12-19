@@ -22,6 +22,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -517,6 +518,48 @@ class RisoTemplatesTest {
         assertButtonBelowRowsReachable(reportedHeight = 288_000)
     }
 
+    // An action that reports an infinite maximum height but fills a short one gets the visible height, not the tallest
+    // height Constraints can hold, so it can't push the other action out of reach.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun heightFillingActionReportingAnInfiniteHeightLeavesTheOtherReachable() {
+        var dismissed = false
+        showCompactPicker(
+            height = 160.dp,
+            dismissButton = { RisoButton(onClick = { dismissed = true }) { Text("Cancel") } },
+        ) {
+            Layout(
+                content = {
+                    RisoButton(onClick = {}, modifier = Modifier.fillMaxHeight().testTag("confirm")) { Text("Done") }
+                },
+                measurePolicy = ReportedIntrinsicHeight(height = Constraints.Infinity),
+            )
+        }
+
+        val confirmHeight = with(composeRule.density) {
+            composeRule.onNodeWithTag("confirm").fetchSemanticsNode().size.height.toDp()
+        }
+        assertTrue("confirm action is $confirmHeight tall", confirmHeight <= 160.dp)
+        composeRule.onNodeWithText("Cancel").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertTrue("dismiss action wasn't clicked", dismissed) }
+    }
+
+    // Padding taller than the dialog leaves no height inside it, but the height that shows is still the dialog's.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun actionGetsTheDialogHeightWhenPaddingFillsIt() {
+        var actionHeight = Dp.Unspecified
+        showCompactPicker(height = 72.dp, spacing = RisoSpacing(medium = 40.dp)) {
+            BoxWithConstraints {
+                val height = maxHeight
+                SideEffect { actionHeight = height }
+                RisoButton(onClick = {}) { Text("Done") }
+            }
+        }
+
+        composeRule.runOnIdle { assertEquals(72f, actionHeight.value, PIXEL) }
+    }
+
     private fun assertButtonBelowRowsReachable(reportedHeight: Int) {
         var confirmed = false
         showCompactPicker(height = 160.dp) {
@@ -613,11 +656,12 @@ class RisoTemplatesTest {
 
     private fun showCompactPicker(
         height: Dp,
+        spacing: RisoSpacing = RisoSpacing(),
         dismissButton: @Composable () -> Unit = {},
         confirmButton: @Composable () -> Unit,
     ) {
         composeRule.setContent {
-            RisoTheme {
+            RisoTheme(spacing = spacing) {
                 RisoPickerDialog(
                     onDismissRequest = {},
                     title = { Text("Choose item") },
