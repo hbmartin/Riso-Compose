@@ -249,7 +249,8 @@ private fun ScaffoldPane(scroll: Boolean, content: @Composable () -> Unit) {
  * so every action stays reachable. Each action is at least as tall as its content, so nothing in it clips, and the
  * dialog scrolls to any part that doesn't fit. An action that fills the height it's given gets the dialog's visible
  * height when its content is shorter. A scroll inside an action is as tall as its content, so the dialog scrolls it
- * instead, unless it can't report its height in advance, like a lazy list, which gets the visible height.
+ * instead, unless it can't report its height in advance, like a lazy list, which gets the visible height. Content that
+ * reports an unbounded height without a finite minimum gets four times the visible height.
  *
  * @param onDismissRequest Called when the user dismisses the dialog, including by tapping outside it.
  * @param title The dialog's title.
@@ -366,9 +367,11 @@ private fun PickerBody(title: @Composable () -> Unit, panes: @Composable () -> U
 // Measures a title or an action as tall as its content, which the body scrolls to when it doesn't fit. Content that
 // fills the height it's given gets the visible height, so it can't push the rest out of reach. A lazy list or
 // BoxWithConstraints can't report its height, so it gets the visible height too. A height is usable when Constraints
-// can hold it alongside the width. When the content's maximum height isn't usable, its minimum height is tried, and
-// when that isn't usable or can't be reported either, it gets the tallest height Constraints can hold: it still takes
-// its real height, and a scroll inside it gets a finite bound.
+// can hold it alongside the width. When the content's maximum height isn't usable, its minimum height is tried.
+// Content that reports a finite height, just too tall to hold, gets the tallest height Constraints can hold: it still
+// takes its real height, and a scroll inside it gets a finite bound. Content that reports no finite height at all gets
+// a few screens of the visible height, enough for content a little taller than the dialog without composing every row
+// of a lazy list or stretching a filling action over hundreds of screens.
 private fun Measurable.measureNaturally(width: Int, visible: Int): Placeable {
     val tallest = Constraints.fitPrioritizingWidth(
         minWidth = 0,
@@ -377,16 +380,20 @@ private fun Measurable.measureNaturally(width: Int, visible: Int): Placeable {
         maxHeight = Constraints.Infinity - 1,
     )
     val maximum = maxIntrinsicHeightOrNull(width = width)
+    val minimum = if (maximum != null && maximum > tallest.maxHeight) minIntrinsicHeightOrNull(width = width) else null
+    val hasFiniteHeight = listOfNotNull(maximum, minimum).any { height -> height != Constraints.Infinity }
     val naturalHeight = when {
         maximum == null -> visible
-
         maximum <= tallest.maxHeight -> maximum
-
-        else -> minIntrinsicHeightOrNull(width = width)?.takeIf { height -> height <= tallest.maxHeight }
-            ?: tallest.maxHeight
+        minimum != null && minimum <= tallest.maxHeight -> minimum
+        hasFiniteHeight -> tallest.maxHeight
+        else -> (visible.toLong() * UNKNOWN_HEIGHT_SCREENS).coerceAtMost(tallest.maxHeight.toLong()).toInt()
     }
     return measure(tallest.copy(maxHeight = maxOf(a = visible, b = naturalHeight).coerceAtMost(tallest.maxHeight)))
 }
+
+// How many visible heights an action that reports no finite height gets.
+private const val UNKNOWN_HEIGHT_SCREENS = 4
 
 // Actions wrapped into lines: each line holds as many as fit side by side and is aligned to the end. The offsets are
 // from the block's top start, and placeRelative mirrors them in a right-to-left layout.
