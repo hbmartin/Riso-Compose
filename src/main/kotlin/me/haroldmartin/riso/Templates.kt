@@ -33,10 +33,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.constrainWidth
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import kotlin.math.roundToInt
 
 /** How an adaptive template arranges its panes. */
 public enum class RisoLayoutMode {
@@ -275,42 +271,23 @@ public fun RisoPickerDialog(
     confirmButton: @Composable () -> Unit = {},
     dismissButton: @Composable () -> Unit = {},
 ) {
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        // The surface is the dialog's only content, so the window around it counts as outside the dialog.
-        val layout = RisoTheme.layout
-        RisoSurface(
-            // Bound the size first, so the caller's modifier, even fillMaxSize(), works within the capped size and can
-            // still ask for a smaller surface. The surface fills whatever room is left.
-            modifier = Modifier
-                .fractionOfWindow(
-                    widthFraction = layout.dialogWidthFraction,
-                    heightFraction = layout.dialogHeightFraction,
-                    maxWidth = layout.dialogMaxWidth,
+    RisoDialog(onDismissRequest = onDismissRequest, modifier = modifier) {
+        PickerBody(
+            title = title,
+            panes = {
+                RisoAdaptivePaneLayout(
+                    modifier = Modifier.fillMaxWidth(),
+                    layoutMode = layoutMode,
+                    activePane = activePane,
+                    primaryPane = primaryPane,
+                    secondaryPane = secondaryPane,
                 )
-                .then(modifier)
-                .fillMaxSize(),
-            borderWidth = RisoTheme.borders.strong,
-        ) {
-            PickerBody(
-                title = title,
-                panes = {
-                    RisoAdaptivePaneLayout(
-                        modifier = Modifier.fillMaxWidth(),
-                        layoutMode = layoutMode,
-                        activePane = activePane,
-                        primaryPane = primaryPane,
-                        secondaryPane = secondaryPane,
-                    )
-                },
-                actions = {
-                    dismissButton()
-                    confirmButton()
-                },
-            )
-        }
+            },
+            actions = {
+                dismissButton()
+                confirmButton()
+            },
+        )
     }
 }
 
@@ -417,18 +394,6 @@ private fun wrapActions(placeables: List<Placeable>, width: Int, gap: Int): Acti
     val height = if (lines.isEmpty()) 0 else lineTops[lines.size] - gap
     return ActionLines(placeables = lines.flatten(), offsets = offsets, height = height)
 }
-
-// Sizes to a fraction of the incoming bounds, capping the width at maxWidth. The fraction applies to the window, not
-// to the capped width, which fillMaxWidth followed by widthIn could not express.
-private fun Modifier.fractionOfWindow(widthFraction: Float, heightFraction: Float, maxWidth: Dp): Modifier =
-    layout { measurable, constraints ->
-        val width = constraints.constrainWidth(
-            minOf(a = (constraints.maxWidth * widthFraction).roundToInt(), b = maxWidth.roundToPx()),
-        )
-        val height = constraints.constrainHeight((constraints.maxHeight * heightFraction).roundToInt())
-        val placeable = measurable.measure(Constraints(maxWidth = width, maxHeight = height))
-        layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
-    }
 
 // Puts a gap above the content, but only when the content takes up space, so an action slot that draws nothing
 // doesn't shrink the panes. The content is measured first and the gap takes only the room left, so a short scaffold

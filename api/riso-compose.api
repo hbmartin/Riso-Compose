@@ -94,6 +94,10 @@ public final class me/haroldmartin/riso/RisoColors {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class me/haroldmartin/riso/RisoDialogKt {
+	public static final fun RisoDialog (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+}
+
 public final class me/haroldmartin/riso/RisoGlyphs : java/lang/Enum {
 	public static final field ArrowDown Lme/haroldmartin/riso/RisoGlyphs;
 	public static final field ArrowUp Lme/haroldmartin/riso/RisoGlyphs;

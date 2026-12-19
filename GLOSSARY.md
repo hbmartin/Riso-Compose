@@ -75,6 +75,9 @@ The screen template made of a background, padding, one or two scrolling **Panes*
 bottom end.
 _Avoid_: settings screen
 
+**Dialog**
+An outlined modal surface with finite bounds. The caller arranges its content and handles dismissal.
+
 **Picker dialog**:
 The modal template with a title, **Panes**, and confirm and dismiss actions.
 
