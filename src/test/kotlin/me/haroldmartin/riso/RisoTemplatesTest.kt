@@ -397,8 +397,8 @@ class RisoTemplatesTest {
         val dismissHeight = with(composeRule.density) {
             composeRule.onNodeWithTag("dismiss").fetchSemanticsNode().size.height.toDp()
         }
-        // The dialog's content area: its 280dp less 16dp of padding above and below.
-        assertTrue("dismiss action is $dismissHeight tall", dismissHeight <= 248.dp)
+        // The height that shows: the dialog's 280dp. The padding scrolls with the content, so it doesn't count.
+        assertTrue("dismiss action is $dismissHeight tall", dismissHeight <= 280.dp)
         composeRule.onNodeWithText("Done").performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertTrue("confirm action wasn't clicked", confirmed) }
     }
@@ -439,12 +439,42 @@ class RisoTemplatesTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun actionKeepsItsTouchTargetInAShortPicker() {
+        assertWholeTouchTargetInAShortPicker { button -> button() }
+    }
+
+    // BoxWithConstraints can't report its height in advance, so it gets the whole height that shows, not the height
+    // inside the padding, and the button in it keeps its touch target.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun boxWithConstraintsActionKeepsItsTouchTargetInAShortPicker() {
+        assertWholeTouchTargetInAShortPicker { button ->
+            BoxWithConstraints {
+                val buttonWidth = maxWidth
+                Box(modifier = Modifier.widthIn(max = buttonWidth)) { button() }
+            }
+        }
+    }
+
+    // A lazy list is its button's nearest scroll, so the test scrolls the dialog to the list.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lazyListActionKeepsItsTouchTargetInAShortPicker() {
+        assertWholeTouchTargetInAShortPicker(scrollTarget = "list") { button ->
+            LazyColumn(modifier = Modifier.testTag("list")) { item { button() } }
+        }
+    }
+
+    private fun assertWholeTouchTargetInAShortPicker(
+        scrollTarget: String = "done",
+        action: @Composable (button: @Composable () -> Unit) -> Unit,
+    ) {
         var clicks = 0
         showCompactPicker(height = 72.dp) {
-            RisoButton(onClick = { clicks++ }, modifier = Modifier.testTag("done")) { Text("Done") }
+            action { RisoButton(onClick = { clicks++ }, modifier = Modifier.testTag("done")) { Text("Done") } }
         }
 
-        val done = composeRule.onNodeWithTag("done").performScrollTo().assertHeightIsEqualTo(48.dp)
+        composeRule.onNodeWithTag(scrollTarget).performScrollTo()
+        val done = composeRule.onNodeWithTag("done").assertIsDisplayed().assertHeightIsEqualTo(48.dp)
         repeat(TOUCH_TARGET_DP) { row ->
             done.performTouchInput { click(Offset(x = centerX, y = (row + 0.5f).dp.toPx())) }
         }
@@ -468,9 +498,47 @@ class RisoTemplatesTest {
         assertOtherActionReachable {
             Layout(
                 content = { Box(modifier = Modifier.verticalScroll(rememberScrollState())) { Text("Scrolling") } },
-                measurePolicy = InfiniteIntrinsicHeight,
+                measurePolicy = ReportedIntrinsicHeight(height = Constraints.Infinity),
             )
         }
+    }
+
+    // An action that reports an infinite height, or one too tall for Constraints, gets the tallest height they can
+    // hold, so its rows and its button take their real height and the button can be scrolled to.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun actionReportingAnInfiniteHeightKeepsItsButton() {
+        assertButtonBelowRowsReachable(reportedHeight = Constraints.Infinity)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun actionReportingAHeightTooTallForConstraintsKeepsItsButton() {
+        assertButtonBelowRowsReachable(reportedHeight = 288_000)
+    }
+
+    private fun assertButtonBelowRowsReachable(reportedHeight: Int) {
+        var confirmed = false
+        showCompactPicker(height = 160.dp) {
+            Layout(
+                content = {
+                    Column {
+                        repeat(FILLING_ROW_COUNT) { row -> Text("Row $row", modifier = Modifier.height(48.dp)) }
+                        RisoButton(onClick = { confirmed = true }, modifier = Modifier.testTag("confirm")) {
+                            Text("Confirm")
+                        }
+                    }
+                },
+                measurePolicy = ReportedIntrinsicHeight(height = reportedHeight),
+            )
+        }
+
+        composeRule.onNodeWithTag("confirm")
+            .performScrollTo()
+            .assertHeightIsEqualTo(48.dp)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.runOnIdle { assertTrue("confirm action wasn't clicked", confirmed) }
     }
 
     private fun assertOtherActionReachable(confirmButton: @Composable () -> Unit) {
@@ -843,23 +911,21 @@ class RisoTemplatesTest {
         const val TOUCH_TARGET_DP = 48
         const val ROW_COUNT = 20
         const val FILLING_ROW_COUNT = 8
+    }
 
-        // A layout that reports an infinite intrinsic height, and otherwise passes its constraints on.
-        val InfiniteIntrinsicHeight = object : MeasurePolicy {
-            override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
-                val placeables = measurables.map { measurable -> measurable.measure(constraints) }
-                return layout(
-                    width = placeables.maxOfOrNull { placeable -> placeable.width } ?: 0,
-                    height = placeables.maxOfOrNull { placeable -> placeable.height } ?: 0,
-                ) {
-                    placeables.forEach { placeable -> placeable.place(x = 0, y = 0) }
-                }
+    // A layout that reports the given intrinsic height, and otherwise passes its constraints on.
+    private class ReportedIntrinsicHeight(private val height: Int) : MeasurePolicy {
+        override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+            val placeables = measurables.map { measurable -> measurable.measure(constraints) }
+            return layout(
+                width = placeables.maxOfOrNull { placeable -> placeable.width } ?: 0,
+                height = placeables.maxOfOrNull { placeable -> placeable.height } ?: 0,
+            ) {
+                placeables.forEach { placeable -> placeable.place(x = 0, y = 0) }
             }
-
-            override fun IntrinsicMeasureScope.maxIntrinsicHeight(
-                measurables: List<IntrinsicMeasurable>,
-                width: Int,
-            ): Int = Constraints.Infinity
         }
+
+        override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+            height
     }
 }

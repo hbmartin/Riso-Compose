@@ -19,11 +19,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
@@ -122,9 +124,14 @@ private fun TextFieldDecoration(
     val borderColor = if (enabled) colors.outline else colors.disabled
     val borderWidth = if (isError) RisoTheme.borders.strong else RisoTheme.borders.standard
     val shape = RisoTheme.shapes.control
-    // An error's supporting text is already announced as the field's error, so don't read it twice.
-    val supportingSemantics = if (isError) Modifier.clearAndSetSemantics {} else Modifier
     val translation = remember(label) { label?.let(::LabelTranslation) }
+    // A new label rebuilds the labelled block, and the supporting text moves into the new one instead of being
+    // recreated, so it keeps its node and any translation shown in it.
+    val supporting = remember {
+        movableContentOf { text: String?, color: Color, isErrorText: Boolean ->
+            if (text != null) SupportingText(text = text, color = color, isError = isErrorText)
+        }
+    }
     FieldLayout(
         drawnLabel = {
             if (translation != null) {
@@ -156,24 +163,29 @@ private fun TextFieldDecoration(
         // label finds no node instead of translating the new one. The input box stays outside, so it keeps its focus.
         labelledBlock = {
             key(label) {
-                LabelledBlock(translation) {
-                    if (supportingText != null) {
-                        Text(
-                            text = supportingText,
-                            color = contentColor,
-                            style = RisoTheme.typography.supporting,
-                            modifier = supportingSemantics.padding(top = RisoTheme.spacing.extraSmall),
-                        )
-                    }
+                LabelledBlock(translation = translation, spokenSupportingText = supportingText.takeUnless { isError }) {
+                    supporting(supportingText, contentColor, isError)
                 }
             }
         },
     )
 }
 
+@Composable
+private fun SupportingText(text: String, color: Color, isError: Boolean) {
+    Text(
+        text = text,
+        color = color,
+        style = RisoTheme.typography.supporting,
+        // An error's supporting text is already announced as the field's error, so don't read it twice.
+        modifier = (if (isError) Modifier.clearAndSetSemantics {} else Modifier)
+            .padding(top = RisoTheme.spacing.extraSmall),
+    )
+}
+
 // Lays the field out like a Column: the drawn label, the input box, then the supporting text, which sits inside the
-// labelled block. The block covers the whole field, so its label stays visible to accessibility while any part of the
-// field is on screen.
+// labelled block. The block covers all three, so its label stays visible to accessibility while any part of the field
+// is on screen. A taller minimum from the caller applies to the whole field, below the supporting text.
 @Composable
 private fun FieldLayout(
     drawnLabel: @Composable () -> Unit,
@@ -186,17 +198,20 @@ private fun FieldLayout(
         val boxes = boxNodes.map { node -> node.measure(loose.below(labels.sumOf { label -> label.height })) }
         val rows = labels + boxes
         val tops = rows.runningFold(initial = 0) { top, row -> top + row.height }
-        // The block starts at the field's top and puts the supporting text below the label and input box.
+        // The block starts at the field's top and puts the supporting text right below the label and input box, so its
+        // minimum height is their height, not the field's minimum.
         val blockConstraints = Constraints(
             minWidth = constraints.constrainWidth(rows.maxOfOrNull { row -> row.width } ?: 0),
             maxWidth = constraints.maxWidth,
-            minHeight = constraints.constrainHeight(tops[rows.size]),
+            minHeight = tops[rows.size].coerceAtMost(constraints.maxHeight),
             maxHeight = constraints.maxHeight,
         )
         val blocks = blockNodes.map { node -> node.measure(blockConstraints) }
         layout(
             width = blocks.maxOfOrNull { block -> block.width } ?: blockConstraints.minWidth,
-            height = blocks.maxOfOrNull { block -> block.height } ?: blockConstraints.minHeight,
+            height = constraints.constrainHeight(
+                blocks.maxOfOrNull { block -> block.height } ?: blockConstraints.minHeight,
+            ),
         ) {
             blocks.forEach { block -> block.placeRelative(x = 0, y = 0) }
             rows.forEachIndexed { index, row -> row.placeRelative(x = 0, y = tops[index]) }
@@ -208,8 +223,17 @@ private fun FieldLayout(
 // siblings cover all of it, but never because of its own children, so the label stays while only the supporting text
 // shows. Measured with the label and input box's height as its minimum height, it places its content below it.
 @Composable
-private fun LabelledBlock(translation: LabelTranslation?, content: @Composable () -> Unit) {
-    Layout(content = content, modifier = translation?.let(Modifier::labelSemantics) ?: Modifier) { nodes, constraints ->
+private fun LabelledBlock(
+    translation: LabelTranslation?,
+    spokenSupportingText: String?,
+    content: @Composable () -> Unit,
+) {
+    val semantics = if (translation != null) {
+        Modifier.labelSemantics(translation = translation, spokenSupportingText = spokenSupportingText)
+    } else {
+        Modifier
+    }
+    Layout(content = content, modifier = semantics) { nodes, constraints ->
         val top = constraints.minHeight
         val placeables = nodes.map { node ->
             node.measure(constraints.copy(minWidth = 0, minHeight = 0).below(top))
@@ -240,16 +264,19 @@ private class LabelTranslation(val label: String) {
 
 // The label node takes Android's view translation itself, and both the drawn label and the label TalkBack reads
 // follow it. A Compose Text that took the translation would draw it but keep announcing the original.
-private fun Modifier.labelSemantics(translation: LabelTranslation): Modifier {
+private fun Modifier.labelSemantics(translation: LabelTranslation, spokenSupportingText: String?): Modifier {
     // Read while composing, so showing or clearing the translation recomposes and refreshes these semantics.
     val shown = translation.shown
     val translated = translation.substitution
     val isShowingTranslation = translated != null && translation.isShowing
     return semantics {
         // The text stays the original: it's what Android's view translation and content capture read. TalkBack reads
-        // a content description before text, so while the translation is shown it carries that instead.
+        // a content description before text, so while the translation is shown it carries that instead. TalkBack
+        // then skips this node's children, so the description also carries the supporting text it holds.
         text = AnnotatedString(translation.label)
-        if (isShowingTranslation) contentDescription = shown
+        if (isShowingTranslation) {
+            contentDescription = listOfNotNull(shown, spokenSupportingText).joinToString(separator = ", ")
+        }
         if (translated != null) textSubstitution = AnnotatedString(translated)
         isShowingTextSubstitution = isShowingTranslation
         setTextSubstitution { substitution ->

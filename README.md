@@ -41,10 +41,12 @@ Riso exposes Compose UI, Foundation and Material 3 as API dependencies. It requi
 - Components draw no ripple, elevation, shadow, or authored transition animation. Keyboard and D-pad focus is a static
   focus ring drawn inside the control: inset from an outlined control's edge, so it stays distinct from the strong
   outline that marks selection and emphasis, and along the edge of borderless rows and links, which keep room for it
-  inside their touch area so it never covers their content. Because it never leaves the control's bounds, cards and
-  other clipping containers can't hide it. It is a black band with a thinner white band inside it, at least 2dp and 1dp
-  wide, so it stands out on any background of one color, light or dark, whatever the theme's colors. To draw your own
-  edge around a borderless control, such as a link, put it on a wrapper with padding outside the control, for example
+  inside their touch area. There it has square corners, whatever the theme's shapes, so it never covers their content.
+  When a caller's size leaves a borderless control's content too little room for both, the content keeps its room and
+  the ring may overlap its edge while focused. Because it never leaves the control's bounds, cards and other clipping
+  containers can't hide it. It is a black band with a thinner white band inside it, at least 2dp and 1dp wide, so it
+  stands out on any background of one color, light or dark, whatever the theme's colors. To draw your own edge around a
+  borderless control, such as a link, put it on a wrapper with padding outside the control, for example
   `Modifier.border(2.dp, Color.Black).padding(2.dp)`, so the ring sits inside the edge instead of on it.
 - Direct interaction remains intact, including scrolling, text entry, focus, and IME behavior.
 - Controls use opaque colors, persistent outlines, and at least 48dp touch targets.

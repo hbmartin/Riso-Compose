@@ -3,6 +3,7 @@ package me.haroldmartin.riso
 import android.util.LongSparseArray
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 import android.view.translation.TranslationResponseValue
 import android.view.translation.TranslationSpec
 import android.view.translation.ViewTranslationCallback
@@ -11,6 +12,7 @@ import android.view.translation.ViewTranslationResponse
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -34,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -43,7 +46,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -59,7 +64,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -73,6 +80,10 @@ import org.robolectric.annotation.GraphicsMode
 // A scrolling form with room above and below a text field, for clipping the field at either edge.
 private val FORM_HEIGHT = 160.dp
 private val SPACE_ABOVE_FIELD = 200.dp
+
+// Taller than a field with a label, an input box and its supporting text.
+private val TALL_FIELD = 160.dp
+private const val SUPPORTING_TEXT = "Count every printed page"
 
 @RunWith(AndroidJUnit4::class)
 class RisoComponentsTest {
@@ -275,6 +286,47 @@ class RisoComponentsTest {
         }
     }
 
+    // A caller's height applies to the whole field. Whether the field is exactly or at least 160dp tall, the supporting
+    // text stays right below the input box, at its full height.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun supportingTextStaysBelowTheBoxInATallField() {
+        val supportingText = "Count every printed page"
+        composeRule.setContent {
+            RisoTheme {
+                Row {
+                    listOf(
+                        "plain" to Modifier,
+                        "exact" to Modifier.height(TALL_FIELD),
+                        "minimum" to Modifier.heightIn(min = TALL_FIELD),
+                    ).forEach { (tag, height) ->
+                        RisoTextField(
+                            state = rememberTextFieldState(),
+                            label = "Page count",
+                            supportingText = supportingText,
+                            modifier = Modifier.weight(1f).then(height).testTag(tag),
+                        )
+                    }
+                }
+            }
+        }
+
+        val plain = supportingTextBounds(tag = "plain", supportingText = supportingText)
+        listOf("exact", "minimum").forEach { tag ->
+            val bounds = supportingTextBounds(tag = tag, supportingText = supportingText)
+            assertEquals("$tag field's supporting text top", plain.top, bounds.top)
+            assertEquals("$tag field's supporting text height", plain.height, bounds.height)
+        }
+    }
+
+    // A field's supporting text, from the field's top.
+    private fun supportingTextBounds(tag: String, supportingText: String): IntRect {
+        val field = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        val text = composeRule.onNode(hasText(supportingText) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+            .fetchSemanticsNode()
+        return text.boundsInRoot.translate(-field.boundsInRoot.topLeft).roundToIntRect()
+    }
+
     // The label scrolls out above the viewport, leaving the 48dp input box at its top.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -345,18 +397,24 @@ class RisoComponentsTest {
     }
 
     // Android's view translation asks the view for every text, hands the translations back, then shows or clears them.
-    // The label has to take its translation, and TalkBack has to announce the label in the language that's shown.
+    // The label has to take its translation, and TalkBack has to announce the label in the language that's shown,
+    // still followed by the supporting text.
     @Test
     fun textFieldLabelTakesAViewTranslation() {
         lateinit var view: View
         composeRule.setContent {
             view = LocalView.current
             RisoTheme {
-                RisoTextField(state = TextFieldState(), label = "Page count", modifier = Modifier.testTag("field"))
+                RisoTextField(
+                    state = TextFieldState(),
+                    label = "Page count",
+                    supportingText = SUPPORTING_TEXT,
+                    modifier = Modifier.testTag("field"),
+                )
             }
         }
 
-        val (labelId, labelRequest) = labelTranslationRequest(view = view, label = "Page count")
+        val (labelId, labelRequest) = translationRequest(view = view, text = "Page count")
         translate(view = view, id = labelId, request = labelRequest, translation = "Nombre de pages")
         composeRule.onNode(
             SemanticsMatcher.expectValue(SemanticsProperties.TextSubstitution, AnnotatedString("Nombre de pages")),
@@ -366,12 +424,14 @@ class RisoComponentsTest {
         composeRule.runOnIdle { translationCallback(view).onShowTranslation(view) }
         assertEquals("translated label", 1, spokenLabelCount(view = view, tag = "field", label = "Nombre de pages"))
         assertEquals("original label", 0, spokenLabelCount(view = view, tag = "field", label = "Page count"))
+        assertEquals("supporting text", 1, spokenLabelCount(view = view, tag = "field", label = SUPPORTING_TEXT))
         // Asked again while the translation shows, the label still offers the original for translation.
         assertEquals("text to translate", "Page count", translationRequests(view)[labelId]?.sourceText())
 
         composeRule.runOnIdle { translationCallback(view).onClearTranslation(view) }
         assertEquals("original label after clearing", 1, spokenLabelCount(view = view, tag = "field", label = "Page count"))
         assertEquals("translation after clearing", 0, spokenLabelCount(view, tag = "field", label = "Nombre de pages"))
+        assertEquals("supporting text after clearing", 1, spokenLabelCount(view, tag = "field", label = SUPPORTING_TEXT))
     }
 
     // A translation of the old label can arrive after the label has changed. It must not become the new label's.
@@ -389,7 +449,7 @@ class RisoComponentsTest {
                 )
             }
         }
-        val (oldLabelId, oldLabelRequest) = labelTranslationRequest(view = view, label = "Page count")
+        val (oldLabelId, oldLabelRequest) = translationRequest(view = view, text = "Page count")
         composeRule.onNodeWithTag("field").requestFocus().assertIsFocused()
 
         composeRule.runOnIdle { label.value = "Chapter count" }
@@ -403,6 +463,42 @@ class RisoComponentsTest {
             useUnmergedTree = true,
         ).assertDoesNotExist()
         composeRule.onNodeWithTag("field").assertIsFocused()
+    }
+
+    // A new label rebuilds the label's node, but the supporting text keeps its node and the translation shown in it.
+    @Test
+    fun supportingTextKeepsItsTranslationWhenTheLabelChanges() {
+        lateinit var view: View
+        val label = mutableStateOf("Page count")
+        composeRule.setContent {
+            view = LocalView.current
+            RisoTheme {
+                RisoTextField(
+                    state = rememberTextFieldState(),
+                    label = label.value,
+                    supportingText = SUPPORTING_TEXT,
+                    modifier = Modifier.testTag("field"),
+                )
+            }
+        }
+        val (supportingId, supportingRequest) = translationRequest(view = view, text = SUPPORTING_TEXT)
+        translate(view = view, id = supportingId, request = supportingRequest, translation = "Comptez chaque page")
+        composeRule.runOnIdle { translationCallback(view).onShowTranslation(view) }
+
+        composeRule.runOnIdle { label.value = "Chapter count" }
+
+        val supporting = composeRule.onNode(hasText(SUPPORTING_TEXT), useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals("supporting text's node", supportingId, supporting.id.toLong())
+        assertEquals(
+            "supporting text's translation",
+            AnnotatedString("Comptez chaque page"),
+            supporting.config.getOrNull(SemanticsProperties.TextSubstitution),
+        )
+        assertEquals(
+            "supporting text shows its translation",
+            true,
+            supporting.config.getOrNull(SemanticsProperties.IsShowingTextSubstitution),
+        )
     }
 
     // Each node's translation request, by node id, as Android's view translation asks the view for them.
@@ -422,8 +518,8 @@ class RisoComponentsTest {
 
     private fun ViewTranslationRequest.sourceText(): String? = getValue(ViewTranslationRequest.ID_TEXT).text?.toString()
 
-    private fun labelTranslationRequest(view: View, label: String): Pair<Long, ViewTranslationRequest> =
-        translationRequests(view).filterValues { request -> request.sourceText() == label }.toList().single()
+    private fun translationRequest(view: View, text: String): Pair<Long, ViewTranslationRequest> =
+        translationRequests(view).filterValues { request -> request.sourceText() == text }.toList().single()
 
     // Answers a request with a translation, as Android's view translation does once it has one: the response carries
     // the request's own autofill id.
@@ -454,9 +550,10 @@ class RisoComponentsTest {
         }
     }
 
-    // Counts the label the way TalkBack announces a text field: an edit box is named by its text, or by its content
-    // description while it's empty; its hint is read only while it's empty; then the text of every visible node inside
-    // it is added.
+    // Counts a phrase the way TalkBack announces a text field: an edit box is named by its text, or by its content
+    // description while it's empty, and its hint is read only while it's empty. Then each visible node inside it is
+    // read by its content description, or else its text, and a node's own children are read only when it has no
+    // content description.
     private fun spokenLabelCount(view: View, tag: String, label: String): Int {
         val field = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
         return composeRule.runOnIdle {
@@ -465,14 +562,21 @@ class RisoComponentsTest {
             val isEmpty = fieldInfo.text.isNullOrEmpty()
             val name = if (isEmpty) fieldInfo.contentDescription else fieldInfo.text
             val hint = if (isEmpty) fieldInfo.hintText else null
-            val inside = field.children
-                .flatMap { child -> child.selfAndDescendants() }
-                .mapNotNull { node -> provider.createAccessibilityNodeInfo(node.id) }
-                .filter { info -> info.isVisibleToUser }
-                .map { info -> info.contentDescription ?: info.text }
-            (listOf(name, hint) + inside).count { announced -> announced?.toString() == label }
+            (listOf(name, hint) + spokenInside(provider = provider, node = field)).sumOf { announced ->
+                announced?.toString().orEmpty().windowed(size = label.length).count { phrase -> phrase == label }
+            }
         }
     }
+
+    private fun spokenInside(provider: AccessibilityNodeProvider, node: SemanticsNode): List<CharSequence?> =
+        node.children.flatMap { child ->
+            val info = provider.createAccessibilityNodeInfo(child.id)
+            when {
+                info == null || !info.isVisibleToUser -> emptyList()
+                info.contentDescription.isNullOrEmpty() -> listOf(info.text) + spokenInside(provider, child)
+                else -> listOf(info.contentDescription)
+            }
+        }
 
     private fun SemanticsNode.selfAndDescendants(): List<SemanticsNode> =
         listOf(this) + children.flatMap { child -> child.selfAndDescendants() }
