@@ -329,16 +329,18 @@ private fun PickerBody(title: @Composable () -> Unit, panes: @Composable () -> U
             .verticalScroll(state = rememberScrollState(), overscrollEffect = null)
             .padding(gap),
     ) { (titleNodes, paneNodes, actionNodes), constraints ->
-        // The scroll leaves its viewport's height as the minimum, less the padding.
+        val gapPx = gap.roundToPx()
+        // The scroll leaves its viewport's height, less the padding, as the minimum. The panes share that, but the
+        // title and actions are measured against the whole height that shows.
         val viewport = constraints.minHeight
+        val visible = viewport + gapPx * 2
         val width = constraints.maxWidth
-        val titlePlaceables = titleNodes.map { node -> node.measureNaturally(width = width, viewport = viewport) }
+        val titlePlaceables = titleNodes.map { node -> node.measureNaturally(width = width, visible = visible) }
         val actionLines = wrapActions(
-            placeables = actionNodes.map { node -> node.measureNaturally(width = width, viewport = viewport) },
+            placeables = actionNodes.map { node -> node.measureNaturally(width = width, visible = visible) },
             width = width,
             gap = actionGap.roundToPx(),
         )
-        val gapPx = gap.roundToPx()
         // The actions count as one row, even when there are none, so the panes end the same gap above them.
         val gaps = gapPx * (titleNodes.size + paneNodes.size)
         val paneHeight = maxOf(
@@ -360,19 +362,23 @@ private fun PickerBody(title: @Composable () -> Unit, panes: @Composable () -> U
 }
 
 // Measures a title or an action as tall as its content, which the body scrolls to when it doesn't fit. Content that
-// fills the height it's given gets the viewport, so it can't push the rest out of reach. Content that can't report a
-// usable height gets the viewport too: a lazy list or BoxWithConstraints, which throw when asked, a layout that
-// reports an infinite height, and one too tall for Constraints to hold alongside the width.
-private fun Measurable.measureNaturally(width: Int, viewport: Int): Placeable {
+// fills the height it's given gets the visible height, so it can't push the rest out of reach. A lazy list or
+// BoxWithConstraints throws when asked for its height, so it gets the visible height too. Content that reports an
+// infinite height, or one too tall for Constraints to hold alongside the width, gets the tallest height they can hold:
+// it still takes its real height, and a scroll inside it gets a finite bound.
+private fun Measurable.measureNaturally(width: Int, visible: Int): Placeable {
     val naturalHeight = try {
         maxIntrinsicHeight(width)
     } catch (expected: IllegalStateException) {
-        viewport
+        visible
     }
-    val height = maxOf(a = viewport, b = naturalHeight)
-    val natural = Constraints.fitPrioritizingWidth(minWidth = 0, maxWidth = width, minHeight = 0, maxHeight = height)
-    val isUsable = height != Constraints.Infinity && natural.maxHeight == height
-    return measure(if (isUsable) natural else Constraints(maxWidth = width, maxHeight = viewport))
+    val tallest = Constraints.fitPrioritizingWidth(
+        minWidth = 0,
+        maxWidth = width,
+        minHeight = 0,
+        maxHeight = Constraints.Infinity - 1,
+    )
+    return measure(tallest.copy(maxHeight = maxOf(a = visible, b = naturalHeight).coerceAtMost(tallest.maxHeight)))
 }
 
 // Actions wrapped into lines: each line holds as many as fit side by side and is aligned to the end. The offsets are

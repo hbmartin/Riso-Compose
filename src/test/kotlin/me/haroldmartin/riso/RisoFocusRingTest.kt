@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +23,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -31,7 +34,10 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
@@ -75,6 +81,7 @@ class RisoFocusRingTest {
 
     private val colors = mutableStateOf(RisoColors())
     private val borders = mutableStateOf(RisoBorders())
+    private val shapes = mutableStateOf(RisoShapes())
 
     @Test
     fun linkShowsRingAlongItsEdgeOnlyWhileFocused() {
@@ -98,6 +105,41 @@ class RisoFocusRingTest {
         assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
             RisoLink(text = "Help", onClick = {}, modifier = focusModifier)
         }
+    }
+
+    // A borderless control's ring has square corners even in a theme of pill-shaped controls, so it never curves in
+    // over the text at the corners of two full lines.
+    @Test
+    fun ringLeavesTwoLinesOfLinkTextAloneWithPillShapes() {
+        shapes.value = RisoShapes(control = RoundedCornerShape(percent = 50))
+        assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
+            RisoLink(text = "WWW\nWWW", onClick = {}, modifier = focusModifier)
+        }
+    }
+
+    // A caller's size that leaves the text too little room for the ring's: the text keeps its room, so before any focus
+    // it lays out in its own two lines. The ring still draws both bands at the edge, and only here may it overlap the
+    // text's edge.
+    @Test
+    fun boundedLinkKeepsItsTextBeforeFocus() {
+        val text = "Page\nWWW"
+        assertRingFollowsFocus(
+            ring = EDGE_RING,
+            ringClearsContent = false,
+            beforeFocus = { assertTextLaysOutInLines(text = text, lines = 2) },
+        ) { focusModifier ->
+            RisoLink(text = text, onClick = {}, modifier = focusModifier.size(48.dp))
+        }
+    }
+
+    private fun assertTextLaysOutInLines(text: String, lines: Int) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(text, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                assertTrue("the text has no layout", getLayout(layouts))
+            }
+        assertEquals("lines of text", lines, layouts.single().lineCount)
+        assertFalse("the text overflows its height", layouts.single().didOverflowHeight)
     }
 
     @Test
@@ -263,13 +305,21 @@ class RisoFocusRingTest {
     private fun assertRingFollowsFocus(
         ring: Ring,
         host: Color = Color.White,
+        ringClearsContent: Boolean = true,
+        beforeFocus: () -> Unit = {},
         control: @Composable (Modifier) -> Unit,
     ) {
         val focus = showFocusable(host = host, control = control)
+        beforeFocus()
         val unfocused = composeRule.onNodeWithTag("control").pixels()
         focus.focusControl()
 
-        assertRingDrawn(control = composeRule.onNodeWithTag("control"), unfocused = unfocused, ring = ring)
+        assertRingDrawn(
+            control = composeRule.onNodeWithTag("control"),
+            unfocused = unfocused,
+            ring = ring,
+            ringClearsContent = ringClearsContent,
+        )
 
         composeRule.runOnIdle { focus.other.requestFocus() }
         composeRule.onNodeWithTag("control").assertIsNotFocused()
@@ -280,11 +330,16 @@ class RisoFocusRingTest {
         )
     }
 
-    private fun assertRingDrawn(control: SemanticsNodeInteraction, unfocused: PixelMap, ring: Ring) {
+    private fun assertRingDrawn(
+        control: SemanticsNodeInteraction,
+        unfocused: PixelMap,
+        ring: Ring,
+        ringClearsContent: Boolean = true,
+    ) {
         val focused = control.pixels()
         assertBands(focused = focused, ring = ring)
         assertStandsOut(unfocused = unfocused, focused = focused, ring = ring)
-        assertContentUnchanged(control = control, unfocused = unfocused, focused = focused)
+        if (ringClearsContent) assertContentUnchanged(control = control, unfocused = unfocused, focused = focused)
     }
 
     // At the middle of each side, every pixel wholly inside a band has the band's color, give or take the antialiasing
@@ -361,7 +416,7 @@ class RisoFocusRingTest {
         val focus = Focus(control = FocusRequester(), other = FocusRequester())
         composeRule.setContent {
             focus.inputModeManager = LocalInputModeManager.current
-            RisoTheme(colors = colors.value, borders = borders.value) {
+            RisoTheme(colors = colors.value, borders = borders.value, shapes = shapes.value) {
                 Row(
                     modifier = Modifier.background(host).padding(FRAME_PADDING),
                     horizontalArrangement = Arrangement.spacedBy(FRAME_PADDING),
