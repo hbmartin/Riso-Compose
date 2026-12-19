@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -23,7 +22,6 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -40,17 +38,13 @@ import kotlinx.coroutines.launch
 // inside the bounds, so rectangular clips can't hide it. A control that draws its own outline passes its shape, so
 // the ring is inset past that outline in the same shape, inside the control's own padding. A borderless control has no
 // such room, so it keeps the ring's depth as room inside its touch area, and its ring has square corners, so the ring
-// never covers its content, whatever the theme's corners, and the content doesn't move when focus comes and goes. A
-// control whose content is the library's own, such as a link's text or a toggle's glyph, passes roomYieldsToContent,
-// so a caller's tight size gives the content its room first. That asks the content its size in advance, which a
-// caller's slot may not support, so a control holding one keeps plain padding. Apply this before any clip, so the
-// whole layout bounds stay touchable.
+// never covers its content, whatever the theme's corners, and the content doesn't move when focus comes and goes.
+// Apply this before any clip, so the whole layout bounds stay touchable.
 @Composable
 internal fun Modifier.risoClickable(
     enabled: Boolean = true,
     role: Role? = null,
     outline: Shape? = null,
-    roomYieldsToContent: Boolean = false,
     onClick: () -> Unit,
 ): Modifier {
     val clickable = clickable(
@@ -61,18 +55,13 @@ internal fun Modifier.risoClickable(
         onClick = onClick,
     )
     val borders = RisoTheme.borders
-    val depth = borders.ringWidth() + borders.haloWidth()
-    return when {
-        outline != null -> clickable
-        roomYieldsToContent -> clickable.ringRoom(depth = depth)
-        else -> clickable.padding(depth)
-    }
+    return if (outline != null) clickable else clickable.ringRoom(depth = borders.ringWidth() + borders.haloWidth())
 }
 
 // Keeps the ring's depth as room on each side of a borderless control's content. Where the caller's size leaves the
 // content too little width or height for both, the room along that axis shrinks just enough for the content to lay out
 // as it would without it: the content keeps its room, and the ring may then overlap its edge while focused. Content
-// that wraps or fills its room anyway keeps the whole depth around it.
+// that wraps or fills its room anyway, or can't report its size in advance, keeps the whole depth around it.
 private fun Modifier.ringRoom(depth: Dp): Modifier = layout { measurable, constraints ->
     val full = depth.roundToPx()
     // Asked at the height the content can get at most, so content that needs a finite height is never asked at an
@@ -86,7 +75,7 @@ private fun Modifier.ringRoom(depth: Dp): Modifier = layout { measurable, constr
         roomAlong(
             max = constraints.maxWidth,
             full = full,
-            natural = measurable.naturalWidthOrNull(height = innerHeight),
+            natural = measurable.maxIntrinsicWidthOrNull(height = innerHeight),
         )
     } else {
         full
@@ -100,7 +89,7 @@ private fun Modifier.ringRoom(depth: Dp): Modifier = layout { measurable, constr
         roomAlong(
             max = constraints.maxHeight,
             full = full,
-            natural = measurable.naturalHeightOrNull(width = innerWidth),
+            natural = measurable.maxIntrinsicHeightOrNull(width = innerWidth),
         )
     } else {
         full
@@ -118,19 +107,6 @@ private fun Modifier.ringRoom(depth: Dp): Modifier = layout { measurable, constr
 // fits within the maximum but not within the maximum less the full room on both sides.
 private fun roomAlong(max: Int, full: Int, natural: Int?): Int =
     if (natural != null && natural <= max && natural > max - full * 2) (max - natural) / 2 else full
-
-// The content's natural size, or null for content such as a lazy list or BoxWithConstraints, which throws when asked.
-private fun IntrinsicMeasurable.naturalWidthOrNull(height: Int): Int? = try {
-    maxIntrinsicWidth(height = height)
-} catch (expected: IllegalStateException) {
-    null
-}
-
-private fun IntrinsicMeasurable.naturalHeightOrNull(width: Int): Int? = try {
-    maxIntrinsicHeight(width = width)
-} catch (expected: IllegalStateException) {
-    null
-}
 
 // The focus ring every interactive component shares. On an outlined control it is inset past the strongest outline
 // with a gap, so it stays distinct from strong borders, which mean selection or emphasis. On a borderless control it

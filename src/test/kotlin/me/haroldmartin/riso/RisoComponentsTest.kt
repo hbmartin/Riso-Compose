@@ -1,5 +1,7 @@
 package me.haroldmartin.riso
 
+import android.graphics.RectF
+import android.os.Bundle
 import android.util.LongSparseArray
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
@@ -24,6 +26,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +98,7 @@ private val SPACE_ABOVE_FIELD = 200.dp
 private val TALL_FIELD = 160.dp
 private const val SUPPORTING_TEXT = "Count every printed page"
 private const val SUPPORTING_TRANSLATION = "Comptez chaque page imprimée"
+private const val LONG_SUPPORTING_TEXT = "Count every printed page, the covers included"
 
 // A caller's label that can't report its size in advance.
 private object NoIntrinsicSize : MeasurePolicy {
@@ -523,6 +527,64 @@ class RisoComponentsTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("51")))
     }
 
+    // The supporting text keeps Text's layout, so while the field is focused, accessibility services can find each of
+    // its characters on screen and move through it line by line.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun supportingTextKeepsTextNavigation() {
+        lateinit var view: View
+        composeRule.setContent {
+            view = LocalView.current
+            RisoTheme {
+                RisoTextField(
+                    state = TextFieldState(),
+                    label = "Page count",
+                    supportingText = LONG_SUPPORTING_TEXT,
+                    modifier = Modifier.width(200.dp).testTag("field"),
+                )
+            }
+        }
+        composeRule.onNodeWithTag("field").requestFocus().assertIsFocused()
+
+        val supporting = composeRule.onNodeWithText(LONG_SUPPORTING_TEXT, useUnmergedTree = true)
+        val id = supporting.fetchSemanticsNode().id
+        composeRule.runOnIdle {
+            val provider = checkNotNull(view.accessibilityNodeProvider)
+            val info = checkNotNull(provider.createAccessibilityNodeInfo(id))
+            assertTrue(
+                "no character locations",
+                AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY in info.availableExtraData,
+            )
+            assertTrue(
+                "no line traversal",
+                info.movementGranularities and AccessibilityNodeInfo.MOVEMENT_GRANULARITY_LINE != 0,
+            )
+            val arguments = Bundle().apply {
+                putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, 0)
+                putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, LONG_SUPPORTING_TEXT.length)
+            }
+            provider.addExtraDataToAccessibilityNodeInfo(
+                id,
+                info,
+                AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY,
+                arguments,
+            )
+            val boxes = info.extras.getParcelableArray(
+                AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY,
+                RectF::class.java,
+            )
+            assertEquals("character locations", LONG_SUPPORTING_TEXT.length, boxes?.size)
+            assertTrue("first character has no location", boxes?.first() != null)
+            assertTrue("last character has no location", boxes?.last() != null)
+        }
+        // More than one line, so moving line by line means something.
+        val layouts = mutableListOf<TextLayoutResult>()
+        supporting.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+            assertTrue("supporting text has no layout", getLayout(layouts))
+        }
+        assertTrue("supporting text fits on one line", layouts.single().lineCount > 1)
+    }
+
     // With both translations shown, TalkBack reads the label and the supporting text in the language that's shown.
     @Test
     fun translatedLabelAndSupportingTextAreBothReadTranslated() {
@@ -722,6 +784,37 @@ class RisoComponentsTest {
         // The row merges its label into its own node, so the label is found in the unmerged tree.
         composeRule.onNodeWithText("Notify me", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Notify me").assertIsDisplayed().assertIsOff()
+    }
+
+    // A row in a tight size gives its label the room it needs first, so two lines of body text fit a 48dp row.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tightRowsFitTwoLinesOfLabel() {
+        val tight = Modifier.size(width = 180.dp, height = 48.dp)
+        composeRule.setContent {
+            RisoTheme {
+                Column {
+                    RisoCheckboxRow(checked = false, onCheckedChange = {}, modifier = tight) { TwoLineLabel("checkbox") }
+                    RisoSwitchRow(checked = false, onCheckedChange = {}, modifier = tight) { TwoLineLabel("switch") }
+                    RisoRadioRow(selected = false, onClick = {}, modifier = tight) { TwoLineLabel("radio") }
+                }
+            }
+        }
+
+        listOf("checkbox", "switch", "radio").forEach { row ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithTag(row, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                    assertTrue("$row label has no layout", getLayout(layouts))
+                }
+            assertEquals("$row label's lines", 2, layouts.single().lineCount)
+            assertFalse("$row label overflows its height", layouts.single().didOverflowHeight)
+        }
+    }
+
+    @Composable
+    private fun TwoLineLabel(tag: String) {
+        Text("Email me\nweekly", modifier = Modifier.testTag(tag))
     }
 
     @Test
