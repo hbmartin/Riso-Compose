@@ -15,10 +15,6 @@ _Avoid_: eink-ui, Eink
 A reflective, slow-refresh, mostly monochrome screen, the medium Riso is designed for.
 _Avoid_: e-paper, EPD
 
-**Accent**:
-An optional color that reinforces focus and selection but never carries meaning on its own.
-_Avoid_: primary, highlight
-
 **Emphasis**:
 A control's visual weight, either Standard or Strong.
 _Avoid_: variant, style
@@ -26,6 +22,11 @@ _Avoid_: variant, style
 **Touch target**:
 The minimum interactive area every control keeps, regardless of how small it is drawn.
 _Avoid_: hit area
+
+**Page**:
+The visible height of a scrolling container less an overlap of one body line, the distance that page keys, page
+buttons and flings move its content.
+_Avoid_: screen, viewport
 
 **Focus ring**:
 The static outline drawn inside a control while it has keyboard or D-pad focus: inset from the outline of a control
@@ -75,13 +76,13 @@ The screen template made of a background, padding, one or two scrolling **Panes*
 bottom end.
 _Avoid_: settings screen
 
-**Dialog**
+**Dialog**:
 An outlined modal surface with finite bounds. The caller arranges its content and handles dismissal.
 
 **Picker dialog**:
 A **Dialog** with a text title, one or two **Panes**, and optional dismiss and confirm **Picker actions**.
 
-**Picker action**
+**Picker action**:
 A labeled button with a caller-supplied callback and enabled state. Dismiss appears first and confirm has
 strong emphasis. Neither closes the **Picker dialog** automatically.
 

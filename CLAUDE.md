@@ -11,13 +11,18 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
 - `./gradlew lintDebug`: Android Lint with `abortOnError` and `warningsAsErrors`, no baseline.
 - `./gradlew releaseApiCheck` / `releaseApiDump`: checks or updates the committed public API dump in
   `api/riso-compose.api`. Run `releaseApiDump` and commit the result whenever the public API changes on purpose.
-- CI (`.github/workflows/pre-merge.yml`) runs
-  `assemble testDebugUnitTest lintDebug detektMain releaseApiCheck createDebugUnitTestCoverageReport dokkaGenerate`.
+- `./gradlew validateDebugScreenshotTest` / `updateDebugScreenshotTest`: Compose Preview Screenshot Testing. The
+  `@PreviewTest` previews live in `src/screenshotTest`, never in `main`, and their reference images in
+  `src/screenshotTestDebug/reference`. Run `updateDebugScreenshotTest` and commit the images whenever a component's
+  appearance changes on purpose.
+- CI (`.github/workflows/pre-merge.yml`) runs `assemble testDebugUnitTest lintDebug detektMain releaseApiCheck
+  validateDebugScreenshotTest createDebugUnitTestCoverageReport dokkaGenerate`.
 
 ## Publishing
 
-- Releases: publishing a GitHub release runs `publish.yml`, which requires the release tag to equal the Gradle version
-  and then publishes and releases to Maven Central.
+- Releases: publishing a GitHub release runs `publish.yml`, which requires the release tag to equal the Gradle version,
+  runs the checks, and then publishes and releases to Maven Central. Release Drafter names the draft after the Gradle
+  version. The docs site (`pages.yml`) deploys after a release publishes, or by hand.
 - Snapshots: run the "Publish snapshot to Maven Central" workflow (`publish-snapshot.yml`) by hand on `main`. It
   refuses versions without `-SNAPSHOT` and uploads to `https://central.sonatype.com/repository/maven-snapshots/`.
 
@@ -42,15 +47,19 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
 
 - Every public symbol has KDoc (detekt's `UndocumentedPublic*` rules are on). Document every parameter, and every
   primary constructor property with `@property`.
+- Theme tokens are data classes, so adding a field is a breaking change: note it in the release, and give it a default.
+  Control mark sizes belong in `RisoLayoutTokens`.
+- Scrolling containers take a `RisoPaging` parameter and scroll with the internal `pagedVerticalScroll`.
 - Public state belongs to callers. Components take a value and a change callback; only presentational disclosure
   (`RisoExpandableSection`'s convenience overload) keeps its own state.
 - Interactive components use the internal `risoClickable` (no ripple; a static focus ring drawn inside the bounds), keep
-  the `minimumTouchTarget`, and never convey state with the accent color alone. Apply `risoClickable` before any `clip`:
-  Compose hit-tests against the clip shape, so a clip first shrinks the touch target. A control that draws its own
+  the `minimumTouchTarget`, and never convey state with color: there is no accent. Apply `risoClickable` before any
+  `clip`: Compose hit-tests against the clip shape, so a clip first shrinks the touch target. A control that draws its own
   outline passes that shape as `outline`, so the ring is inset past the outline in the same shape, inside the control's
   own padding. Apply ringSpace inside the click target on borderless controls. Full-width rows reserve
-  horizontal room for the square ring. When height is bounded, allow the gap after the mark to shrink
-  before clipping a label. Measure caller content once without probing its intrinsics. Only links check
+  horizontal room for the square ring. Shrink the gap after the mark only when the row's height is bounded below the
+  touch target plus both ring depths, so labels in an ordinary column start together. Measure caller content once
+  without probing its intrinsics. Only links check
   the intrinsic height of their own text at the inset width. Give them the full width when wrapping
   would overflow. Use spare height for the ring and disclosure padding.
   The ring can overlap the content edge when space runs out. Focus must never change measurement.
