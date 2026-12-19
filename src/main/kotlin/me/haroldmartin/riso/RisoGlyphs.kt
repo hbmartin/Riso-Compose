@@ -11,7 +11,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 
 /** The vector marks [RisoGlyph] can draw. */
 public enum class RisoGlyphs {
@@ -27,17 +29,23 @@ public enum class RisoGlyphs {
     /** A stroked checkmark, with square caps. */
     Check,
 
-    /** A filled triangle pointing right, for a closed [RisoDisclosure]. */
+    /**
+     * A filled triangle pointing toward the end, for a closed [RisoDisclosure]: right, or left in a right-to-left
+     * layout.
+     */
     DisclosureCollapsed,
 
     /** A filled triangle pointing down, for an open [RisoDisclosure]. */
     DisclosureExpanded,
+
+    /** A stroked circle around an exclamation mark, for a field in error. */
+    Error,
 }
 
 /**
  * Draws a [RisoGlyphs] mark without any semantics, so callers describe it on the control that contains it.
  *
- * The glyph is 24dp square unless [modifier] sets a size first, as with Material's `Icon`.
+ * The glyph is [RisoLayoutTokens.glyphSize] square unless [modifier] sets a size first, as with Material's `Icon`.
  *
  * @param glyph The mark to draw.
  * @param modifier The modifier applied to the glyph's canvas.
@@ -51,7 +59,7 @@ public fun RisoGlyph(
     color: Color = LocalContentColor.current,
     strokeWidth: Dp = RisoTheme.borders.strong,
 ) {
-    Canvas(modifier = modifier.size(RisoTheme.spacing.large)) {
+    Canvas(modifier = modifier.size(RisoTheme.layout.glyphSize)) {
         val strokePx = strokeWidth.toPx()
         when (glyph) {
             RisoGlyphs.ArrowUp -> drawArrow(color = color, strokeWidth = strokePx, pointsUp = true)
@@ -60,6 +68,7 @@ public fun RisoGlyph(
             RisoGlyphs.Check -> drawCheck(color = color, strokeWidth = strokePx)
             RisoGlyphs.DisclosureCollapsed -> drawDisclosure(color = color, isExpanded = false)
             RisoGlyphs.DisclosureExpanded -> drawDisclosure(color = color, isExpanded = true)
+            RisoGlyphs.Error -> drawError(color = color, strokeWidth = strokePx)
         }
     }
 }
@@ -131,17 +140,37 @@ private fun DrawScope.drawCheck(color: Color, strokeWidth: Float) {
     )
 }
 
+// The collapsed triangle points toward the end, so it's mirrored in a right-to-left layout.
 @Suppress("MagicNumber")
 private fun DrawScope.drawDisclosure(color: Color, isExpanded: Boolean) {
-    val points = if (isExpanded) {
-        listOf(fraction(x = 0.15f, y = 0.3f), fraction(x = 0.85f, y = 0.3f), fraction(x = 0.5f, y = 0.75f))
+    val fractions = if (isExpanded) {
+        listOf(0.15f to 0.3f, 0.85f to 0.3f, 0.5f to 0.75f)
     } else {
-        listOf(fraction(x = 0.3f, y = 0.15f), fraction(x = 0.75f, y = 0.5f), fraction(x = 0.3f, y = 0.85f))
+        listOf(0.3f to 0.15f, 0.75f to 0.5f, 0.3f to 0.85f)
     }
+    val isMirrored = layoutDirection == LayoutDirection.Rtl
+    val points = fractions.map { (x, y) -> fraction(x = if (isMirrored) 1f - x else x, y = y) }
     val path = Path()
     points.forEachIndexed { index, point ->
         if (index == 0) path.moveTo(x = point.x, y = point.y) else path.lineTo(x = point.x, y = point.y)
     }
     path.close()
     drawPath(path = path, color = color, style = Fill)
+}
+
+@Suppress("MagicNumber")
+private fun DrawScope.drawError(color: Color, strokeWidth: Float) {
+    drawCircle(
+        color = color,
+        radius = size.minDimension / 2 - strokeWidth / 2,
+        style = Stroke(width = strokeWidth),
+    )
+    stroke(
+        color = color,
+        start = fraction(x = CENTER, y = 0.27f),
+        end = fraction(x = CENTER, y = 0.55f),
+        strokeWidth = strokeWidth,
+        cap = StrokeCap.Round,
+    )
+    drawCircle(color = color, radius = strokeWidth * 0.75f, center = fraction(x = CENTER, y = 0.72f))
 }

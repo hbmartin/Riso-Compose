@@ -14,4 +14,8 @@
     <string name="riso_invalid_input">Entrada no válida</string>
     <string name="riso_expanded">Expandido</string>
     <string name="riso_collapsed">Contraído</string>
+    <string name="riso_decrease_named">Disminuir %1$s</string>
+    <string name="riso_increase_named">Aumentar %1$s</string>
+    <string name="riso_previous_page">Página anterior</string>
+    <string name="riso_next_page">Página siguiente</string>
 </resources>

@@ -14,4 +14,8 @@
     <string name="riso_invalid_input">Ungültige Eingabe</string>
     <string name="riso_expanded">Ausgeklappt</string>
     <string name="riso_collapsed">Eingeklappt</string>
+    <string name="riso_decrease_named">%1$s verringern</string>
+    <string name="riso_increase_named">%1$s erhöhen</string>
+    <string name="riso_previous_page">Vorherige Seite</string>
+    <string name="riso_next_page">Nächste Seite</string>
 </resources>

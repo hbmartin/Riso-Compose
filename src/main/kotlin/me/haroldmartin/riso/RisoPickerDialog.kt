@@ -2,18 +2,21 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 
 /**
  * A text title, one or two bounded panes and up to two end-aligned actions in a [RisoDialog].
  * Buttons stack in reading order when they cannot share a line. The panes keep at least one
- * [RisoLayoutTokens.minimumTouchTarget] of height. The whole dialog body scrolls when necessary.
- * Each pane handles its own scrolling. Use [RisoDialog] directly for custom titles or controls.
+ * [RisoLayoutTokens.minimumTouchTarget] of height. The whole dialog body scrolls by pages when necessary.
+ * Each pane handles its own scrolling. Accessibility services hear the title as a heading and as the
+ * dialog's name. Use [RisoDialog] directly for custom titles or controls.
  *
  * @param onDismissRequest Requests dismissal on Back or a tap outside the surface.
  * @param title The localized title.
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.Constraints
  * @param secondaryPane Optional additional choices or details.
  * @param dismiss Optional standard action, placed first. Its callback controls dismissal.
  * @param confirm Optional emphasized action, placed last. Its callback controls dismissal.
+ * @param paging How the dialog body moves by pages when the title, panes and actions overflow it.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -37,9 +41,10 @@ public fun RisoPickerDialog(
     secondaryPane: (@Composable () -> Unit)? = null,
     dismiss: RisoPickerAction? = null,
     confirm: RisoPickerAction? = null,
+    paging: RisoPaging = RisoPaging(),
 ) {
     RisoDialog(onDismissRequest = onDismissRequest, modifier = modifier) {
-        PickerContent(title = title, dismiss = dismiss, confirm = confirm) {
+        PickerContent(title = title, dismiss = dismiss, confirm = confirm, paging = paging) {
             RisoAdaptivePaneLayout(
                 primaryPane = primaryPane,
                 layoutMode = layoutMode,
@@ -55,13 +60,14 @@ private fun PickerContent(
     title: String,
     dismiss: RisoPickerAction?,
     confirm: RisoPickerAction?,
+    paging: RisoPaging,
     panes: @Composable () -> Unit,
 ) {
     val spacing = RisoTheme.spacing
     val minimum = RisoTheme.layout.minimumTouchTarget
     Layout(
         contents = listOf(
-            { Text(text = title, style = RisoTheme.typography.title) },
+            { Text(text = title, modifier = Modifier.semantics { heading() }, style = RisoTheme.typography.title) },
             panes,
             {
                 if (dismiss != null) PickerButton(action = dismiss, emphasis = RisoButtonEmphasis.Standard)
@@ -70,7 +76,8 @@ private fun PickerContent(
         ),
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(state = rememberScrollState(), overscrollEffect = null),
+            .semantics { paneTitle = title }
+            .pagedVerticalScroll(state = rememberScrollState(), paging = paging, hasOverscroll = false),
     ) { (titleNodes, paneNodes, actionNodes), constraints ->
         // fillMaxSize leaves the viewport height as the minimum inside the scroll. Only the title and
         // buttons measure at natural height. Caller content always receives finite constraints.

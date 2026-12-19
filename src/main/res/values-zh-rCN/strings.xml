@@ -14,4 +14,8 @@
     <string name="riso_invalid_input">输入无效</string>
     <string name="riso_expanded">已展开</string>
     <string name="riso_collapsed">已收起</string>
+    <string name="riso_decrease_named">减少%1$s</string>
+    <string name="riso_increase_named">增加%1$s</string>
+    <string name="riso_previous_page">上一页</string>
+    <string name="riso_next_page">下一页</string>
 </resources>

@@ -36,7 +36,6 @@ private val DEFAULT_DISABLED_COLOR = Color(0xFF666666)
  * @property content Draws text, glyphs and checked states.
  * @property outline Draws the persistent borders of surfaces and controls.
  * @property disabled Draws the content and borders of disabled controls.
- * @property accent Reinforces selection. It never carries meaning on its own.
  */
 @Immutable
 public data class RisoColors(
@@ -45,7 +44,6 @@ public data class RisoColors(
     val content: Color = Color.Black,
     val outline: Color = Color.Black,
     val disabled: Color = DEFAULT_DISABLED_COLOR,
-    val accent: Color = Color.Black,
 )
 
 /**
@@ -137,6 +135,14 @@ public data class RisoShapes(
  * @property twoPaneMinimumHeight The minimum height at which [RisoLayoutMode.Auto] shows two panes.
  * @property paneGap The gap between two panes.
  * @property screenPadding The padding around a scaffold's content.
+ * @property checkboxSize The size of a checkbox's box.
+ * @property radioButtonSize The diameter of a radio button.
+ * @property switchWidth The width of a switch's track.
+ * @property switchHeight The height of a switch's track.
+ * @property switchThumbSize The size of a switch's thumb, centered vertically in the track.
+ * @property glyphSize The size of a [RisoGlyph] whose modifier sets none.
+ * @property disclosureSize The default size of a [RisoDisclosure] triangle.
+ * @property checkMarkSize The size of the check inside a checkbox, a selected choice button or a selected swatch.
  */
 @Immutable
 public data class RisoLayoutTokens(
@@ -149,7 +155,26 @@ public data class RisoLayoutTokens(
     val twoPaneMinimumHeight: Dp = 480.dp,
     val paneGap: Dp = 24.dp,
     val screenPadding: Dp = 32.dp,
+    val checkboxSize: Dp = 24.dp,
+    val radioButtonSize: Dp = 24.dp,
+    val switchWidth: Dp = 48.dp,
+    val switchHeight: Dp = 32.dp,
+    val switchThumbSize: Dp = 24.dp,
+    val glyphSize: Dp = 24.dp,
+    val disclosureSize: Dp = 16.dp,
+    val checkMarkSize: Dp = 16.dp,
 )
+
+/**
+ * How text fields show an error. A field's own parameters override these.
+ *
+ * @property showErrorGlyph Whether a field in error draws [RisoGlyphs.Error] at the end of its input box.
+ * @property showFallbackError Whether a field in error that has no supporting text shows a generic localized message
+ * below its input box. The message is announced either way.
+ */
+@Immutable
+@Suppress("BooleanPropertyNaming")
+public data class RisoFieldTokens(val showErrorGlyph: Boolean = true, val showFallbackError: Boolean = true)
 
 /** The default token values [RisoTheme] uses when a caller does not supply its own. */
 public object RisoThemeDefaults {
@@ -170,6 +195,9 @@ public object RisoThemeDefaults {
 
     /** The default layout sizes and breakpoints. */
     public val layout: RisoLayoutTokens = RisoLayoutTokens()
+
+    /** The default text field error display. */
+    public val fields: RisoFieldTokens = RisoFieldTokens()
 }
 
 private val LocalRisoColors = staticCompositionLocalOf { RisoThemeDefaults.colors }
@@ -178,6 +206,7 @@ private val LocalRisoSpacing = staticCompositionLocalOf { RisoThemeDefaults.spac
 private val LocalRisoBorders = staticCompositionLocalOf { RisoThemeDefaults.borders }
 private val LocalRisoShapes = staticCompositionLocalOf { RisoThemeDefaults.shapes }
 private val LocalRisoLayout = staticCompositionLocalOf { RisoThemeDefaults.layout }
+private val LocalRisoFields = staticCompositionLocalOf { RisoThemeDefaults.fields }
 
 /** Reads the tokens provided by the nearest enclosing [RisoTheme]. */
 public object RisoTheme {
@@ -210,65 +239,54 @@ public object RisoTheme {
     public val layout: RisoLayoutTokens
         @Composable @ReadOnlyComposable
         get() = LocalRisoLayout.current
+
+    /** The current text field error display. */
+    public val fields: RisoFieldTokens
+        @Composable @ReadOnlyComposable
+        get() = LocalRisoFields.current
 }
 
 /**
  * Provides Riso tokens to [content] and maps them onto a light [MaterialTheme], so Material text and containers match.
- * It also provides [RisoColors.content] as the default content color.
+ * Every Material color role takes a Riso color: containers and surfaces use [RisoColors.surface], their content uses
+ * [RisoColors.content], and outlines use [RisoColors.outline]. It also provides [RisoColors.content] as the default
+ * content color.
  *
  * Each token group can be replaced independently. The theme is light-only.
  *
  * @param colors The colors to provide.
- * @param accent Overrides [RisoColors.accent] without replacing the other colors.
  * @param typography The text styles to provide.
  * @param spacing The spacing scale to provide.
  * @param borders The border widths to provide.
  * @param shapes The corner shapes to provide.
  * @param layout The layout sizes and breakpoints to provide.
+ * @param fields How text fields show an error.
  * @param content The UI that reads these tokens.
  */
 @Composable
 @Suppress("LongParameterList")
 public fun RisoTheme(
     colors: RisoColors = RisoThemeDefaults.colors,
-    accent: Color = colors.accent,
     typography: RisoTypography = RisoThemeDefaults.typography,
     spacing: RisoSpacing = RisoThemeDefaults.spacing,
     borders: RisoBorders = RisoThemeDefaults.borders,
     shapes: RisoShapes = RisoThemeDefaults.shapes,
     layout: RisoLayoutTokens = RisoThemeDefaults.layout,
+    fields: RisoFieldTokens = RisoThemeDefaults.fields,
     content: @Composable () -> Unit,
 ) {
-    val resolvedColors = colors.copy(accent = accent)
     CompositionLocalProvider(
-        LocalRisoColors provides resolvedColors,
+        LocalRisoColors provides colors,
         LocalRisoTypography provides typography,
         LocalRisoSpacing provides spacing,
         LocalRisoBorders provides borders,
         LocalRisoShapes provides shapes,
         LocalRisoLayout provides layout,
-        LocalContentColor provides resolvedColors.content,
+        LocalRisoFields provides fields,
+        LocalContentColor provides colors.content,
     ) {
         MaterialTheme(
-            colorScheme = lightColorScheme(
-                primary = resolvedColors.content,
-                onPrimary = resolvedColors.surface,
-                secondary = resolvedColors.content,
-                onSecondary = resolvedColors.surface,
-                background = resolvedColors.background,
-                onBackground = resolvedColors.content,
-                surface = resolvedColors.surface,
-                onSurface = resolvedColors.content,
-                outline = resolvedColors.outline,
-                error = resolvedColors.content,
-                onError = resolvedColors.surface,
-                surfaceVariant = resolvedColors.surface,
-                surfaceContainerLowest = resolvedColors.surface,
-                surfaceContainerLow = resolvedColors.surface,
-                surfaceContainer = resolvedColors.surface,
-                surfaceContainerHigh = resolvedColors.surface,
-                surfaceContainerHighest = resolvedColors.surface,
-            ),
+            colorScheme = colors.toMaterialColors(),
             typography = Typography(
                 bodyLarge = typography.body,
                 labelLarge = typography.label,
@@ -286,3 +304,56 @@ public fun RisoTheme(
         )
     }
 }
+
+// Material draws tonal elevation by tinting the surface, so the tint is the surface itself and elevation changes
+// nothing. The scrim is the content color, as dark as anything Riso draws.
+private fun RisoColors.toMaterialColors() = lightColorScheme(
+    primary = content,
+    onPrimary = surface,
+    primaryContainer = surface,
+    onPrimaryContainer = content,
+    inversePrimary = surface,
+    secondary = content,
+    onSecondary = surface,
+    secondaryContainer = surface,
+    onSecondaryContainer = content,
+    tertiary = content,
+    onTertiary = surface,
+    tertiaryContainer = surface,
+    onTertiaryContainer = content,
+    background = background,
+    onBackground = content,
+    surface = surface,
+    onSurface = content,
+    surfaceVariant = surface,
+    onSurfaceVariant = content,
+    surfaceTint = surface,
+    inverseSurface = content,
+    inverseOnSurface = surface,
+    error = content,
+    onError = surface,
+    errorContainer = surface,
+    onErrorContainer = content,
+    outline = outline,
+    outlineVariant = outline,
+    scrim = content,
+    surfaceBright = surface,
+    surfaceContainer = surface,
+    surfaceContainerHigh = surface,
+    surfaceContainerHighest = surface,
+    surfaceContainerLow = surface,
+    surfaceContainerLowest = surface,
+    surfaceDim = surface,
+    primaryFixed = surface,
+    primaryFixedDim = surface,
+    onPrimaryFixed = content,
+    onPrimaryFixedVariant = content,
+    secondaryFixed = surface,
+    secondaryFixedDim = surface,
+    onSecondaryFixed = content,
+    onSecondaryFixedVariant = content,
+    tertiaryFixed = surface,
+    tertiaryFixedDim = surface,
+    onTertiaryFixed = content,
+    onTertiaryFixedVariant = content,
+)

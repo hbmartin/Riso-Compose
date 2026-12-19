@@ -1,8 +1,12 @@
+@file:Suppress("OneTopLevelClassOrObjectPerFile")
+
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
@@ -25,13 +29,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
-import androidx.compose.ui.layout.LayoutModifier
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
@@ -40,9 +46,10 @@ import androidx.compose.ui.unit.Constraints
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline. An error shows a
- * strong outline and is announced on the editable field with [supportingText], or with a generic localized message
- * when there is none. The label is announced with the editable field whenever any part of the field is on screen,
- * whether or not the field has text.
+ * strong outline and, unless turned off, [RisoGlyphs.Error] at the end of the input box. It is announced on the
+ * editable field with [supportingText], or with a generic localized message when there is none, which is also shown
+ * below the box unless turned off. The label is announced with the editable field whenever any part of the field is
+ * on screen, whether or not the field has text.
  *
  * @param state Holds the text and selection. Create it with `rememberTextFieldState()`.
  * @param modifier The modifier applied to the whole field, including its label and supporting text.
@@ -50,6 +57,9 @@ import androidx.compose.ui.unit.Constraints
  * @param label The label shown above the field, or `null` for none.
  * @param isError Whether the current text is invalid.
  * @param supportingText Helper or error text shown below the field, or `null` for none.
+ * @param showErrorGlyph Whether an error draws [RisoGlyphs.Error], or `null` for [RisoFieldTokens.showErrorGlyph].
+ * @param showFallbackError Whether an error without [supportingText] shows the generic message, or `null` for
+ * [RisoFieldTokens.showFallbackError].
  * @param lineLimits Whether the field stays on one line or how many lines it shows.
  * @param keyboardOptions The software keyboard options.
  * @param onKeyboardAction Handles the keyboard's action button, or `null` for the default behavior.
@@ -66,6 +76,8 @@ public fun RisoTextField(
     label: String? = null,
     isError: Boolean = false,
     supportingText: String? = null,
+    showErrorGlyph: Boolean? = null,
+    showFallbackError: Boolean? = null,
     lineLimits: TextFieldLineLimits = TextFieldLineLimits.Default,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onKeyboardAction: KeyboardActionHandler? = null,
@@ -74,8 +86,13 @@ public fun RisoTextField(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val contentColor = if (enabled) RisoTheme.colors.content else RisoTheme.colors.disabled
+    val fields = RisoTheme.fields
     val fallbackErrorMessage = stringResource(R.string.riso_invalid_input)
     val errorMessage = if (isError) supportingText ?: fallbackErrorMessage else null
+    val isFallbackShown = showFallbackError ?: fields.showFallbackError
+    val shownSupportingText = supportingText ?: errorMessage?.takeIf { isFallbackShown }
+    val isGlyphWanted = showErrorGlyph ?: fields.showErrorGlyph
+    val isGlyphShown = isError && isGlyphWanted
 
     BasicTextField(
         state = state,
@@ -94,8 +111,9 @@ public fun RisoTextField(
         decorator = { innerTextField ->
             TextFieldDecoration(
                 label = label,
-                supportingText = supportingText,
+                supportingText = shownSupportingText,
                 isError = isError,
+                showErrorGlyph = isGlyphShown,
                 enabled = enabled,
                 isFocused = { isFocused },
                 innerTextField = innerTextField,
@@ -110,6 +128,7 @@ private fun TextFieldDecoration(
     label: String?,
     supportingText: String?,
     isError: Boolean,
+    showErrorGlyph: Boolean,
     enabled: Boolean,
     isFocused: () -> Boolean,
     innerTextField: @Composable () -> Unit,
@@ -165,19 +184,45 @@ private fun TextFieldDecoration(
                 )
             }
             inputBox {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
-                        .risoFocusRing(outline = shape, isFocused = isFocused)
-                        .border(width = borderWidth, color = borderColor, shape = shape)
-                        .padding(RisoTheme.spacing.small),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    innerTextField()
-                }
+                InputBox(
+                    border = BorderStroke(width = borderWidth, color = borderColor),
+                    shape = shape,
+                    glyphColor = contentColor.takeIf { showErrorGlyph },
+                    isFocused = isFocused,
+                    innerTextField = innerTextField,
+                )
             }
             supporting(supportingTranslation, contentColor, isError)
+        }
+    }
+}
+
+// The outlined box around the editor, with the error glyph at its end when glyphColor isn't null.
+@Composable
+private fun InputBox(
+    border: BorderStroke,
+    shape: Shape,
+    glyphColor: Color?,
+    isFocused: () -> Boolean,
+    innerTextField: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
+            .risoFocusRing(outline = shape, isFocused = isFocused)
+            .border(border = border, shape = shape)
+            .padding(RisoTheme.spacing.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The editor comes first, so adding or removing the glyph after it never recreates it.
+        Box(modifier = Modifier.weight(1f)) { innerTextField() }
+        if (glyphColor != null) {
+            RisoGlyph(
+                glyph = RisoGlyphs.Error,
+                modifier = Modifier.padding(start = RisoTheme.spacing.small),
+                color = glyphColor,
+            )
         }
     }
 }
@@ -185,31 +230,39 @@ private fun TextFieldDecoration(
 // Column uses a child's natural height as the limit for a width query. With thousands of lines that
 // height can exceed what Compose can encode in Constraints. Limit only the intrinsic queries, so a
 // scrolling parent can still measure the full field at unbounded height.
-private object FieldIntrinsicLimits : LayoutModifier {
-    private val tallest = heightLimit(Constraints.Infinity)
+private data object FieldIntrinsicLimits : ModifierNodeElement<FieldIntrinsicLimitsNode>() {
+    override fun create(): FieldIntrinsicLimitsNode = FieldIntrinsicLimitsNode()
 
-    private fun heightLimit(width: Int): Int = Constraints.fitPrioritizingWidth(
-        minWidth = 0,
-        maxWidth = width,
-        minHeight = 0,
-        maxHeight = Constraints.Infinity - 1,
-    ).maxHeight
+    override fun update(node: FieldIntrinsicLimitsNode) = Unit
+}
 
+private val tallestFieldHeight = fieldHeightLimit(Constraints.Infinity)
+
+private fun fieldHeightLimit(width: Int): Int = Constraints.fitPrioritizingWidth(
+    minWidth = 0,
+    maxWidth = width,
+    minHeight = 0,
+    maxHeight = Constraints.Infinity - 1,
+).maxHeight
+
+private class FieldIntrinsicLimitsNode :
+    Modifier.Node(),
+    LayoutModifierNode {
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val child = measurable.measure(constraints)
         return layout(width = child.width, height = child.height) { child.place(x = 0, y = 0) }
     }
 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        measurable.minIntrinsicWidth(height.coerceAtMost(tallest))
+        measurable.minIntrinsicWidth(height.coerceAtMost(tallestFieldHeight))
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        measurable.maxIntrinsicWidth(height.coerceAtMost(tallest))
+        measurable.maxIntrinsicWidth(height.coerceAtMost(tallestFieldHeight))
 
     // A parent using IntrinsicSize turns the reported height back into a finite constraint.
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        measurable.minIntrinsicHeight(width).coerceAtMost(heightLimit(width))
+        measurable.minIntrinsicHeight(width).coerceAtMost(fieldHeightLimit(width))
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        measurable.maxIntrinsicHeight(width).coerceAtMost(heightLimit(width))
+        measurable.maxIntrinsicHeight(width).coerceAtMost(fieldHeightLimit(width))
 }

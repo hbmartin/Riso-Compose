@@ -14,6 +14,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -99,7 +102,10 @@ class RisoGlyphAndOptionTest {
             }
         }
 
-        composeRule.onNodeWithText("Count").assertExists()
+        // The label names the group of choices instead of being read on its own.
+        composeRule.onNodeWithText("Count").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Count")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
         composeRule.onNode(isSelectable() and hasText("Two")).assertIsSelected()
         composeRule.onNode(isSelectable() and hasText("One")).performClick()
         composeRule.runOnIdle { assertEquals(1, selected.value) }
@@ -118,7 +124,10 @@ class RisoGlyphAndOptionTest {
             }
         }
 
-        composeRule.onNodeWithText("Count").assertExists()
+        // The label names the group of choices instead of being read on its own.
+        composeRule.onNodeWithText("Count").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Count")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
         composeRule.onAllNodesWithText("One").assertCountEquals(1)
         composeRule.onNode(isSelectable() and hasText("One")).assertIsNotSelected()
         composeRule.onNode(isSelectable() and hasText("Two")).assertIsNotSelected()

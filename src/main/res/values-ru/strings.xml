@@ -14,4 +14,8 @@
     <string name="riso_invalid_input">Недопустимое значение</string>
     <string name="riso_expanded">Развернуто</string>
     <string name="riso_collapsed">Свернуто</string>
+    <string name="riso_decrease_named">Уменьшить: %1$s</string>
+    <string name="riso_increase_named">Увеличить: %1$s</string>
+    <string name="riso_previous_page">Предыдущая страница</string>
+    <string name="riso_next_page">Следующая страница</string>
 </resources>

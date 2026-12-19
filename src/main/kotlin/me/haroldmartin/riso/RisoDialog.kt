@@ -3,20 +3,24 @@ package me.haroldmartin.riso
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import kotlin.math.roundToInt
 
 /**
  * A bounded, opaque dialog with a strong outline. Its size follows [RisoLayoutTokens.dialogWidthFraction],
  * [RisoLayoutTokens.dialogMaxWidth] and [RisoLayoutTokens.dialogHeightFraction]. The caller owns visibility.
- * Use [RisoPickerDialog] for a standard picker.
+ * The window opens and closes without the platform's window animation, which an e-ink panel can't show smoothly,
+ * and keeps the platform's dim behind it. Use [RisoPickerDialog] for a standard picker.
  *
  * @param onDismissRequest Requests dismissal on Back or a tap outside the surface.
  * @param modifier Applied to the surface inside the window limits. It can request a smaller size.
@@ -32,6 +36,12 @@ public fun RisoDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        // Compose's Dialog has no property for the window animation, so clear it as soon as the window attaches.
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        DisposableEffect(window) {
+            window?.setWindowAnimations(0)
+            onDispose {}
+        }
         // The surface is the dialog's only content, so the window around it counts as outside the dialog.
         val layout = RisoTheme.layout
         RisoSurface(

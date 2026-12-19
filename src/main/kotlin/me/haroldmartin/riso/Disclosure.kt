@@ -1,6 +1,5 @@
 package me.haroldmartin.riso
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -11,7 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,7 +24,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 
 /**
- * The disclosure triangle: pointing right when closed, down when open.
+ * The disclosure triangle: pointing toward the end when closed (right, or left in a right-to-left layout), down when
+ * open.
  *
  * @param expanded Whether the disclosed content is open.
  * @param modifier The modifier applied to the triangle.
@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.Dp
 public fun RisoDisclosure(
     expanded: Boolean,
     modifier: Modifier = Modifier,
-    iconSize: Dp = RisoTheme.spacing.medium,
+    iconSize: Dp = RisoTheme.layout.disclosureSize,
     color: Color = RisoTheme.colors.content,
     contentDescription: String? = null,
 ) {
@@ -62,6 +62,7 @@ public fun RisoDisclosure(
  * @param expanded Whether the disclosed content is open.
  * @param onExpandedChange Called with the new state when the row is clicked.
  * @param modifier The modifier applied to the row.
+ * @param enabled Whether the row can be toggled. A disabled row offers no expand or collapse action.
  * @param content The row's title content, placed after the triangle.
  */
 @Composable
@@ -69,35 +70,41 @@ public fun RisoDisclosureRow(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val stateText = stringResource(if (expanded) R.string.riso_expanded else R.string.riso_collapsed)
+    val color = if (enabled) RisoTheme.colors.content else RisoTheme.colors.disabled
     ControlRow(
         role = Role.Button,
         onClick = { onExpandedChange(!expanded) },
         state = {
             stateDescription = stateText
-            if (expanded) {
-                collapse {
+            when {
+                !enabled -> Unit
+
+                expanded -> collapse {
                     onExpandedChange(false)
                     true
                 }
-            } else {
-                expand {
+
+                else -> expand {
                     onExpandedChange(true)
                     true
                 }
             }
         },
-        leading = { RisoDisclosure(expanded = expanded) },
+        leading = { RisoDisclosure(expanded = expanded, color = color) },
         modifier = modifier,
+        enabled = enabled,
         verticalPadding = RisoTheme.spacing.small,
         content = content,
     )
 }
 
 /**
- * An outlined section whose content is revealed through its [RisoDisclosureRow]. The caller owns the open state.
+ * An opaque [RisoSurface] with a strong outline whose content is revealed through its [RisoDisclosureRow]. It uses
+ * [RisoShapes.surface]. The caller owns the open state.
  *
  * @param expanded Whether the content is shown.
  * @param onExpandedChange Called with the new state when the title row is clicked.
@@ -113,30 +120,33 @@ public fun RisoExpandableSection(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(RisoTheme.borders.strong, RisoTheme.colors.outline)
-            .padding(RisoTheme.spacing.medium),
-        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+    RisoSurface(
+        modifier = modifier.fillMaxWidth(),
+        borderWidth = RisoTheme.borders.strong,
     ) {
-        RisoDisclosureRow(
-            expanded = expanded,
-            onExpandedChange = onExpandedChange,
-            content = title,
-        )
-        if (expanded) {
-            Column(
-                modifier = Modifier.padding(start = RisoTheme.spacing.medium),
-                verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
-                content = content,
+        Column(
+            modifier = Modifier.padding(RisoTheme.spacing.medium),
+            verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+        ) {
+            RisoDisclosureRow(
+                expanded = expanded,
+                onExpandedChange = onExpandedChange,
+                content = title,
             )
+            if (expanded) {
+                Column(
+                    modifier = Modifier.padding(start = RisoTheme.spacing.medium),
+                    verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+                    content = content,
+                )
+            }
         }
     }
 }
 
 /**
- * An outlined section that remembers its own open state, for purely presentational disclosure.
+ * A [RisoExpandableSection] that remembers its own open state, for purely presentational disclosure. The state survives
+ * configuration changes and process recreation, and scrolling out of a lazy list.
  *
  * @param title The title content of the disclosure row.
  * @param modifier The modifier applied to the section.
@@ -150,7 +160,7 @@ public fun RisoExpandableSection(
     initiallyExpanded: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var isExpanded by remember { mutableStateOf(initiallyExpanded) }
+    var isExpanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     RisoExpandableSection(
         expanded = isExpanded,
         onExpandedChange = { isExpanded = it },

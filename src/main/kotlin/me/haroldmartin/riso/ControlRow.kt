@@ -1,3 +1,5 @@
+@file:Suppress("OneTopLevelClassOrObjectPerFile")
+
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Arrangement
@@ -6,13 +8,21 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
@@ -53,19 +63,43 @@ internal fun ControlRow(
     }
 }
 
-// With a height limit, the label may have no room for another line. Let the mark gap shrink
-// by up to the width of the ring insets. Keep the preferred gap when the label can grow freely.
+// A row capped below the touch target plus the ring may have no room for another line of label.
+// There the mark gap can shrink by up to the width of the ring insets. Everywhere else, including
+// ordinary bounded columns, rows keep the preferred gap, so their labels line up.
 @Composable
 private fun Modifier.markSpacing(): Modifier {
-    val spacing = RisoTheme.spacing.small
     val depth = RisoTheme.borders.ringDepth()
-    return layout { measurable, constraints ->
+    return this then MarkSpacingElement(
+        spacing = RisoTheme.spacing.small,
+        depth = depth,
+        tightHeight = RisoTheme.layout.minimumTouchTarget + depth * 2,
+    )
+}
+
+private data class MarkSpacingElement(val spacing: Dp, val depth: Dp, val tightHeight: Dp) :
+    ModifierNodeElement<MarkSpacingNode>() {
+    override fun create(): MarkSpacingNode = MarkSpacingNode(this)
+
+    override fun update(node: MarkSpacingNode) {
+        node.gap = this
+    }
+}
+
+private class MarkSpacingNode(initial: MarkSpacingElement) :
+    Modifier.Node(),
+    LayoutModifierNode {
+    // Measurement reads this as state, so a new value measures the row again.
+    var gap by mutableStateOf(initial)
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val (spacing, depth, tightHeight) = gap
         val preferred = spacing.roundToPx()
-        val insets = if (constraints.hasBoundedHeight) depth.roundToPx() * 2 else 0
+        val isTight = constraints.hasBoundedHeight && constraints.maxHeight < tightHeight.roundToPx()
+        val insets = if (isTight) depth.roundToPx() * 2 else 0
         val minimum = (preferred - insets).coerceAtLeast(minimumValue = 0)
         val label = measurable.measure(constraints.offset(horizontal = -minimum))
         val width = constraints.constrainWidth(label.width + preferred)
-        layout(width = width, height = label.height) {
+        return layout(width = width, height = label.height) {
             label.placeRelative(x = width - label.width, y = 0)
         }
     }

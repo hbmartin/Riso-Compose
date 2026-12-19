@@ -13,6 +13,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -73,7 +74,7 @@ class RisoControlRowTest {
                     Role.Checkbox -> RisoCheckboxRow(false, change, modifier, enabled.value, content)
                     Role.Switch -> RisoSwitchRow(false, change, modifier, enabled.value, content)
                     Role.RadioButton -> RisoRadioRow(false, { change(true) }, modifier, enabled.value, content)
-                    Role.Button -> RisoDisclosureRow(false, change, modifier, content)
+                    Role.Button -> RisoDisclosureRow(false, change, modifier, enabled.value, content)
                     else -> error("Unexpected role")
                 }
             }
@@ -96,11 +97,10 @@ class RisoControlRowTest {
         row.requestFocus().assertIsFocused().performKeyInput { pressKey(Key.Enter) }
         composeRule.runOnIdle { assertEquals(List(4) { true }, calls) }
 
-        // Disclosure always has an action. Only selection rows expose an enabled flag.
-        if (role != Role.Button) {
-            composeRule.runOnIdle { enabled.value = false }
-            row.assertIsNotEnabled().performTouchInput { click() }
-            composeRule.runOnIdle { assertEquals(4, calls.size) }
-        }
+        composeRule.runOnIdle { enabled.value = false }
+        row.assertIsNotEnabled().performTouchInput { click() }
+        composeRule.runOnIdle { assertEquals(4, calls.size) }
+        // A disabled disclosure offers no expand action to accessibility services either.
+        if (role == Role.Button) row.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Expand))
     }
 }

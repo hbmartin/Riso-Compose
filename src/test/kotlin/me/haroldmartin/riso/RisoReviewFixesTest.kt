@@ -1,0 +1,311 @@
+package me.haroldmartin.riso
+
+import android.view.Window
+import android.view.WindowManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
+
+// Distinct colors, so a test can tell which role a pixel or a Material color came from.
+private val THEME_COLORS = RisoColors(
+    background = Color(0xFFF0F0F0),
+    surface = Color(0xFFFFFFFE),
+    content = Color(0xFF102030),
+    outline = Color(0xFF405060),
+    disabled = Color(0xFF708090),
+)
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class RisoReviewFixesTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun dialogOpensWithoutTheWindowAnimationAndKeepsTheDim() {
+        lateinit var window: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoDialog(onDismissRequest = {}) {
+                    window = (LocalView.current.parent as DialogWindowProvider).window
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(0, window.attributes.windowAnimations)
+            assertTrue(window.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND != 0)
+        }
+    }
+
+    @Test
+    fun everyMaterialRoleUsesARisoColor() {
+        lateinit var scheme: ColorScheme
+        composeRule.setContent {
+            RisoTheme(colors = THEME_COLORS) { scheme = MaterialTheme.colorScheme }
+        }
+        val allowed = with(THEME_COLORS) { setOf(background, surface, content, outline, disabled) }
+        // Color is a value class, so each role's getter returns its packed Long.
+        val roles = ColorScheme::class.java.methods.filter { it.name.startsWith("get") && it.returnType == Long::class.java }
+        assertTrue("found ${roles.size} roles", roles.size >= MATERIAL_ROLES)
+        roles.forEach { role ->
+            val color = Color((role.invoke(scheme) as Long).toULong())
+            assertTrue("${role.name} is $color", color in allowed)
+        }
+        assertEquals(THEME_COLORS.content, scheme.primary)
+        assertEquals(THEME_COLORS.surface, scheme.primaryFixed)
+        assertEquals(THEME_COLORS.outline, scheme.outlineVariant)
+    }
+
+    @Test
+    fun selectedRadioDotUsesTheContentColor() {
+        composeRule.setContent {
+            RisoTheme(colors = THEME_COLORS) {
+                RisoRadioButton(selected = true, onClick = {}, modifier = Modifier.testTag("radio"))
+            }
+        }
+        val pixels = composeRule.onNodeWithTag("radio").pixels()
+        assertEquals(THEME_COLORS.content, pixels[pixels.width / 2, pixels.height / 2])
+    }
+
+    @Test
+    fun collapsedDisclosurePointsTowardTheStartInRightToLeft() {
+        composeRule.setContent {
+            RisoTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    RisoDisclosure(expanded = false, modifier = Modifier.testTag("disclosure"), iconSize = 40.dp)
+                }
+            }
+        }
+        // The triangle's base is its tallest column. Pointing left in RTL puts the base on the right.
+        val columns = composeRule.onNodeWithTag("disclosure").pixels().darkPerColumn()
+        assertTrue(columns.last { it > 0 } > columns.first { it > 0 })
+    }
+
+    @Test
+    fun rowLabelsStartTogetherInABoundedColumn() {
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.width(300.dp)) {
+                    RisoCheckboxRow(checked = false, onCheckedChange = {}) {
+                        Text(text = "Short", modifier = Modifier.testTag("short"))
+                    }
+                    RisoCheckboxRow(checked = false, onCheckedChange = {}) {
+                        Text(
+                            text = "A considerably longer checkbox label that has to wrap onto another line here",
+                            modifier = Modifier.testTag("long"),
+                        )
+                    }
+                }
+            }
+        }
+        assertEquals(left("short"), left("long"), 0.5f)
+    }
+
+    @Test
+    fun shortLinkKeepsATouchTargetWide() {
+        composeRule.setContent {
+            RisoTheme {
+                Box { RisoLink(text = "OK", onClick = {}, modifier = Modifier.testTag("link")) }
+            }
+        }
+        val bounds = composeRule.onNodeWithTag("link").fetchSemanticsNode().boundsInRoot
+        assertTrue("${bounds.width}px", bounds.width >= with(composeRule.density) { 48.dp.toPx() } - 0.5f)
+    }
+
+    @Test
+    fun optionGroupScrollsToEveryOptionInABoundedHeight() {
+        val options = (1..12).map { "Option $it" }
+        composeRule.setContent {
+            RisoTheme {
+                Box(modifier = Modifier.size(width = 200.dp, height = 120.dp)) {
+                    RisoOptionGroup(
+                        options = options,
+                        selected = options.first(),
+                        onSelectionChange = {},
+                        optionLabel = { it },
+                    )
+                }
+            }
+        }
+        options.forEach { option ->
+            composeRule.onNode(isSelectable() and hasText(option)).performScrollTo().assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun disabledGroupsDisableEveryOption() {
+        composeRule.setContent {
+            RisoTheme {
+                Column {
+                    RisoRadioGroup(options = listOf("A", "B"), selected = "A", onSelectionChange = {}, enabled = false) {
+                        Text(it)
+                    }
+                    RisoOptionGroup(
+                        options = listOf("C", "D"),
+                        selected = "C",
+                        onSelectionChange = {},
+                        enabled = false,
+                        optionLabel = { it },
+                    )
+                }
+            }
+        }
+        listOf("A", "B", "C", "D").forEach { composeRule.onNode(isSelectable() and hasText(it)).assertIsNotEnabled() }
+    }
+
+    @Test
+    fun sizeTokensSetTheSizeOfEachMark() {
+        val layout = RisoLayoutTokens(
+            checkboxSize = 30.dp,
+            radioButtonSize = 34.dp,
+            switchWidth = 60.dp,
+            switchHeight = 36.dp,
+            glyphSize = 20.dp,
+            disclosureSize = 12.dp,
+        )
+        composeRule.setContent {
+            RisoTheme(layout = layout) {
+                Column {
+                    RisoCheckbox(checked = false, onCheckedChange = {}, modifier = Modifier.testTag("checkbox"))
+                    RisoRadioButton(selected = false, onClick = {}, modifier = Modifier.testTag("radio"))
+                    RisoSwitch(checked = false, onCheckedChange = {}, modifier = Modifier.testTag("switch"))
+                    RisoGlyph(glyph = RisoGlyphs.Check, modifier = Modifier.testTag("glyph"))
+                    RisoDisclosure(expanded = false, modifier = Modifier.testTag("disclosure"))
+                }
+            }
+        }
+        assertMarkSize("checkbox", width = 30.dp, height = 30.dp)
+        assertMarkSize("radio", width = 34.dp, height = 34.dp)
+        assertMarkSize("switch", width = 60.dp, height = 36.dp)
+        composeRule.onNodeWithTag("glyph").assertSize(20.dp)
+        composeRule.onNodeWithTag("disclosure").assertSize(12.dp)
+    }
+
+    @Test
+    fun errorFieldShowsTheFallbackTextAndGlyphByDefault() {
+        showErrorField(tokens = RisoFieldTokens())
+
+        assertTrue(hasFallbackText())
+        assertTrue(glyphPixels() > 0)
+    }
+
+    @Test
+    fun themeCanTurnOffTheFallbackTextAndGlyph() {
+        showErrorField(tokens = RisoFieldTokens(showErrorGlyph = false, showFallbackError = false))
+
+        assertFalse(hasFallbackText())
+        // Accessibility services still hear the error.
+        composeRule.onNodeWithTag("field")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "Invalid input"))
+        assertEquals(0, glyphPixels())
+    }
+
+    @Test
+    fun aFieldOverridesTheThemeEitherWay() {
+        showErrorField(tokens = RisoFieldTokens(showErrorGlyph = false, showFallbackError = false), override = true)
+
+        assertTrue(hasFallbackText())
+        assertTrue(glyphPixels() > 0)
+    }
+
+    private fun showErrorField(tokens: RisoFieldTokens, override: Boolean? = null) {
+        composeRule.setContent {
+            RisoTheme(colors = THEME_COLORS, fields = tokens) {
+                RisoTextField(
+                    state = TextFieldState(),
+                    modifier = Modifier.width(240.dp).testTag("field"),
+                    isError = true,
+                    showErrorGlyph = override,
+                    showFallbackError = override,
+                )
+            }
+        }
+    }
+
+    // The error text is announced as the field's error rather than on its own, so look for the line it adds below the
+    // input box.
+    private fun hasFallbackText(): Boolean {
+        val height = composeRule.onNodeWithTag("field").fetchSemanticsNode().boundsInRoot.height
+        return height > with(composeRule.density) { 48.dp.toPx() } + 1f
+    }
+
+    // Content-colored pixels in the input box, inside its border. The empty, unfocused field draws nothing else there.
+    private fun glyphPixels(): Int {
+        val pixels = composeRule.onNodeWithTag("field").pixels()
+        val inset = with(composeRule.density) { 4.dp.roundToPx() }
+        val boxHeight = with(composeRule.density) { 48.dp.roundToPx() }
+        return (inset until pixels.width - inset).sumOf { x ->
+            (inset until boxHeight - inset).count { y -> pixels[x, y].isDark() }
+        }
+    }
+
+    private fun assertMarkSize(tag: String, width: Dp, height: Dp) {
+        val pixels = composeRule.onNodeWithTag(tag).pixels()
+        val columns = pixels.darkPerColumn()
+        val rows = (0 until pixels.height).map { y -> (0 until pixels.width).count { x -> pixels[x, y].isDark() } }
+        with(composeRule.density) {
+            assertEquals("$tag width", width.toPx(), (columns.indexOfLast { it > 0 } - columns.indexOfFirst { it > 0 } + 1).toFloat(), 1.5f)
+            assertEquals("$tag height", height.toPx(), (rows.indexOfLast { it > 0 } - rows.indexOfFirst { it > 0 } + 1).toFloat(), 1.5f)
+        }
+    }
+
+    private fun SemanticsNodeInteraction.assertSize(size: Dp) {
+        val bounds = fetchSemanticsNode().boundsInRoot
+        with(composeRule.density) {
+            assertEquals(size.toPx(), bounds.width, 0.5f)
+            assertEquals(size.toPx(), bounds.height, 0.5f)
+        }
+    }
+
+    private fun left(tag: String): Float =
+        composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
+
+    private fun PixelMap.darkPerColumn(): List<Int> = (0 until width).map { x -> (0 until height).count { y -> this[x, y].isDark() } }
+
+    private fun Color.isDark(): Boolean = red + green + blue < DARK_SUM
+
+    private fun SemanticsNodeInteraction.pixels(): PixelMap = captureToImage().toPixelMap()
+}
+
+// Material 3 1.5.0 has 48 color roles.
+private const val MATERIAL_ROLES = 48
+
+// Below the outline's channels, which sum to about 0.94, so marks drawn in outline or content count as dark.
+private const val DARK_SUM = 1.5f

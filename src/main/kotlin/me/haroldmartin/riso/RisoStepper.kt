@@ -9,7 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 
@@ -22,7 +23,8 @@ import androidx.compose.ui.text.font.FontWeight
  * @param valueRange The allowed values. Must not be empty.
  * @param modifier The modifier applied to the stepper.
  * @param step How much one click changes the value. Must be positive.
- * @param label The stepper's label, or `null` for none.
+ * @param label The stepper's label, or `null` for none. Accessibility services hear it in the buttons' descriptions,
+ * and the new value when it changes.
  * @param valueFormatter Formats the value for display.
  */
 @Composable
@@ -38,8 +40,16 @@ public fun RisoStepper(
 ) {
     require(step > 0) { "step must be positive" }
     require(!valueRange.isEmpty()) { "valueRange must not be empty" }
-    val decrementDescription = stringResource(R.string.riso_decrease)
-    val incrementDescription = stringResource(R.string.riso_increase)
+    val decrementDescription = if (label == null) {
+        stringResource(R.string.riso_decrease)
+    } else {
+        stringResource(R.string.riso_decrease_named, label)
+    }
+    val incrementDescription = if (label == null) {
+        stringResource(R.string.riso_increase)
+    } else {
+        stringResource(R.string.riso_increase_named, label)
+    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
@@ -54,20 +64,23 @@ public fun RisoStepper(
         ) {
             RisoIconButton(
                 onClick = { onValueChange(steppedValue(value = value, delta = -step, range = valueRange)) },
+                contentDescription = decrementDescription,
                 enabled = value > valueRange.first,
-                modifier = Modifier.semantics { contentDescription = decrementDescription },
             ) {
                 Text("−")
             }
             Text(
                 text = valueFormatter(value),
-                modifier = Modifier.weight(1f),
+                // Announce each new value, since the buttons that change it don't.
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
                 style = RisoTheme.typography.body,
             )
             RisoIconButton(
                 onClick = { onValueChange(steppedValue(value = value, delta = step, range = valueRange)) },
+                contentDescription = incrementDescription,
                 enabled = value < valueRange.last,
-                modifier = Modifier.semantics { contentDescription = incrementDescription },
             ) {
                 Text("+")
             }

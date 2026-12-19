@@ -14,4 +14,8 @@
     <string name="riso_invalid_input">Saisie non valide</string>
     <string name="riso_expanded">Développé</string>
     <string name="riso_collapsed">Réduit</string>
+    <string name="riso_decrease_named">Diminuer %1$s</string>
+    <string name="riso_increase_named">Augmenter %1$s</string>
+    <string name="riso_previous_page">Page précédente</string>
+    <string name="riso_next_page">Page suivante</string>
 </resources>
