@@ -13,6 +13,7 @@ plugins {
     alias(libs.plugins.maven.publish)
     alias(libs.plugins.versions)
     alias(libs.plugins.android.bcv.bridge)
+    alias(libs.plugins.screenshot)
 }
 
 group = "me.haroldmartin"
@@ -27,6 +28,7 @@ android {
         }
     }
     resourcePrefix = "riso_"
+    experimentalProperties["android.experimental.enableScreenshotTest"] = true
 
     defaultConfig {
         // Compose 1.13.1's AARs declare minSdk 24, so a consumer below it fails the manifest merge.
@@ -74,9 +76,11 @@ dependencies {
     api(libs.androidx.compose.material3)
 
     implementation(libs.androidx.core)
-    implementation(libs.androidx.compose.ui.tooling.preview)
 
-    debugImplementation(libs.androidx.compose.ui.tooling)
+    // Previews live only in the screenshot tests, so consumers don't inherit the tooling.
+    screenshotTestImplementation(libs.screenshot.validation.api)
+    screenshotTestImplementation(libs.androidx.compose.ui.tooling)
+    screenshotTestImplementation(libs.androidx.compose.ui.tooling.preview)
 
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.junit)

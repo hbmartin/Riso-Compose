@@ -1,0 +1,125 @@
+@file:Suppress("MagicNumber")
+
+package me.haroldmartin.riso
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.android.tools.screenshot.PreviewTest
+
+// Every screenshot renders left to right and right to left, at the default font scale and at twice that.
+@Preview(name = "ltr", showBackground = true, widthDp = 400)
+@Preview(name = "rtl", showBackground = true, widthDp = 400, locale = "ar")
+@Preview(name = "ltr-large", showBackground = true, widthDp = 400, fontScale = 2f)
+@Preview(name = "rtl-large", showBackground = true, widthDp = 400, locale = "ar", fontScale = 2f)
+private annotation class RisoPreviews
+
+@Composable
+private fun Gallery(content: @Composable () -> Unit) {
+    RisoTheme {
+        Column(
+            modifier = Modifier.padding(RisoTheme.spacing.medium),
+            verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+        ) {
+            content()
+        }
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Buttons() = Gallery {
+    RisoButton(onClick = {}, emphasis = RisoButtonEmphasis.Strong) { Text("Strong action") }
+    RisoButton(onClick = {}) { Text("Standard action") }
+    RisoButton(onClick = {}, enabled = false) { Text("Disabled action") }
+    Row(horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
+        RisoLink(text = "OK", onClick = {})
+        RisoLink(text = "Help", onClick = {})
+        RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphs.Close) }
+        RisoFloatingActionButton(onClick = {}) { Text("New") }
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Selections() = Gallery {
+    RisoCheckboxRow(checked = true, onCheckedChange = {}) { Text("Checked") }
+    RisoCheckboxRow(checked = false, onCheckedChange = {}, enabled = false) { Text("Disabled") }
+    RisoSwitchRow(checked = true, onCheckedChange = {}) { Text("On") }
+    RisoSwitchRow(checked = false, onCheckedChange = {}) { Text("Off") }
+    RisoRadioGroup(options = listOf("One", "Two"), selected = "One", onSelectionChange = {}) { Text(it) }
+    Row(horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
+        RisoCheckbox(checked = true, onCheckedChange = {})
+        RisoSwitch(checked = true, onCheckedChange = {}, enabled = false)
+        RisoRadioButton(selected = true, onClick = {})
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Options() = Gallery {
+    RisoOptionGroup(
+        options = listOf("Slow" to 1, "Medium" to 2, "Fast" to 3),
+        selected = 2,
+        onSelectionChange = {},
+        label = "Speed",
+    )
+    RisoChoiceButton(selected = true, onClick = {}) { Text("Chosen") }
+    RisoStepper(value = 2, onValueChange = {}, valueRange = 0..4, modifier = Modifier.fillMaxWidth(), label = "Copies")
+    RisoColorChooser(selection = RisoColorChoice.Random, onSelectionChange = {})
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun TextFields() = Gallery {
+    RisoTextField(state = rememberTextFieldState("B3/S23"), label = "Rule")
+    RisoTextField(state = rememberTextFieldState("B3/S"), label = "Rule", isError = true)
+    RisoTextField(
+        state = rememberTextFieldState("B3/S"),
+        label = "Rule",
+        isError = true,
+        supportingText = "Add the survival counts",
+    )
+    RisoTextField(state = rememberTextFieldState("B3/S23"), label = "Rule", enabled = false)
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Disclosure() = Gallery {
+    RisoDisclosureRow(expanded = false, onExpandedChange = {}) { Text("Collapsed") }
+    RisoExpandableSection(expanded = true, onExpandedChange = {}, title = { Text("Expanded") }) {
+        Text("Section content")
+    }
+    RisoCard { Text("Card content", modifier = Modifier.padding(RisoTheme.spacing.medium)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
+        RisoGlyphs.entries.forEach { glyph -> RisoGlyph(glyph = glyph) }
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun ScaffoldWithPageButtons() = RisoTheme {
+    Box(modifier = Modifier.height(400.dp)) {
+        RisoScaffold(
+            primaryPane = {
+                (1..12).forEach { Text("Line $it of a pane taller than the screen") }
+            },
+        )
+    }
+}
