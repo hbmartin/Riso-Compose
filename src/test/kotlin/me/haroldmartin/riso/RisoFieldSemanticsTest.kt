@@ -355,15 +355,21 @@ class RisoFieldSemanticsTest {
         val isError = mutableStateOf(true)
         val view = showFieldWithHelper(isError)
         val field = composeRule.onNodeWithTag("field")
-        val sourceError = field.captureToImage().toPixelMap()
+        val sourceError = field.captureToImage()
 
         composeRule.runOnIdle { isError.value = false }
+        // Compare just the helper at the bottom of the field, independent of the editor's blinking cursor.
+        val height = composeRule.onNodeWithText(SUPPORTING_TEXT, useUnmergedTree = true)
+            .fetchSemanticsNode().size.height
+        val expected = sourceError.toPixelMap(startY = sourceError.height - height, height = height)
         showHelperTranslation(view)
         composeRule.runOnIdle { isError.value = true }
 
         field.assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, SUPPORTING_TEXT))
-        val afterTranslation = field.captureToImage().toPixelMap()
-        assertTrue("the error still draws the translation", sourceError.buffer.contentEquals(afterTranslation.buffer))
+        val afterTranslation = field.captureToImage()
+        assertEquals("error height", sourceError.height, afterTranslation.height)
+        val actual = afterTranslation.toPixelMap(startY = afterTranslation.height - height, height = height)
+        assertTrue("the error still draws the translation", expected.buffer.contentEquals(actual.buffer))
     }
 
     @Test

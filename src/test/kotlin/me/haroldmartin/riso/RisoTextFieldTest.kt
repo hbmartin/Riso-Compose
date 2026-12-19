@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -297,6 +298,67 @@ class RisoTextFieldTest {
         val short = supportingTextBounds(tag = "short", supportingText = "Optional")
         val long = supportingTextBounds(tag = "long", supportingText = longText)
         assertEquals("long supporting text top", short.top, long.top)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun intrinsicWidthWithTallInput() = checkTallField(isHelper = false, width = IntrinsicSize.Max)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun intrinsicWidthWithTallHelper() = checkTallField(isHelper = true, width = IntrinsicSize.Max)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun minimumIntrinsicWidthWithTallHelper() = checkTallField(isHelper = true, width = IntrinsicSize.Min)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun intrinsicRowWithTallInput() = checkTallField(isHelper = false, rowHeight = IntrinsicSize.Min)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun intrinsicRowWithTallHelper() = checkTallField(isHelper = true, rowHeight = IntrinsicSize.Max)
+
+    private fun checkTallField(
+        isHelper: Boolean,
+        width: IntrinsicSize = IntrinsicSize.Max,
+        rowHeight: IntrinsicSize? = null,
+    ) {
+        val longText = List(LONG_SUPPORTING_LINES) { line -> "Line $line" }.joinToString(separator = "\n")
+        composeRule.setContent {
+            RisoTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    val field: @Composable (Modifier) -> Unit = { modifier ->
+                        RisoTextField(
+                            state = rememberTextFieldState(initialText = if (isHelper) "Short" else longText),
+                            label = "Notes",
+                            supportingText = if (isHelper) longText else "Optional",
+                            modifier = modifier.testTag("field"),
+                        )
+                    }
+                    if (rowHeight == null) {
+                        field(Modifier.width(width))
+                    } else {
+                        Row(Modifier.height(rowHeight)) { field(Modifier) }
+                    }
+                }
+            }
+        }
+
+        val size = composeRule.onNodeWithTag("field").fetchSemanticsNode().size
+        assertTrue("empty field", size.width > 0 && size.height > 0)
+        if (rowHeight == null) {
+            // An intrinsic width query must not cap the field's actual height in a scrolling form.
+            assertTrue("field was clipped", size.height > TALLEST_BESIDE_A_NARROW_WIDTH)
+        } else {
+            assertEquals("height available to the row", TALLEST_BESIDE_A_NARROW_WIDTH, size.height)
+        }
     }
 
     // An input can grow taller than Constraints can hold beside the field's width. The supporting text still starts

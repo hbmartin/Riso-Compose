@@ -26,11 +26,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.text
+import androidx.compose.ui.unit.Constraints
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline. An error shows a
@@ -141,7 +147,7 @@ private fun TextFieldDecoration(
     // later siblings cover all of it, but never because of its own children.
     key(label) {
         Column(
-            modifier = Modifier.labelSemantics(
+            modifier = FieldIntrinsicLimits.labelSemantics(
                 label = labelTranslation,
                 supporting = supportingTranslation,
                 isError = isError,
@@ -174,4 +180,36 @@ private fun TextFieldDecoration(
             supporting(supportingTranslation, contentColor, isError)
         }
     }
+}
+
+// Column uses a child's natural height as the limit for a width query. With thousands of lines that
+// height can exceed what Compose can encode in Constraints. Limit only the intrinsic queries, so a
+// scrolling parent can still measure the full field at unbounded height.
+private object FieldIntrinsicLimits : LayoutModifier {
+    private val tallest = heightLimit(Constraints.Infinity)
+
+    private fun heightLimit(width: Int): Int = Constraints.fitPrioritizingWidth(
+        minWidth = 0,
+        maxWidth = width,
+        minHeight = 0,
+        maxHeight = Constraints.Infinity - 1,
+    ).maxHeight
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val child = measurable.measure(constraints)
+        return layout(width = child.width, height = child.height) { child.place(x = 0, y = 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
+        measurable.minIntrinsicWidth(height.coerceAtMost(tallest))
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
+        measurable.maxIntrinsicWidth(height.coerceAtMost(tallest))
+
+    // A parent using IntrinsicSize turns the reported height back into a finite constraint.
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        measurable.minIntrinsicHeight(width).coerceAtMost(heightLimit(width))
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        measurable.maxIntrinsicHeight(width).coerceAtMost(heightLimit(width))
 }
