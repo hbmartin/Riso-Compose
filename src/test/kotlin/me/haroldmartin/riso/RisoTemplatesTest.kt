@@ -718,7 +718,9 @@ class RisoTemplatesTest {
         ) {
             BoxWithConstraints {
                 val labelWidth = maxWidth
-                RisoButton(onClick = { confirmed = true }) { Text("Done", modifier = Modifier.widthIn(max = labelWidth)) }
+                RisoButton(onClick = { confirmed = true }) {
+                    Text("Done", modifier = Modifier.widthIn(max = labelWidth))
+                }
             }
         }
 
@@ -871,11 +873,11 @@ class RisoTemplatesTest {
 
         composeRule.onNodeWithText("Done").assertIsDisplayed()
         val layouts = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText("Done", useUnmergedTree = true)
+        val getLayout = composeRule.onNodeWithText("Done", useUnmergedTree = true)
             .fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult]
             .action
-            ?.invoke(layouts)
+        assertTrue("Confirm's label has no layout", getLayout?.invoke(layouts) == true)
         val doneLabel = layouts.single()
         assertEquals("Confirm's label wrapped", 1, doneLabel.lineCount)
         assertTrue(

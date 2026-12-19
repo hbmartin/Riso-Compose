@@ -219,8 +219,9 @@ private val FieldLayoutPolicy = object : MultiContentMeasurePolicy {
         val tops = rows.runningFold(initial = 0) { top, row -> top + row.height }
         val top = tops[rows.size]
         // The block reports the supporting text's height, so the field knows its height before measuring the block.
-        // When the caller sets that height, or a taller minimum, the block fills it. Otherwise, as in a scrolling form,
-        // the block is as tall as its content, measured without a bound.
+        // When the caller bounds the field's height, or sets a minimum taller than its content, the block fills the
+        // field. Otherwise, as in a scrolling form, the block is as tall as its content, measured without a bound. Its
+        // constraints are clamped to what Constraints can hold, so a pathological size can't throw.
         val natural = top + blockNodes.sumOf { block -> block.maxIntrinsicHeight(width = constraints.maxWidth) }
         val blockHeight = if (constraints.hasBoundedHeight || constraints.minHeight > natural) {
             constraints.constrainHeight(natural)
@@ -274,8 +275,7 @@ private fun LabelledBlock(modifier: Modifier = Modifier, content: @Composable ()
 
 // Measured with the label and input box's height as its minimum height and the field's height as its maximum: it
 // places its content below the minimum and is as tall as the maximum, so it covers the whole field. Without a maximum
-// it's as tall as its content. It reports only its
-// content's size, so the field can find its height first.
+// it's as tall as its content. It reports only its content's size, so the field can find its height first.
 private val LabelledBlockPolicy = object : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val top = constraints.minHeight

@@ -6,8 +6,8 @@ import androidx.compose.ui.layout.IntrinsicMeasurable
 // measurement, and the content may not support it: Compose's lazy lists and subcomposing layouts, such as
 // BoxWithConstraints, throw when asked, a caller's layout may reject the query with check or require, and Compose
 // asks an AndroidView by measuring the view with an unspecified width, which a view may refuse with any exception. So
-// any failure means no answer, and the caller falls back to a size that doesn't need one. Asking leaves nothing
-// behind, and the real measurement follows, so a real error in the content still surfaces there.
+// any failure means no answer, and the caller falls back to a size that doesn't need one. The real measurement
+// follows and replaces anything the query measured, so a real error in the content still surfaces there.
 
 @Suppress("TooGenericExceptionCaught")
 internal fun IntrinsicMeasurable.maxIntrinsicWidthOrNull(height: Int): Int? = try {
