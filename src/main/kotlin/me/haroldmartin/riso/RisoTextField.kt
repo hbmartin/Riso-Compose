@@ -1,9 +1,6 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.IntrinsicMeasurable
@@ -88,7 +86,7 @@ public fun RisoTextField(
     inputTransformation: InputTransformation? = null,
     outputTransformation: OutputTransformation? = null,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
+    var isFocused by remember { mutableStateOf(false) }
     val contentColor = if (enabled) RisoTheme.colors.content else RisoTheme.colors.disabled
     val fallbackErrorMessage = stringResource(R.string.riso_invalid_input)
     val errorMessage = if (isError) supportingText ?: fallbackErrorMessage else null
@@ -96,14 +94,15 @@ public fun RisoTextField(
     BasicTextField(
         state = state,
         // The decorated field is one semantics node, so the editable text, label and error are announced together.
-        modifier = modifier.semantics { if (errorMessage != null) error(errorMessage) },
+        modifier = modifier
+            .onFocusChanged { isFocused = it.isFocused }
+            .semantics { if (errorMessage != null) error(errorMessage) },
         enabled = enabled,
         inputTransformation = inputTransformation,
         textStyle = RisoTheme.typography.body.copy(color = contentColor),
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onKeyboardAction,
         lineLimits = lineLimits,
-        interactionSource = interactionSource,
         cursorBrush = SolidColor(contentColor),
         outputTransformation = outputTransformation,
         decorator = { innerTextField ->
@@ -112,7 +111,7 @@ public fun RisoTextField(
                 supportingText = supportingText,
                 isError = isError,
                 enabled = enabled,
-                interactionSource = interactionSource,
+                isFocused = { isFocused },
                 innerTextField = innerTextField,
             )
         },
@@ -126,7 +125,7 @@ private fun TextFieldDecoration(
     supportingText: String?,
     isError: Boolean,
     enabled: Boolean,
-    interactionSource: InteractionSource,
+    isFocused: () -> Boolean,
     innerTextField: @Composable () -> Unit,
 ) {
     val colors = RisoTheme.colors
@@ -167,7 +166,7 @@ private fun TextFieldDecoration(
                 modifier = Modifier
                     .fillMaxWidth()
                     .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
-                    .indication(interactionSource, rememberRisoFocusIndication(shape = shape, outlined = true))
+                    .risoFocusRing(outline = shape, isFocused = isFocused)
                     .border(width = borderWidth, color = borderColor, shape = shape)
                     .padding(RisoTheme.spacing.small),
                 contentAlignment = Alignment.CenterStart,

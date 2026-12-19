@@ -115,10 +115,10 @@ land its assertion with the responsible fix. Keep every merge green.
 [RisoTextField.kt](src/main/kotlin/me/haroldmartin/riso/RisoTextField.kt) and focus tests. Leave field
 measurement and borderless spacing unchanged in this PR.
 
-- [ ] In `risoClickable`, remember one `MutableInteractionSource` per control. Collect focus with
-  `collectIsFocusedAsState()` at that stable location. Pass the same source to `clickable` with a null
-  indication. Keep the click target outside shape clipping.
-- [ ] Have the editor observe its existing interaction source above any label key. Pass a focus reader to
+- [ ] Observe the focus target directly with `onFocusChanged` before the clickable modifier. A parent can
+  request focus during initial composition before an interaction collector starts. Keep a null indication
+  and keep the click target outside shape clipping.
+- [ ] Have the editor observe its own focus above any label key. Pass a focus reader to
   the input box. Use a shared `Modifier.risoFocusRing(outline, isFocused)` that reads focus in
   `drawWithContent` after drawing the content. Avoid a second focus target or click handler on the editor.
 - [ ] Preserve the square edge ring on borderless controls and the inset, shape-matched ring on outlined
