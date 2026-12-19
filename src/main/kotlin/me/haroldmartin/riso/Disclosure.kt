@@ -4,7 +4,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -58,7 +56,8 @@ public fun RisoDisclosure(
 
 /**
  * A full-width row that toggles disclosed content, led by a [RisoDisclosure]. Accessibility services hear whether it is
- * expanded or collapsed and can expand or collapse it directly.
+ * expanded or collapsed and can expand or collapse it directly. The row keeps the configured minimum touch target
+ * height wherever the parent allows it.
  *
  * @param expanded Whether the disclosed content is open.
  * @param onExpandedChange Called with the new state when the row is clicked.
@@ -73,31 +72,28 @@ public fun RisoDisclosureRow(
     content: @Composable RowScope.() -> Unit,
 ) {
     val stateText = stringResource(if (expanded) R.string.riso_expanded else R.string.riso_collapsed)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .risoClickable(role = Role.Button) { onExpandedChange(!expanded) }
-            .semantics {
-                stateDescription = stateText
-                if (expanded) {
-                    collapse {
-                        onExpandedChange(false)
-                        true
-                    }
-                } else {
-                    expand {
-                        onExpandedChange(true)
-                        true
-                    }
+    ControlRow(
+        role = Role.Button,
+        onClick = { onExpandedChange(!expanded) },
+        state = {
+            stateDescription = stateText
+            if (expanded) {
+                collapse {
+                    onExpandedChange(false)
+                    true
+                }
+            } else {
+                expand {
+                    onExpandedChange(true)
+                    true
                 }
             }
-            .padding(vertical = RisoTheme.spacing.small),
-        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RisoDisclosure(expanded = expanded)
-        content()
-    }
+        },
+        leading = { RisoDisclosure(expanded = expanded) },
+        modifier = modifier,
+        verticalPadding = RisoTheme.spacing.small,
+        content = content,
+    )
 }
 
 /**
