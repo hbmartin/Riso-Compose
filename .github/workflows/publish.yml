@@ -61,6 +61,8 @@ jobs:
             echo "::error::Release ref $RELEASE_REF differs from Gradle version $gradle_version."
             exit 1
           fi
+          # Check the tagged sources before anything leaves for Maven Central.
+          ./gradlew testDebugUnitTest lintDebug detektMain releaseApiCheck validateDebugScreenshotTest
           ./gradlew assemble publishAndReleaseToMavenCentral --no-configuration-cache --no-parallel \
             -PSONATYPE_CLOSE_TIMEOUT_SECONDS=3600
         env:

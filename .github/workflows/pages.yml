@@ -1,9 +1,11 @@
 name: Publish KDoc to GitHub Pages
 
+# Publish the docs once a GitHub release reaches Maven Central, or by hand. The github-pages environment deploys only
+# from main, and a workflow_run runs on main, so it builds the released commit instead.
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: [Publish package to the Maven Central Repository]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +19,9 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.repository == 'hbmartin/Riso-Compose'
+    if: >-
+      github.repository == 'hbmartin/Riso-Compose' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'release' && github.event.workflow_run.conclusion == 'success'))
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -25,6 +29,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Set up Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -32,24 +38,14 @@ jobs:
           java-version: 21
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - name: Check project version
-        id: version
-        run: |
-          # Install the wrapper distribution first, so its download log doesn't end up in the version.
-          ./gradlew --version >/dev/null
-          echo "version=$(./gradlew -q printVersion)" >> "$GITHUB_OUTPUT"
       - name: Generate KDoc
-        if: github.event_name == 'workflow_dispatch' || !endsWith(steps.version.outputs.version, '-SNAPSHOT')
         run: ./gradlew :dokkaGenerate
       - name: Configure GitHub Pages
-        if: github.event_name == 'workflow_dispatch' || !endsWith(steps.version.outputs.version, '-SNAPSHOT')
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload GitHub Pages artifact
-        if: github.event_name == 'workflow_dispatch' || !endsWith(steps.version.outputs.version, '-SNAPSHOT')
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: build/dokka/html
       - name: Deploy to GitHub Pages
-        if: github.event_name == 'workflow_dispatch' || !endsWith(steps.version.outputs.version, '-SNAPSHOT')
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
