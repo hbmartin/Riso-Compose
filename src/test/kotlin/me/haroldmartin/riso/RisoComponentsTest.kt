@@ -1,5 +1,6 @@
 package me.haroldmartin.riso
 
+import android.content.Context
 import android.graphics.RectF
 import android.os.Bundle
 import android.util.LongSparseArray
@@ -14,8 +15,10 @@ import android.view.translation.ViewTranslationResponse
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -81,13 +84,16 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 // A scrolling form with room above and below a text field, for clipping the field at either edge.
@@ -99,6 +105,13 @@ private val TALL_FIELD = 160.dp
 private const val SUPPORTING_TEXT = "Count every printed page"
 private const val SUPPORTING_TRANSLATION = "Comptez chaque page imprimée"
 private const val LONG_SUPPORTING_TEXT = "Count every printed page, the covers included"
+private const val LONG_LINE_LENGTH = 1_200
+
+// Lines of supporting text at 20sp, 80px each at xxxhdpi: taller than Constraints can hold beside a narrow width.
+private const val LONG_SUPPORTING_LINES = 3_500
+
+// The tallest height Constraints can hold beside a width under 8,192px.
+private const val TALLEST_BESIDE_A_NARROW_WIDTH = 262_143
 
 // A caller's label that can't report its size in advance.
 private object NoIntrinsicSize : MeasurePolicy {
@@ -365,6 +378,62 @@ class RisoComponentsTest {
         val text = composeRule.onNode(hasText(supportingText) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
             .fetchSemanticsNode()
         return text.boundsInRoot.translate(-field.boundsInRoot.topLeft).roundToIntRect()
+    }
+
+    // A field asked for its widest size never measures itself to answer, so a long line can't make it build constraints
+    // too large to hold. The form then fits it to the viewport.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun textFieldWithIntrinsicWidthLaysOutInAScrollingForm() {
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("form")) {
+                    RisoTextField(
+                        state = rememberTextFieldState(initialText = "Pages ".repeat(LONG_LINE_LENGTH / 6)),
+                        label = "Notes",
+                        supportingText = "Optional",
+                        modifier = Modifier.width(IntrinsicSize.Max).testTag("field"),
+                    )
+                }
+            }
+        }
+
+        val formWidth = composeRule.onNodeWithTag("form").fetchSemanticsNode().size.width
+        val field = composeRule.onNodeWithTag("field").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("field width", formWidth, field.size.width)
+        // The long line wraps into a tall input box, so the supporting text is below the viewport.
+        composeRule.onNodeWithText("Optional", useUnmergedTree = true).assertExists()
+    }
+
+    // In a scrolling form, the supporting text is measured without a bound, so a very long one can't make the field
+    // build constraints too large to hold. It still starts right below the input box.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun textFieldWithAVeryLongSupportingTextLaysOutInAScrollingForm() {
+        val longText = List(LONG_SUPPORTING_LINES) { line -> "Line $line" }.joinToString(separator = "\n")
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Row {
+                        listOf("short" to "Optional", "long" to longText).forEach { (tag, supportingText) ->
+                            RisoTextField(
+                                state = rememberTextFieldState(),
+                                label = "Notes",
+                                supportingText = supportingText,
+                                modifier = Modifier.weight(1f).testTag(tag),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val longHeight = composeRule.onNodeWithText(longText, useUnmergedTree = true).fetchSemanticsNode().size.height
+        assertTrue("supporting text is only ${longHeight}px tall", longHeight > TALLEST_BESIDE_A_NARROW_WIDTH)
+        val short = supportingTextBounds(tag = "short", supportingText = "Optional")
+        val long = supportingTextBounds(tag = "long", supportingText = longText)
+        assertEquals("long supporting text top", short.top, long.top)
     }
 
     // The label scrolls out above the viewport, leaving the 48dp input box at its top.
@@ -815,6 +884,41 @@ class RisoComponentsTest {
     @Composable
     private fun TwoLineLabel(tag: String) {
         Text("Email me\nweekly", modifier = Modifier.testTag(tag))
+    }
+
+    // A row's label can be a view that can't report its size: Compose asks a view by measuring it with an unspecified
+    // width, which this one refuses. The row then keeps the ring's whole room and measures the view as usual.
+    @Test
+    fun tightRowMeasuresAViewThatCantReportItsSize() {
+        val widthModes = mutableListOf<Int>()
+        lateinit var view: View
+        composeRule.setContent {
+            RisoTheme {
+                RisoCheckboxRow(
+                    checked = false,
+                    onCheckedChange = {},
+                    modifier = Modifier.size(width = 180.dp, height = 48.dp),
+                ) {
+                    AndroidView(factory = { context -> boundedWidthView(context, widthModes).also { view = it } })
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            assertTrue("the row never asked the view its size", View.MeasureSpec.UNSPECIFIED in widthModes)
+            assertNotEquals("the view's last width mode", View.MeasureSpec.UNSPECIFIED, widthModes.last())
+            assertTrue("the view is ${view.width}px wide", view.width > 0)
+        }
+    }
+
+    // A view that needs a bounded width, as some custom views do, and records each width mode it's measured with.
+    private fun boundedWidthView(context: Context, widthModes: MutableList<Int>): View = object : View(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val mode = MeasureSpec.getMode(widthMeasureSpec)
+            widthModes += mode
+            if (mode == MeasureSpec.UNSPECIFIED) throw UnsupportedOperationException("needs a bounded width")
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), getDefaultSize(0, heightMeasureSpec))
+        }
     }
 
     @Test

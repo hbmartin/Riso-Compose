@@ -568,6 +568,63 @@ class RisoTemplatesTest {
         assertButtonBelowRowsReachable(reportedHeight = Constraints.Infinity, inBoxWithConstraints = true)
     }
 
+    // An action that reports no finite height gets a few screens of the visible height, so a button that fills it stays
+    // within them, and the other action stays reachable.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun heightFillingActionWithNoFiniteHeightStaysWithinAFewScreens() {
+        var dismissed = false
+        showCompactPicker(
+            height = 160.dp,
+            dismissButton = { RisoButton(onClick = { dismissed = true }) { Text("Cancel") } },
+        ) {
+            Layout(
+                content = {
+                    BoxWithConstraints {
+                        val buttonWidth = maxWidth
+                        RisoButton(
+                            onClick = {},
+                            modifier = Modifier.widthIn(max = buttonWidth).fillMaxHeight().testTag("confirm"),
+                        ) {
+                            Text("Done")
+                        }
+                    }
+                },
+                measurePolicy = ReportedIntrinsicHeight(height = Constraints.Infinity),
+            )
+        }
+
+        val confirmHeight = with(composeRule.density) {
+            composeRule.onNodeWithTag("confirm").fetchSemanticsNode().size.height.toDp()
+        }
+        assertTrue("confirm action is $confirmHeight tall", confirmHeight <= 160.dp * UNKNOWN_HEIGHT_SCREENS)
+        composeRule.onNodeWithText("Cancel").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertTrue("dismiss action wasn't clicked", dismissed) }
+    }
+
+    // A lazy list behind a layout that reports no finite height composes only the rows a few screens hold.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lazyListWithNoFiniteHeightComposesAFewScreensOfRows() {
+        val composed = mutableSetOf<Int>()
+        showCompactPicker(height = 160.dp) {
+            Layout(
+                content = {
+                    LazyColumn {
+                        items(count = LAZY_ROW_COUNT) { row ->
+                            SideEffect { composed += row }
+                            Text("Row $row", modifier = Modifier.height(48.dp))
+                        }
+                    }
+                },
+                measurePolicy = ReportedIntrinsicHeight(height = Constraints.Infinity),
+            )
+        }
+
+        // Four screens of 160dp hold about 14 rows of 48dp, and the list may compose a few more ahead.
+        composeRule.runOnIdle { assertTrue("composed ${composed.size} rows", composed.size <= MAXIMUM_COMPOSED_ROWS) }
+    }
+
     private fun assertButtonBelowRowsReachable(reportedHeight: Int, inBoxWithConstraints: Boolean = false) {
         var confirmed = false
         val rowsAndButton: @Composable () -> Unit = {
@@ -971,6 +1028,11 @@ class RisoTemplatesTest {
         const val TOUCH_TARGET_DP = 48
         const val ROW_COUNT = 20
         const val FILLING_ROW_COUNT = 8
+        const val LAZY_ROW_COUNT = 500
+        const val MAXIMUM_COMPOSED_ROWS = 20
+
+        // As in RisoPickerDialog: how many visible heights an action that reports no finite height gets.
+        const val UNKNOWN_HEIGHT_SCREENS = 4
     }
 
     // A layout that reports the given intrinsic height, and otherwise passes its constraints on.
