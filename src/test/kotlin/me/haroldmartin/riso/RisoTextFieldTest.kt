@@ -1,0 +1,314 @@
+package me.haroldmartin.riso
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+// Taller than a field with a label, an input box and its supporting text.
+private val TALL_FIELD = 160.dp
+private const val LONG_SUPPORTING_TEXT = "Count every printed page, the covers included"
+private const val LONG_LINE_LENGTH = 1_200
+
+// Lines of supporting text at 20sp, 80px each at xxxhdpi: taller than Constraints can hold beside a narrow width.
+private const val LONG_SUPPORTING_LINES = 3_500
+
+// The tallest height Constraints can hold beside a width of at most 8,190px. Constraints stores each size plus one and
+// keeps zero for Infinity, so 13 bits hold widths up to 8,190px and the other 18 hold heights up to 262,142px.
+private const val TALLEST_BESIDE_A_NARROW_WIDTH = 262_142
+
+@RunWith(AndroidJUnit4::class)
+class RisoTextFieldTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun textFieldEditsStateAndAnnouncesError() {
+        val state = TextFieldState("b3")
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(
+                    state = state,
+                    label = "Rule",
+                    isError = true,
+                    supportingText = "Invalid rule",
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("b3").performTextReplacement("b36/s23")
+        composeRule.runOnIdle { assertEquals("b36/s23", state.text.toString()) }
+        composeRule.onNode(
+            hasSetTextAction() and
+                hasText("Rule") and
+                SemanticsMatcher.expectValue(SemanticsProperties.Error, "Invalid rule"),
+        ).assertExists()
+    }
+
+    @Test
+    fun textFieldErrorWithoutSupportingTextUsesGenericMessage() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(state = TextFieldState("b3"), label = "Rule", isError = true)
+            }
+        }
+
+        composeRule.onNode(
+            hasSetTextAction() and SemanticsMatcher.expectValue(SemanticsProperties.Error, "Invalid input"),
+        ).assertExists()
+    }
+
+    // A caller's height applies to the whole field. Whether the field is exactly or at least 160dp tall, the supporting
+    // text stays right below the input box, at its full height.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun supportingTextStaysBelowTheBoxInATallField() {
+        val supportingText = "Count every printed page"
+        composeRule.setContent {
+            RisoTheme {
+                Row {
+                    listOf(
+                        "plain" to Modifier,
+                        "exact" to Modifier.height(TALL_FIELD),
+                        "minimum" to Modifier.heightIn(min = TALL_FIELD),
+                    ).forEach { (tag, height) ->
+                        RisoTextField(
+                            state = rememberTextFieldState(),
+                            label = "Page count",
+                            supportingText = supportingText,
+                            modifier = Modifier.weight(1f).then(height).testTag(tag),
+                        )
+                    }
+                }
+            }
+        }
+
+        val plain = supportingTextBounds(tag = "plain", supportingText = supportingText)
+        listOf("exact", "minimum").forEach { tag ->
+            val bounds = supportingTextBounds(tag = tag, supportingText = supportingText)
+            assertEquals("$tag field's supporting text top", plain.top, bounds.top)
+            assertEquals("$tag field's supporting text height", plain.height, bounds.height)
+        }
+    }
+
+    // A field's supporting text, from the field's top.
+    private fun supportingTextBounds(tag: String, supportingText: String): IntRect {
+        val field = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        val text = composeRule
+            .onNode(hasText(supportingText) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+            .fetchSemanticsNode()
+        return text.boundsInRoot.translate(-field.boundsInRoot.topLeft).roundToIntRect()
+    }
+
+    // A field asked for its widest size never measures itself to answer, so a long line can't make it build constraints
+    // too large to hold. The form then fits it to the viewport.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun textFieldWithIntrinsicWidthLaysOutInAScrollingForm() {
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("form")) {
+                    RisoTextField(
+                        state = rememberTextFieldState(initialText = "Pages ".repeat(LONG_LINE_LENGTH / 6)),
+                        label = "Notes",
+                        supportingText = "Optional",
+                        modifier = Modifier.width(IntrinsicSize.Max).testTag("field"),
+                    )
+                }
+            }
+        }
+
+        val formWidth = composeRule.onNodeWithTag("form").fetchSemanticsNode().size.width
+        val field = composeRule.onNodeWithTag("field").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("field width", formWidth, field.size.width)
+        // The long line wraps into a tall input box, so the supporting text is below the viewport.
+        composeRule.onNodeWithText("Optional", useUnmergedTree = true).assertExists()
+    }
+
+    // A row sized by its children's intrinsic height gives a field the height it takes on its own, its label and
+    // wrapped supporting text included, so a rule beside it spans the whole field.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun textFieldReportsItsHeightToRowsSizedByIntrinsics() {
+        val sized = listOf("min" to Modifier.height(IntrinsicSize.Min), "max" to Modifier.height(IntrinsicSize.Max))
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.width(200.dp)) {
+                    (sized + ("plain" to Modifier)).forEach { (tag, rowHeight) ->
+                        Row(modifier = rowHeight) {
+                            RisoTextField(
+                                state = rememberTextFieldState(),
+                                label = "Notes",
+                                supportingText = LONG_SUPPORTING_TEXT,
+                                modifier = Modifier.weight(1f).testTag(tag),
+                            )
+                            // The plain row has no height to fill, so its rule only keeps the field's width the same.
+                            val rule = Modifier.width(4.dp).testTag("$tag rule")
+                            Box(modifier = if (tag == "plain") rule else rule.fillMaxHeight())
+                        }
+                    }
+                }
+            }
+        }
+
+        val plain = composeRule.onNodeWithTag("plain").fetchSemanticsNode().size.height
+        sized.forEach { (tag, _) ->
+            val field = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.height
+            val rule = composeRule.onNodeWithTag("$tag rule").fetchSemanticsNode().size.height
+            assertEquals("$tag row's field height", plain, field)
+            assertEquals("$tag row's rule height", plain, rule)
+        }
+        (sized.map { (tag, _) -> tag } + "plain").forEach { tag ->
+            val layout = supportingTextLayout(tag = tag, supportingText = LONG_SUPPORTING_TEXT)
+            assertTrue("$tag row's supporting text fits on one line", layout.lineCount > 1)
+            assertFalse("$tag row's supporting text overflows its height", layout.didOverflowHeight)
+        }
+    }
+
+    // A field's supporting text's layout.
+    private fun supportingTextLayout(tag: String, supportingText: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNode(hasText(supportingText) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                assertTrue("$tag field's supporting text has no layout", getLayout(layouts))
+            }
+        return layouts.single()
+    }
+
+    // A field at its narrowest width is as wide as its widest part, here the supporting text's widest word, so the
+    // supporting text wraps between words.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun textFieldAtItsNarrowestWidthWrapsBetweenWords() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(
+                    state = rememberTextFieldState(),
+                    label = "Notes",
+                    supportingText = LONG_SUPPORTING_TEXT,
+                    modifier = Modifier.width(IntrinsicSize.Min).testTag("field"),
+                )
+            }
+        }
+
+        val layout = supportingTextLayout(tag = "field", supportingText = LONG_SUPPORTING_TEXT)
+        val widestWord = ceil(layout.multiParagraph.intrinsics.minIntrinsicWidth).toInt()
+        assertEquals("field width", widestWord, composeRule.onNodeWithTag("field").fetchSemanticsNode().size.width)
+        val lines = List(layout.lineCount) { line ->
+            LONG_SUPPORTING_TEXT.substring(layout.getLineStart(line), layout.getLineEnd(line)).trim()
+        }
+        assertTrue("supporting text fits on one line", lines.size > 1)
+        val words = lines.flatMap { line -> line.split(" ") }
+        assertEquals("words on the supporting text's lines", LONG_SUPPORTING_TEXT.split(" "), words)
+    }
+
+    // In a scrolling form, the supporting text is measured without a bound, so a very long one can't make the field
+    // build constraints too large to hold. It still starts right below the input box.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun textFieldWithAVeryLongSupportingTextLaysOutInAScrollingForm() {
+        val longText = List(LONG_SUPPORTING_LINES) { line -> "Line $line" }.joinToString(separator = "\n")
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Row {
+                        listOf("short" to "Optional", "long" to longText).forEach { (tag, supportingText) ->
+                            RisoTextField(
+                                state = rememberTextFieldState(),
+                                label = "Notes",
+                                supportingText = supportingText,
+                                modifier = Modifier.weight(1f).testTag(tag),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val longHeight = composeRule.onNodeWithText(longText, useUnmergedTree = true).fetchSemanticsNode().size.height
+        assertTrue("supporting text is only ${longHeight}px tall", longHeight > TALLEST_BESIDE_A_NARROW_WIDTH)
+        val short = supportingTextBounds(tag = "short", supportingText = "Optional")
+        val long = supportingTextBounds(tag = "long", supportingText = longText)
+        assertEquals("long supporting text top", short.top, long.top)
+    }
+
+    // An input can grow taller than Constraints can hold beside the field's width. The supporting text still starts
+    // below it, and the field is as tall as both, so a form scrolls to the field's end.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun textFieldWithAVeryTallInputKeepsItsHelperBelowIt() {
+        val longText = List(LONG_SUPPORTING_LINES) { line -> "Line $line" }.joinToString(separator = "\n")
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    RisoTextField(
+                        state = rememberTextFieldState(initialText = longText),
+                        label = "Notes",
+                        supportingText = "Optional",
+                        modifier = Modifier.testTag("field"),
+                    )
+                }
+            }
+        }
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNode(hasSetTextAction(), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                assertTrue("input has no layout", getLayout(layouts))
+            }
+        val inputHeight = layouts.single().size.height
+        assertTrue("input is only ${inputHeight}px tall", inputHeight > TALLEST_BESIDE_A_NARROW_WIDTH)
+        // Positions and sizes from layout, which the viewport doesn't clip.
+        val field = composeRule.onNodeWithTag("field", useUnmergedTree = true).fetchSemanticsNode()
+        val supporting = composeRule
+            .onNode(hasText("Optional") and hasAnyAncestor(hasTestTag("field")), useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val supportingTop = (supporting.positionInRoot - field.positionInRoot).y.roundToInt()
+        assertTrue("supporting text starts at ${supportingTop}px, in the input", supportingTop >= inputHeight)
+        assertEquals("field height", supportingTop + supporting.size.height, field.size.height)
+    }
+}
