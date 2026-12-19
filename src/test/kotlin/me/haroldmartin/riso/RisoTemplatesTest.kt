@@ -561,7 +561,7 @@ class RisoTemplatesTest {
     }
 
     // An action that reports an infinite height and can't report its minimum height either, since BoxWithConstraints
-    // throws when asked, still gets the tallest height Constraints can hold.
+    // throws when asked, gets four screens of the visible height, enough for its eight rows and button.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun actionReportingAnInfiniteHeightAroundBoxWithConstraintsKeepsItsButton() {

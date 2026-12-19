@@ -250,7 +250,7 @@ private fun ScaffoldPane(scroll: Boolean, content: @Composable () -> Unit) {
  * dialog scrolls to any part that doesn't fit. An action that fills the height it's given gets the dialog's visible
  * height when its content is shorter. A scroll inside an action is as tall as its content, so the dialog scrolls it
  * instead, unless it can't report its height in advance, like a lazy list, which gets the visible height. Content that
- * reports an unbounded height without a finite minimum gets four times the visible height.
+ * reports an unbounded height without a finite minimum gets four times the visible height, and clips past it.
  *
  * @param onDismissRequest Called when the user dismisses the dialog, including by tapping outside it.
  * @param title The dialog's title.
