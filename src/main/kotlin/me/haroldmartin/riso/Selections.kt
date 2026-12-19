@@ -6,10 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -93,23 +91,15 @@ public fun RisoCheckboxRow(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
-            .risoClickable(enabled = enabled, role = Role.Checkbox) {
-                onCheckedChange(!checked)
-            }
-            .semantics(mergeDescendants = true) {
-                toggleableState = ToggleableState(checked)
-                if (!enabled) disabled()
-            },
-        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RisoCheckbox(checked = checked, onCheckedChange = null, enabled = enabled)
-        content()
-    }
+    ControlRow(
+        role = Role.Checkbox,
+        onClick = { onCheckedChange(!checked) },
+        state = { toggleableState = ToggleableState(checked) },
+        leading = { RisoCheckbox(checked = checked, onCheckedChange = null, enabled = enabled) },
+        modifier = modifier,
+        enabled = enabled,
+        content = content,
+    )
 }
 
 /**
@@ -183,23 +173,15 @@ public fun RisoSwitchRow(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
-            .risoClickable(enabled = enabled, role = Role.Switch) {
-                onCheckedChange(!checked)
-            }
-            .semantics(mergeDescendants = true) {
-                toggleableState = ToggleableState(checked)
-                if (!enabled) disabled()
-            },
-        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RisoSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
-        content()
-    }
+    ControlRow(
+        role = Role.Switch,
+        onClick = { onCheckedChange(!checked) },
+        state = { toggleableState = ToggleableState(checked) },
+        leading = { RisoSwitch(checked = checked, onCheckedChange = null, enabled = enabled) },
+        modifier = modifier,
+        enabled = enabled,
+        content = content,
+    )
 }
 
 /**
@@ -268,21 +250,15 @@ public fun RisoRadioRow(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
-            .risoClickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .semantics(mergeDescendants = true) {
-                this.selected = selected
-                if (!enabled) disabled()
-            },
-        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RisoRadioButton(selected = selected, onClick = null, enabled = enabled)
-        content()
-    }
+    ControlRow(
+        role = Role.RadioButton,
+        onClick = onClick,
+        state = { this.selected = selected },
+        leading = { RisoRadioButton(selected = selected, onClick = null, enabled = enabled) },
+        modifier = modifier,
+        enabled = enabled,
+        content = content,
+    )
 }
 
 /**

@@ -1,0 +1,106 @@
+package me.haroldmartin.riso
+
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isFocusable
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class RisoControlRowTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun checkbox() = exercise(Role.Checkbox)
+
+    @Test
+    fun switch() = exercise(Role.Switch)
+
+    @Test
+    fun radio() = exercise(Role.RadioButton)
+
+    @Test
+    fun disclosure() = exercise(Role.Button)
+
+    private fun exercise(role: Role) {
+        lateinit var input: InputModeManager
+        val enabled = mutableStateOf(true)
+        val calls = mutableListOf<Boolean>()
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                val modifier = Modifier.width(280.dp).testTag("row")
+                val content: @Composable RowScope.() -> Unit = {
+                    Text("Name\nAccount", Modifier.weight(1f))
+                    Text("+")
+                }
+                val change: (Boolean) -> Unit = { calls.add(it) }
+                when (role) {
+                    Role.Checkbox -> RisoCheckboxRow(false, change, modifier, enabled.value, content)
+                    Role.Switch -> RisoSwitchRow(false, change, modifier, enabled.value, content)
+                    Role.RadioButton -> RisoRadioRow(false, { change(true) }, modifier, enabled.value, content)
+                    Role.Button -> RisoDisclosureRow(false, change, modifier, content)
+                    else -> error("Unexpected role")
+                }
+            }
+        }
+        val row = composeRule.onNodeWithTag("row")
+        row.assertHeightIsAtLeast(48.dp).assertTextEquals("Name\nAccount", "+")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, role))
+        when (role) {
+            Role.Checkbox, Role.Switch -> row.assertIsOff()
+            Role.RadioButton -> row.assertIsNotSelected()
+            Role.Button -> row.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription))
+        }
+        composeRule.onAllNodes(hasClickAction(), useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodes(isFocusable(), useUnmergedTree = true).assertCountEquals(1)
+        listOf(12.dp, 72.dp, 240.dp).forEachIndexed { index, x ->
+            row.performTouchInput { click(Offset(x.toPx(), centerY)) }
+            composeRule.runOnIdle { assertEquals(List(index + 1) { true }, calls) }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        row.requestFocus().assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        composeRule.runOnIdle { assertEquals(List(4) { true }, calls) }
+
+        // Disclosure always has an action. Only selection rows expose an enabled flag.
+        if (role != Role.Button) {
+            composeRule.runOnIdle { enabled.value = false }
+            row.assertIsNotEnabled().performTouchInput { click() }
+            composeRule.runOnIdle { assertEquals(4, calls.size) }
+        }
+    }
+}
