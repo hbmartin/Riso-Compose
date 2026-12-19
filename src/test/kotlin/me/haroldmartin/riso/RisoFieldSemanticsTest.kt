@@ -23,8 +23,10 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -34,6 +36,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -49,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -343,6 +347,68 @@ class RisoFieldSemanticsTest {
         assertEquals("translated label", 1, spokenLabelCount(view = view, tag = "field", label = "Nombre de pages"))
         assertEquals("translated supporting text", 1, spokenLabelCount(view, "field", label = SUPPORTING_TRANSLATION))
         assertEquals("original supporting text", 0, spokenLabelCount(view, tag = "field", label = SUPPORTING_TEXT))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun translatedHelperBecomingAnErrorDrawsTheAnnouncedText() {
+        val isError = mutableStateOf(true)
+        val view = showFieldWithHelper(isError)
+        val field = composeRule.onNodeWithTag("field")
+        val sourceError = field.captureToImage().toPixelMap()
+
+        composeRule.runOnIdle { isError.value = false }
+        showHelperTranslation(view)
+        composeRule.runOnIdle { isError.value = true }
+
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, SUPPORTING_TEXT))
+        val afterTranslation = field.captureToImage().toPixelMap()
+        assertTrue("the error still draws the translation", sourceError.buffer.contentEquals(afterTranslation.buffer))
+    }
+
+    @Test
+    fun clearingTranslationDuringAnErrorDoesNotReviveTheOldHelperTranslation() {
+        val isError = mutableStateOf(false)
+        val view = showFieldWithHelper(isError)
+        showHelperTranslation(view)
+        val (oldId, request) = translationRequest(view, SUPPORTING_TEXT)
+
+        composeRule.runOnIdle { isError.value = true }
+        composeRule.runOnIdle { translationCallback(view).onClearTranslation(view) }
+        composeRule.runOnIdle { isError.value = false }
+
+        val helper = composeRule.onNodeWithText(SUPPORTING_TEXT, useUnmergedTree = true)
+        helper.assert(SemanticsMatcher.expectValue(SemanticsProperties.IsShowingTextSubstitution, false))
+        // An in-flight response for the old helper must also be ignored, even with the same source text.
+        translate(view, oldId, request, SUPPORTING_TRANSLATION)
+        composeRule.runOnIdle { translationCallback(view).onShowTranslation(view) }
+        assertNull(helper.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSubstitution))
+        showHelperTranslation(view)
+    }
+
+    private fun showFieldWithHelper(isError: State<Boolean>): View {
+        lateinit var view: View
+        composeRule.setContent {
+            view = LocalView.current
+            RisoTheme {
+                RisoTextField(
+                    state = rememberTextFieldState(),
+                    label = "Page count",
+                    supportingText = SUPPORTING_TEXT,
+                    isError = isError.value,
+                    modifier = Modifier.testTag("field"),
+                )
+            }
+        }
+        return view
+    }
+
+    private fun showHelperTranslation(view: View) {
+        val (id, request) = translationRequest(view, SUPPORTING_TEXT)
+        translate(view, id, request, SUPPORTING_TRANSLATION)
+        composeRule.runOnIdle { translationCallback(view).onShowTranslation(view) }
+        composeRule.onNodeWithText(SUPPORTING_TEXT, useUnmergedTree = true)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.IsShowingTextSubstitution, true))
     }
 
     // A translation of the old supporting text can arrive after both texts have changed. It must not become the new

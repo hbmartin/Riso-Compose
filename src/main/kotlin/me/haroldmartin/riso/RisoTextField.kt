@@ -114,16 +114,18 @@ private fun TextFieldDecoration(
     val borderWidth = if (isError) RisoTheme.borders.strong else RisoTheme.borders.standard
     val shape = RisoTheme.shapes.control
     val labelTranslation = remember(label) { label?.let(::TextTranslation) }
-    val supportingTranslation = remember(supportingText) { supportingText?.let(::TextTranslation) }
+    // The field announces errors in the source language. An error has no helper translation actions, so
+    // discard any substitution on the role change, even if the text is identical.
+    val supportingTranslation = remember(supportingText, isError) { supportingText?.let(::TextTranslation) }
     // A new label rebuilds the labelled column, and the input box and the supporting text move into the new one
     // instead of being recreated: the editor keeps its focus and state, and the supporting text its node and
     // translation.
     val inputBox = remember { movableContentOf { content: @Composable () -> Unit -> content() } }
     val supporting = remember {
         movableContentOf { translation: TextTranslation?, color: Color, isErrorText: Boolean ->
-            // Keyed on its text, so a late translation of an old supporting text finds no node.
             if (translation != null) {
-                key(translation.source) {
+                // Give each helper its own node so late Android responses cannot target a later helper.
+                key(translation) {
                     SupportingText(
                         translation = translation,
                         color = color,
