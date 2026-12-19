@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.MultiContentMeasurePolicy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -203,28 +204,64 @@ private fun FieldLayout(
     inputBox: @Composable () -> Unit,
     labelledBlock: @Composable () -> Unit,
 ) {
-    Layout(contents = listOf(labelledBlock, drawnLabel, inputBox)) { (blockNodes, labelNodes, boxNodes), constraints ->
+    Layout(contents = listOf(labelledBlock, drawnLabel, inputBox), measurePolicy = FieldLayoutPolicy)
+}
+
+// The field's contents are the labelled block, the drawn label and the input box. Its intrinsic size is theirs stacked,
+// so asking it never runs the measurement below.
+private val FieldLayoutPolicy = object : MultiContentMeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
+        val (blockNodes, labelNodes, boxNodes) = measurables
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val labels = labelNodes.map { node -> node.measure(loose) }
         val boxes = boxNodes.map { node -> node.measure(loose.below(labels.sumOf { label -> label.height })) }
         val rows = labels + boxes
         val tops = rows.runningFold(initial = 0) { top, row -> top + row.height }
         val top = tops[rows.size]
-        // The block reports the supporting text's height, so the field's height is known before the block is measured.
-        val supportingHeight = blockNodes.sumOf { block -> block.maxIntrinsicHeight(width = constraints.maxWidth) }
-        val height = constraints.constrainHeight(top + supportingHeight)
-        val blockConstraints = Constraints(
+        // The block reports the supporting text's height, so the field knows its height before measuring the block.
+        // When the caller sets that height, or a taller minimum, the block fills it. Otherwise, as in a scrolling form,
+        // the block is as tall as its content, measured without a bound.
+        val natural = top + blockNodes.sumOf { block -> block.maxIntrinsicHeight(width = constraints.maxWidth) }
+        val blockHeight = if (constraints.hasBoundedHeight || constraints.minHeight > natural) {
+            constraints.constrainHeight(natural)
+        } else {
+            Constraints.Infinity
+        }
+        val blockConstraints = Constraints.fitPrioritizingWidth(
             minWidth = constraints.constrainWidth(rows.maxOfOrNull { row -> row.width } ?: 0),
             maxWidth = constraints.maxWidth,
-            minHeight = top.coerceAtMost(height),
-            maxHeight = height,
+            minHeight = top.coerceAtMost(blockHeight),
+            maxHeight = blockHeight,
         )
         val blocks = blockNodes.map { node -> node.measure(blockConstraints) }
-        layout(width = blocks.maxOfOrNull { block -> block.width } ?: blockConstraints.minWidth, height = height) {
+        return layout(
+            width = blocks.maxOfOrNull { block -> block.width } ?: blockConstraints.minWidth,
+            height = constraints.constrainHeight(blocks.maxOfOrNull { block -> block.height } ?: top),
+        ) {
             blocks.forEach { block -> block.placeRelative(x = 0, y = 0) }
             rows.forEachIndexed { index, row -> row.placeRelative(x = 0, y = tops[index]) }
         }
     }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurables: List<List<IntrinsicMeasurable>>,
+        height: Int,
+    ): Int = measurables.flatten().maxOfOrNull { measurable -> measurable.minIntrinsicWidth(height) } ?: 0
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurables: List<List<IntrinsicMeasurable>>,
+        height: Int,
+    ): Int = measurables.flatten().maxOfOrNull { measurable -> measurable.maxIntrinsicWidth(height) } ?: 0
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurables: List<List<IntrinsicMeasurable>>,
+        width: Int,
+    ): Int = measurables.flatten().sumOf { measurable -> measurable.minIntrinsicHeight(width) }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurables: List<List<IntrinsicMeasurable>>,
+        width: Int,
+    ): Int = measurables.flatten().sumOf { measurable -> measurable.maxIntrinsicHeight(width) }
 }
 
 // The field's label for accessibility, holding the supporting text. Compose drops a node from accessibility when later
@@ -236,7 +273,8 @@ private fun LabelledBlock(modifier: Modifier = Modifier, content: @Composable ()
 }
 
 // Measured with the label and input box's height as its minimum height and the field's height as its maximum: it
-// places its content below the minimum and is as tall as the maximum, so it covers the whole field. It reports only its
+// places its content below the minimum and is as tall as the maximum, so it covers the whole field. Without a maximum
+// it's as tall as its content. It reports only its
 // content's size, so the field can find its height first.
 private val LabelledBlockPolicy = object : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
