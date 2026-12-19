@@ -40,10 +40,11 @@ Riso exposes Compose UI, Foundation and Material 3 as API dependencies. It requi
   on its own.
 - Components draw no ripple, elevation, shadow, or authored transition animation. Keyboard and D-pad focus is a static
   black and white ring inside the control. Outlined controls inset the ring past the outline. Borderless
-  controls use square corners and measure their content once. Selection and disclosure rows reserve a ring
-  on each horizontal edge even for filling labels. Links reserve the same space for wrapping unless their
-  height is fixed. Fixed-height links and standalone controls give content priority on both axes. Vertical
-  spacing shrinks to fit the content. Where space runs out, the ring can overlap the content edge.
+  controls use square corners. Selection and disclosure rows reserve a ring on each horizontal edge, even
+  with filling labels. When height is limited, the gap after the mark can shrink to give labels more width.
+  Links wrap inside the ring when the text fits the available height. Otherwise they use the full width.
+  Standalone controls give content priority on both axes. Vertical spacing shrinks to fit the content.
+  Where space runs out, the ring can overlap the content edge.
   Focus never moves the content. Rectangular clips keep the whole ring visible.
   It is a black band with a thinner white band inside it, at least 2dp and 1dp wide, so it stands out on any
   background of one color, light or dark, whatever the theme's colors. To draw your own edge around a borderless

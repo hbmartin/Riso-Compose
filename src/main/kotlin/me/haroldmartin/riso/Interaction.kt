@@ -54,31 +54,31 @@ internal enum class HorizontalRingSpace {
     WrappingText,
 }
 
-// Rows with filling labels and soft-wrapped text can use all the width they receive. Reserve both
-// bands before measuring them. A fixed-height link needs the full width to avoid clipping another line.
+// Rows reserve both bands. Only the link owns its text and can safely check how tall it would be
+// at the narrower width. A row's caller-supplied content must never receive an intrinsic query here.
 @Composable
 internal fun Modifier.ringSpace(
     horizontalSpace: HorizontalRingSpace = HorizontalRingSpace.Flexible,
     verticalPadding: Dp = 0.dp,
 ): Modifier {
-    val borders = RisoTheme.borders
-    val depth = borders.ringWidth() + borders.haloWidth()
+    val depth = RisoTheme.borders.ringDepth()
     return layout { measurable, constraints ->
-        val isWidthReserved = when (horizontalSpace) {
-            HorizontalRingSpace.Flexible -> false
-            HorizontalRingSpace.Reserved -> true
-            HorizontalRingSpace.WrappingText -> !constraints.hasFixedHeight
-        }
         val horizontal = depth.roundToPx() * 2
         val vertical = (depth + verticalPadding).roundToPx() * 2
+        val insetWidth = (constraints.maxWidth - horizontal).coerceAtLeast(minimumValue = 0)
+
+        fun textFits(): Boolean =
+            !constraints.hasBoundedHeight || measurable.minIntrinsicHeight(insetWidth) <= constraints.maxHeight
+
+        val isWidthReserved = constraints.hasBoundedWidth && when (horizontalSpace) {
+            HorizontalRingSpace.Flexible -> false
+            HorizontalRingSpace.Reserved -> true
+            HorizontalRingSpace.WrappingText -> textFits()
+        }
         val child = measurable.measure(
             constraints.copy(
                 minWidth = (constraints.minWidth - horizontal).coerceAtLeast(minimumValue = 0),
-                maxWidth = if (isWidthReserved && constraints.hasBoundedWidth) {
-                    (constraints.maxWidth - horizontal).coerceAtLeast(minimumValue = 0)
-                } else {
-                    constraints.maxWidth
-                },
+                maxWidth = if (isWidthReserved) insetWidth else constraints.maxWidth,
                 minHeight = (constraints.minHeight - vertical).coerceAtLeast(minimumValue = 0),
             ),
         )
@@ -92,6 +92,8 @@ internal fun Modifier.ringSpace(
 
 private val MINIMUM_RING_WIDTH = 2.dp
 private val MINIMUM_HALO_WIDTH = 1.dp
+
+internal fun RisoBorders.ringDepth(): Dp = ringWidth() + haloWidth()
 
 // The widths of the ring's black band and of the white band inside it.
 private fun RisoBorders.ringWidth(): Dp = maxOf(a = strong, b = MINIMUM_RING_WIDTH)

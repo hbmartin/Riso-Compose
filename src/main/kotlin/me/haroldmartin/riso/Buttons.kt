@@ -150,8 +150,8 @@ public fun RisoFloatingActionButton(
 }
 
 /**
- * Underlined text that acts as a button. Unless the height is fixed, the text wraps inside the focus ring.
- * With tight bounds, the ring may overlap the text.
+ * Underlined text that acts as a button. The text wraps inside the focus ring when its height permits.
+ * If wrapping would clip the last line, the link uses its full width and the ring may overlap the text.
  *
  * @param text The link text.
  * @param onClick Called when the link is clicked.

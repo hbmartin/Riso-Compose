@@ -49,9 +49,10 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   Compose hit-tests against the clip shape, so a clip first shrinks the touch target. A control that draws its own
   outline passes that shape as `outline`, so the ring is inset past the outline in the same shape, inside the control's
   own padding. Apply ringSpace inside the click target on borderless controls. Full-width rows reserve
-  horizontal room for the square ring. Reserve the same space for wrapping links unless their height is
-  fixed. Fixed-height links and standalone controls give content priority on both axes. Use spare height
-  for the ring and disclosure padding. Measure once without probing caller intrinsics.
+  horizontal room for the square ring. When height is bounded, allow the gap after the mark to shrink
+  before clipping a label. Measure caller content once without probing its intrinsics. Only links check
+  the intrinsic height of their own text at the inset width. Give them the full width when wrapping
+  would overflow. Use spare height for the ring and disclosure padding.
   The ring can overlap the content edge when space runs out. Focus must never change measurement.
   The ring is black with a white band inside it, visible on any background of one color, so never color it from the
   theme or compute a color for it. Its bands follow `borders.strong` and `borders.standard` but never get thinner than
