@@ -49,13 +49,13 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   Compose hit-tests against the clip shape, so a clip first shrinks the touch target. A control that draws its own
   outline passes that shape as `outline`, so the ring is inset past the outline in the same shape, inside the control's
   own padding. A borderless control gets the ring's depth as room inside its touch area and a ring with square corners,
-  so the ring never covers its content in any theme; don't add a second padding for it. Pass `roomYieldsToContent` only
-  when the content is the library's own, such as a link's text or a toggle's glyph: when a caller's size leaves it too
-  little room for both, the room then shrinks so the content lays out as it would without it. That asks the content its
-  intrinsic size, which a caller's slot may not support, so a control with a slot keeps plain padding. The ring is black
-  with a white band inside it, visible on any background of one color, so never color it from the theme or compute a
-  color for it. Its bands follow `borders.strong` and `borders.standard` but never get thinner than 2dp and 1dp. An edge
-  a caller draws around a borderless control belongs on a wrapper with padding, so the ring sits inside it, and so does a
+  so the ring never covers its content in any theme; don't add a second padding for it. When a caller's size leaves the
+  content too little room for both, the room shrinks so the content lays out as it would without it. That asks the
+  content its intrinsic size, which a caller's slot may not support, so ask through the helpers in `Intrinsics.kt`,
+  which treat a query that throws as no answer, and never ask at a size the content can't get. The ring is black with
+  a white band inside it, visible on any background of one color, so never color it from the theme or compute a color
+  for it. Its bands follow `borders.strong` and `borders.standard` but never get thinner than 2dp and 1dp. An edge a
+  caller draws around a borderless control belongs on a wrapper with padding, so the ring sits inside it, and so does a
   rounded clip, with padding of at least a third of its corner radius so the square ring stays whole.
 - String resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.

@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -263,6 +265,30 @@ class RisoFocusRingTest {
                 RisoLink(text = "?", onClick = {}, modifier = focusModifier.size(48.dp))
             }
         }
+    }
+
+    // A new label rebuilds the field's labelled block but leaves the input box in place, so a focused field keeps its
+    // ring.
+    @Test
+    fun textFieldKeepsItsRingWhenItsLabelChanges() {
+        val label = mutableStateOf("Page count")
+        val focus = showFocusable(host = Color.White) { focusModifier ->
+            RisoTextField(state = rememberTextFieldState(), label = label.value, modifier = focusModifier.width(200.dp))
+        }
+        focus.focusControl()
+        assertBands(focused = inputBoxPixels(), ring = INSET_RING)
+
+        composeRule.runOnIdle { label.value = "Chapter count" }
+
+        composeRule.onNodeWithTag("control").assertIsFocused()
+        assertBands(focused = inputBoxPixels(), ring = INSET_RING)
+    }
+
+    // The input box is the field's bottom touch target when there's no supporting text below it.
+    private fun inputBoxPixels(): PixelMap {
+        val image = composeRule.onNodeWithTag("control").captureToImage()
+        val height = with(composeRule.density) { 48.dp.roundToPx() }
+        return image.toPixelMap(startY = image.height - height, height = height)
     }
 
     @Test

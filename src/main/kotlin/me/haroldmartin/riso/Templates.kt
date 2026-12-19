@@ -365,10 +365,10 @@ private fun PickerBody(title: @Composable () -> Unit, panes: @Composable () -> U
 
 // Measures a title or an action as tall as its content, which the body scrolls to when it doesn't fit. Content that
 // fills the height it's given gets the visible height, so it can't push the rest out of reach. A lazy list or
-// BoxWithConstraints throws when asked for its height, so it gets the visible height too. A height is usable when
-// Constraints can hold it alongside the width: when the content's maximum height isn't, its minimum height is tried,
-// and failing both it gets the tallest height Constraints can hold, so it still takes its real height and a scroll
-// inside it gets a finite bound.
+// BoxWithConstraints can't report its height, so it gets the visible height too. A height is usable when Constraints
+// can hold it alongside the width. When the content's maximum height isn't usable, its minimum height is tried, and
+// when that isn't usable or can't be reported either, it gets the tallest height Constraints can hold: it still takes
+// its real height, and a scroll inside it gets a finite bound.
 private fun Measurable.measureNaturally(width: Int, visible: Int): Placeable {
     val tallest = Constraints.fitPrioritizingWidth(
         minWidth = 0,
@@ -376,12 +376,14 @@ private fun Measurable.measureNaturally(width: Int, visible: Int): Placeable {
         minHeight = 0,
         maxHeight = Constraints.Infinity - 1,
     )
-    val naturalHeight = try {
-        maxIntrinsicHeight(width).takeIf { height -> height <= tallest.maxHeight }
-            ?: minIntrinsicHeight(width).takeIf { height -> height <= tallest.maxHeight }
+    val maximum = maxIntrinsicHeightOrNull(width = width)
+    val naturalHeight = when {
+        maximum == null -> visible
+
+        maximum <= tallest.maxHeight -> maximum
+
+        else -> minIntrinsicHeightOrNull(width = width)?.takeIf { height -> height <= tallest.maxHeight }
             ?: tallest.maxHeight
-    } catch (expected: IllegalStateException) {
-        visible
     }
     return measure(tallest.copy(maxHeight = maxOf(a = visible, b = naturalHeight).coerceAtMost(tallest.maxHeight)))
 }

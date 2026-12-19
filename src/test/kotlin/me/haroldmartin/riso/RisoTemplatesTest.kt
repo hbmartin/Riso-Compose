@@ -560,16 +560,32 @@ class RisoTemplatesTest {
         composeRule.runOnIdle { assertEquals(72f, actionHeight.value, PIXEL) }
     }
 
-    private fun assertButtonBelowRowsReachable(reportedHeight: Int) {
+    // An action that reports an infinite height and can't report its minimum height either, since BoxWithConstraints
+    // throws when asked, still gets the tallest height Constraints can hold.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun actionReportingAnInfiniteHeightAroundBoxWithConstraintsKeepsItsButton() {
+        assertButtonBelowRowsReachable(reportedHeight = Constraints.Infinity, inBoxWithConstraints = true)
+    }
+
+    private fun assertButtonBelowRowsReachable(reportedHeight: Int, inBoxWithConstraints: Boolean = false) {
         var confirmed = false
+        val rowsAndButton: @Composable () -> Unit = {
+            Column {
+                repeat(FILLING_ROW_COUNT) { row -> Text("Row $row", modifier = Modifier.height(48.dp)) }
+                RisoButton(onClick = { confirmed = true }, modifier = Modifier.testTag("confirm")) { Text("Confirm") }
+            }
+        }
         showCompactPicker(height = 160.dp) {
             Layout(
                 content = {
-                    Column {
-                        repeat(FILLING_ROW_COUNT) { row -> Text("Row $row", modifier = Modifier.height(48.dp)) }
-                        RisoButton(onClick = { confirmed = true }, modifier = Modifier.testTag("confirm")) {
-                            Text("Confirm")
+                    if (inBoxWithConstraints) {
+                        BoxWithConstraints {
+                            val rowsWidth = maxWidth
+                            Box(modifier = Modifier.widthIn(max = rowsWidth)) { rowsAndButton() }
                         }
+                    } else {
+                        rowsAndButton()
                     }
                 },
                 measurePolicy = ReportedIntrinsicHeight(height = reportedHeight),
