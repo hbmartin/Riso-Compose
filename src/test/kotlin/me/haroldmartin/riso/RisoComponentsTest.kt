@@ -3,7 +3,6 @@ package me.haroldmartin.riso
 import android.util.LongSparseArray
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
-import android.view.autofill.AutofillId
 import android.view.translation.TranslationResponseValue
 import android.view.translation.TranslationSpec
 import android.view.translation.ViewTranslationCallback
@@ -59,6 +58,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -277,6 +277,7 @@ class RisoComponentsTest {
 
     // The label scrolls out above the viewport, leaving the 48dp input box at its top.
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun textFieldKeepsItsLabelWhenOnlyItsBoxIsVisible() {
         assertLabelSpokenOnceWhenScrolled { fieldHeight ->
             SPACE_ABOVE_FIELD.roundToPx() + fieldHeight - 48.dp.roundToPx()
@@ -285,13 +286,31 @@ class RisoComponentsTest {
 
     // Only the top 10dp of the label shows, at the bottom of the viewport, with the input box below it.
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun textFieldKeepsItsLabelWhenOnlyItsLabelIsVisible() {
         assertLabelSpokenOnceWhenScrolled { _ ->
             SPACE_ABOVE_FIELD.roundToPx() - (FORM_HEIGHT - 10.dp).roundToPx()
         }
     }
 
-    private fun assertLabelSpokenOnceWhenScrolled(scrollBy: Density.(fieldHeight: Int) -> Int) {
+    // Only the bottom 8dp of a narrow field's supporting text shows, at the top of the viewport. The text wraps, so it
+    // spans the field's whole width.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun textFieldKeepsItsLabelWhenOnlyItsSupportingTextIsVisible() {
+        assertLabelSpokenOnceWhenScrolled(
+            supportingText = "Count every printed page, including the blank ones",
+            fieldWidth = 160.dp,
+        ) { fieldHeight ->
+            SPACE_ABOVE_FIELD.roundToPx() + fieldHeight - 8.dp.roundToPx()
+        }
+    }
+
+    private fun assertLabelSpokenOnceWhenScrolled(
+        supportingText: String? = null,
+        fieldWidth: Dp = Dp.Unspecified,
+        scrollBy: Density.(fieldHeight: Int) -> Int,
+    ) {
         lateinit var view: View
         val state = TextFieldState()
         val scroll = ScrollState(initial = 0)
@@ -300,7 +319,12 @@ class RisoComponentsTest {
             RisoTheme {
                 Column(modifier = Modifier.height(FORM_HEIGHT).verticalScroll(scroll)) {
                     Spacer(modifier = Modifier.height(SPACE_ABOVE_FIELD))
-                    RisoTextField(state = state, label = "Page count", modifier = Modifier.testTag("field"))
+                    RisoTextField(
+                        state = state,
+                        label = "Page count",
+                        supportingText = supportingText,
+                        modifier = Modifier.width(fieldWidth).testTag("field"),
+                    )
                     Spacer(modifier = Modifier.height(SPACE_ABOVE_FIELD * 2))
                 }
             }
@@ -313,6 +337,9 @@ class RisoComponentsTest {
 
         assertTrue("field isn't visible to accessibility", accessibilityNodeInfo(view, "field").isVisibleToUser)
         assertEquals("empty field's label", 1, spokenLabelCount(view = view, tag = "field", label = "Page count"))
+        if (supportingText != null) {
+            assertEquals("supporting text", 1, spokenLabelCount(view = view, tag = "field", label = supportingText))
+        }
         composeRule.runOnIdle { state.setTextAndPlaceCursorAtEnd("5") }
         assertEquals("filled field's label", 1, spokenLabelCount(view = view, tag = "field", label = "Page count"))
     }
@@ -329,8 +356,8 @@ class RisoComponentsTest {
             }
         }
 
-        val labelId = labelTranslationRequestId(view = view, label = "Page count")
-        translate(view = view, id = labelId, translation = "Nombre de pages")
+        val (labelId, labelRequest) = labelTranslationRequest(view = view, label = "Page count")
+        translate(view = view, id = labelId, request = labelRequest, translation = "Nombre de pages")
         composeRule.onNode(
             SemanticsMatcher.expectValue(SemanticsProperties.TextSubstitution, AnnotatedString("Nombre de pages")),
             useUnmergedTree = true,
@@ -340,7 +367,7 @@ class RisoComponentsTest {
         assertEquals("translated label", 1, spokenLabelCount(view = view, tag = "field", label = "Nombre de pages"))
         assertEquals("original label", 0, spokenLabelCount(view = view, tag = "field", label = "Page count"))
         // Asked again while the translation shows, the label still offers the original for translation.
-        assertEquals("text to translate", "Page count", translationRequests(view)[labelId])
+        assertEquals("text to translate", "Page count", translationRequests(view)[labelId]?.sourceText())
 
         composeRule.runOnIdle { translationCallback(view).onClearTranslation(view) }
         assertEquals("original label after clearing", 1, spokenLabelCount(view = view, tag = "field", label = "Page count"))
@@ -362,11 +389,11 @@ class RisoComponentsTest {
                 )
             }
         }
-        val oldLabelId = labelTranslationRequestId(view = view, label = "Page count")
+        val (oldLabelId, oldLabelRequest) = labelTranslationRequest(view = view, label = "Page count")
         composeRule.onNodeWithTag("field").requestFocus().assertIsFocused()
 
         composeRule.runOnIdle { label.value = "Chapter count" }
-        translate(view = view, id = oldLabelId, translation = "Nombre de pages")
+        translate(view = view, id = oldLabelId, request = oldLabelRequest, translation = "Nombre de pages")
         composeRule.runOnIdle { translationCallback(view).onShowTranslation(view) }
 
         assertEquals("new label", 1, spokenLabelCount(view = view, tag = "field", label = "Chapter count"))
@@ -378,35 +405,39 @@ class RisoComponentsTest {
         composeRule.onNodeWithTag("field").assertIsFocused()
     }
 
-    // The text each node offers for translation, by node id, as Android's view translation asks for it.
-    private fun translationRequests(view: View): Map<Long, String?> = composeRule.runOnIdle {
-        val requests = mutableMapOf<Long, String?>()
+    // Each node's translation request, by node id, as Android's view translation asks the view for them.
+    private fun translationRequests(view: View): Map<Long, ViewTranslationRequest> = composeRule.runOnIdle {
+        val requests = mutableMapOf<Long, ViewTranslationRequest>()
         composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode().selfAndDescendants().forEach { node ->
             val id = node.id.toLong()
             view.onCreateVirtualViewTranslationRequests(
                 longArrayOf(id),
                 intArrayOf(TranslationSpec.DATA_FORMAT_TEXT),
             ) { request ->
-                requests[id] = request.getValue(ViewTranslationRequest.ID_TEXT).text?.toString()
+                requests[id] = request
             }
         }
         requests
     }
 
-    private fun labelTranslationRequestId(view: View, label: String): Long =
-        translationRequests(view).filterValues { text -> text == label }.keys.single()
+    private fun ViewTranslationRequest.sourceText(): String? = getValue(ViewTranslationRequest.ID_TEXT).text?.toString()
 
-    // Hands a translation back to the node with this id, as Android's view translation does once it has one.
-    private fun translate(view: View, id: Long, translation: String) {
+    private fun labelTranslationRequest(view: View, label: String): Pair<Long, ViewTranslationRequest> =
+        translationRequests(view).filterValues { request -> request.sourceText() == label }.toList().single()
+
+    // Answers a request with a translation, as Android's view translation does once it has one: the response carries
+    // the request's own autofill id.
+    private fun translate(view: View, id: Long, request: ViewTranslationRequest, translation: String) {
         composeRule.runOnIdle {
-            val autofillId = AutofillId.create(view, id.toInt())
             val value = TranslationResponseValue.Builder(TranslationResponseValue.STATUS_SUCCESS)
                 .setText(translation)
                 .build()
             val responses = LongSparseArray<ViewTranslationResponse>()
             responses.put(
                 id,
-                ViewTranslationResponse.Builder(autofillId).setValue(ViewTranslationRequest.ID_TEXT, value).build(),
+                ViewTranslationResponse.Builder(request.autofillId)
+                    .setValue(ViewTranslationRequest.ID_TEXT, value)
+                    .build(),
             )
             view.onVirtualViewTranslationResponses(responses)
         }

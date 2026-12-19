@@ -5,8 +5,6 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
@@ -27,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.clearTextSubstitution
@@ -39,6 +38,9 @@ import androidx.compose.ui.semantics.showTextSubstitution
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.textSubstitution
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline. An error shows a
@@ -123,24 +125,21 @@ private fun TextFieldDecoration(
     // An error's supporting text is already announced as the field's error, so don't read it twice.
     val supportingSemantics = if (isError) Modifier.clearAndSetSemantics {} else Modifier
     val translation = remember(label) { label?.let(::LabelTranslation) }
-    // TalkBack names a filled field from its text and adds only the visible text inside it. The drawn label can scroll
-    // out of view while the rest of the field stays visible, so a node covering the whole decoration carries the label.
-    // Keyed on the label: Android sends a translation response to a node's id, so a late response for an old label
-    // finds no node instead of translating the new one. The editor stays outside the key, so it keeps its focus.
-    Box {
-        key(label) { translation?.let { FieldLabelNode(translation = it, modifier = Modifier.matchParentSize()) } }
-        Column {
+    FieldLayout(
+        drawnLabel = {
             if (translation != null) {
                 Text(
                     text = translation.shown,
                     color = contentColor,
                     style = RisoTheme.typography.label,
-                    // The label node announces the label, its translation included, so it's announced once.
+                    // The labelled block announces the label, its translation included, so it's announced once.
                     modifier = Modifier
                         .clearAndSetSemantics {}
                         .padding(bottom = RisoTheme.spacing.extraSmall),
                 )
             }
+        },
+        inputBox = {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -152,17 +151,82 @@ private fun TextFieldDecoration(
             ) {
                 innerTextField()
             }
-            if (supportingText != null) {
-                Text(
-                    text = supportingText,
-                    color = contentColor,
-                    style = RisoTheme.typography.supporting,
-                    modifier = supportingSemantics.padding(top = RisoTheme.spacing.extraSmall),
-                )
+        },
+        // Keyed on the label: Android sends a translation response to a node's id, so a late response for an old
+        // label finds no node instead of translating the new one. The input box stays outside, so it keeps its focus.
+        labelledBlock = {
+            key(label) {
+                LabelledBlock(translation) {
+                    if (supportingText != null) {
+                        Text(
+                            text = supportingText,
+                            color = contentColor,
+                            style = RisoTheme.typography.supporting,
+                            modifier = supportingSemantics.padding(top = RisoTheme.spacing.extraSmall),
+                        )
+                    }
+                }
             }
+        },
+    )
+}
+
+// Lays the field out like a Column: the drawn label, the input box, then the supporting text, which sits inside the
+// labelled block. The block covers the whole field, so its label stays visible to accessibility while any part of the
+// field is on screen.
+@Composable
+private fun FieldLayout(
+    drawnLabel: @Composable () -> Unit,
+    inputBox: @Composable () -> Unit,
+    labelledBlock: @Composable () -> Unit,
+) {
+    Layout(contents = listOf(labelledBlock, drawnLabel, inputBox)) { (blockNodes, labelNodes, boxNodes), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val labels = labelNodes.map { node -> node.measure(loose) }
+        val boxes = boxNodes.map { node -> node.measure(loose.below(labels.sumOf { label -> label.height })) }
+        val rows = labels + boxes
+        val tops = rows.runningFold(initial = 0) { top, row -> top + row.height }
+        // The block starts at the field's top and puts the supporting text below the label and input box.
+        val blockConstraints = Constraints(
+            minWidth = constraints.constrainWidth(rows.maxOfOrNull { row -> row.width } ?: 0),
+            maxWidth = constraints.maxWidth,
+            minHeight = constraints.constrainHeight(tops[rows.size]),
+            maxHeight = constraints.maxHeight,
+        )
+        val blocks = blockNodes.map { node -> node.measure(blockConstraints) }
+        layout(
+            width = blocks.maxOfOrNull { block -> block.width } ?: blockConstraints.minWidth,
+            height = blocks.maxOfOrNull { block -> block.height } ?: blockConstraints.minHeight,
+        ) {
+            blocks.forEach { block -> block.placeRelative(x = 0, y = 0) }
+            rows.forEachIndexed { index, row -> row.placeRelative(x = 0, y = tops[index]) }
         }
     }
 }
+
+// The field's label for accessibility, holding the supporting text. Compose drops a node from accessibility when later
+// siblings cover all of it, but never because of its own children, so the label stays while only the supporting text
+// shows. Measured with the label and input box's height as its minimum height, it places its content below it.
+@Composable
+private fun LabelledBlock(translation: LabelTranslation?, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = translation?.let(Modifier::labelSemantics) ?: Modifier) { nodes, constraints ->
+        val top = constraints.minHeight
+        val placeables = nodes.map { node ->
+            node.measure(constraints.copy(minWidth = 0, minHeight = 0).below(top))
+        }
+        val tops = placeables.runningFold(initial = top) { y, placeable -> y + placeable.height }
+        layout(
+            width = constraints.constrainWidth(placeables.maxOfOrNull { placeable -> placeable.width } ?: 0),
+            height = constraints.constrainHeight(tops[placeables.size]),
+        ) {
+            placeables.forEachIndexed { index, placeable -> placeable.placeRelative(x = 0, y = tops[index]) }
+        }
+    }
+}
+
+// What's left of these constraints below a given height, like a Column gives each child.
+private fun Constraints.below(height: Int): Constraints =
+    if (hasBoundedHeight) copy(maxHeight = (maxHeight - height).coerceAtLeast(minHeight)) else this
 
 // A label and Android's view translation of it: the translated text, once it arrives, and whether it's shown.
 private class LabelTranslation(val label: String) {
@@ -174,14 +238,8 @@ private class LabelTranslation(val label: String) {
         get() = substitution?.takeIf { isShowing } ?: label
 }
 
-// The field's label for accessibility. It takes Android's view translation itself, and both the drawn label and the
-// label TalkBack reads follow it. A Compose Text that took the translation would draw it but keep announcing the
-// original.
-@Composable
-private fun FieldLabelNode(translation: LabelTranslation, modifier: Modifier = Modifier) {
-    Spacer(modifier = modifier.labelSemantics(translation))
-}
-
+// The label node takes Android's view translation itself, and both the drawn label and the label TalkBack reads
+// follow it. A Compose Text that took the translation would draw it but keep announcing the original.
 private fun Modifier.labelSemantics(translation: LabelTranslation): Modifier {
     // Read while composing, so showing or clearing the translation recomposes and refreshes these semantics.
     val shown = translation.shown
