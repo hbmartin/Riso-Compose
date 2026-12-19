@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.clearTextSubstitution
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.getTextLayoutResult
 import androidx.compose.ui.semantics.isShowingTextSubstitution
 import androidx.compose.ui.semantics.semantics
@@ -27,7 +26,11 @@ import androidx.compose.ui.text.TextLayoutResult
 // The label's semantics, on the node that holds the whole field. TalkBack reads a content description before text and
 // then skips the node's children, so while the label's translation shows, the description carries the supporting text
 // as it shows too. An error's supporting text is already announced as the field's error, so it's left out.
-internal fun Modifier.labelSemantics(label: TextTranslation?, supporting: TextTranslation?, isError: Boolean): Modifier {
+internal fun Modifier.labelSemantics(
+    label: TextTranslation?,
+    supporting: TextTranslation?,
+    isError: Boolean,
+): Modifier {
     if (label == null) return this
     val description = listOfNotNull(label.shown, supporting?.takeUnless { isError }?.shown)
     return semantics(properties = label.translatableSemantics(description = description.joinToString(", ")))
