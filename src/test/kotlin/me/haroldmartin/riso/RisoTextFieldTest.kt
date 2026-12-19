@@ -14,12 +14,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -28,8 +30,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
@@ -62,6 +67,25 @@ private const val TALLEST_BESIDE_A_NARROW_WIDTH = 262_142
 class RisoTextFieldTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun focusedEditReplacesTheSelectionAfterTheLabelChanges() {
+        val label = mutableStateOf("Page")
+        val selection = TextRange(1, 3)
+        val state = TextFieldState(initialText = "1234", initialSelection = selection)
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(state = state, label = label.value, modifier = Modifier.testTag("field"))
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.requestFocus().assertIsFocused()
+        composeRule.runOnIdle { label.value = "Chapter" }
+        field.assertIsFocused()
+        composeRule.runOnIdle { assertEquals(selection, state.selection) }
+        field.performTextInput("5")
+        composeRule.runOnIdle { assertEquals("154", state.text.toString()) }
+    }
 
     @Test
     fun textFieldEditsStateAndAnnouncesError() {
