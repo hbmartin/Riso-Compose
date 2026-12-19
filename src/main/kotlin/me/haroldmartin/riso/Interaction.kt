@@ -1,12 +1,14 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -37,15 +39,17 @@ internal fun Modifier.risoClickable(
     outline: Shape? = null,
     onClick: () -> Unit,
 ): Modifier {
-    val source = remember { MutableInteractionSource() }
-    val focused = source.collectIsFocusedAsState()
-    val clickable = risoFocusRing(outline) { focused.value }.clickable(
-        interactionSource = source,
-        indication = null,
-        enabled = enabled,
-        role = role,
-        onClick = onClick,
-    )
+    // A parent can request focus before an interaction collector starts. Observe the target directly.
+    var isFocused by remember { mutableStateOf(false) }
+    val clickable = onFocusChanged { isFocused = it.isFocused }
+        .risoFocusRing(outline) { isFocused }
+        .clickable(
+            interactionSource = null,
+            indication = null,
+            enabled = enabled,
+            role = role,
+            onClick = onClick,
+        )
     val borders = RisoTheme.borders
     return if (outline != null) clickable else clickable.ringRoom(depth = borders.ringWidth() + borders.haloWidth())
 }
