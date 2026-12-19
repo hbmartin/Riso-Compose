@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -245,7 +246,8 @@ private fun ScaffoldPane(scroll: Boolean, content: @Composable () -> Unit) {
  * [RisoLayoutTokens.dialogMaxWidth], and [RisoLayoutTokens.dialogHeightFraction] of its height. A tap outside its
  * outline calls [onDismissRequest]. The panes take the height the title and actions leave. When a small dialog can't
  * fit everything, the panes keep at least [RisoLayoutTokens.minimumTouchTarget] of height and the whole dialog scrolls,
- * so every action stays reachable. Each action gets at most the dialog's visible height.
+ * so every action stays reachable. Each action is as tall as its content, and one that fills the height it's given
+ * gets the dialog's visible height.
  *
  * @param onDismissRequest Called when the user dismisses the dialog, including by tapping outside it.
  * @param title The dialog's title.
@@ -324,14 +326,12 @@ private fun PickerBody(title: @Composable () -> Unit, panes: @Composable () -> U
             .padding(gap)
             .verticalScroll(state = rememberScrollState(), overscrollEffect = null),
     ) { (titleNodes, paneNodes, actionNodes), constraints ->
-        // The scroll leaves its viewport's height as the minimum. Only the panes can be taller: the title and each
-        // action get at most the viewport, so no action can crowd the others out.
+        // The scroll leaves its viewport's height as the minimum.
         val viewport = constraints.minHeight
         val width = constraints.maxWidth
-        val withinViewport = Constraints(maxWidth = width, maxHeight = viewport)
-        val titlePlaceables = titleNodes.map { node -> node.measure(withinViewport) }
+        val titlePlaceables = titleNodes.map { node -> node.measureNaturally(width = width, viewport = viewport) }
         val actionLines = wrapActions(
-            placeables = actionNodes.map { node -> node.measure(withinViewport) },
+            placeables = actionNodes.map { node -> node.measureNaturally(width = width, viewport = viewport) },
             width = width,
             gap = actionGap.roundToPx(),
         )
@@ -354,6 +354,18 @@ private fun PickerBody(title: @Composable () -> Unit, panes: @Composable () -> U
             }
         }
     }
+}
+
+// Measures a title or an action as tall as its content, which the body scrolls to when it doesn't fit. Content that
+// fills the height it's given gets the viewport, so it can't push the rest out of reach. Content that can't report
+// its height, such as a lazy list or BoxWithConstraints, gets the viewport too.
+private fun Measurable.measureNaturally(width: Int, viewport: Int): Placeable {
+    val naturalHeight = try {
+        maxIntrinsicHeight(width)
+    } catch (expected: IllegalStateException) {
+        viewport
+    }
+    return measure(Constraints(maxWidth = width, maxHeight = maxOf(a = viewport, b = naturalHeight)))
 }
 
 // Actions wrapped into lines: each line holds as many as fit side by side and is aligned to the end. The offsets are
