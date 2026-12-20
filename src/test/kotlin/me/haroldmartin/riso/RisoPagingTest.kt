@@ -132,19 +132,35 @@ class RisoPagingTest {
     }
 
     @Test
-    fun modifierKeysDoNotTriggerPaging() {
+    fun ctrlPageKeysAndModifiedVolumeKeysPassThroughWithoutPaging() {
         showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
 
         composeRule.onNodeWithTag("focus").performKeyInput {
             withKeyDown(Key.CtrlLeft) { pressKey(Key.PageDown) }
             withKeyDown(Key.AltLeft) { pressKey(Key.VolumeDown) }
             withKeyDown(Key.ShiftLeft) { pressKey(Key.VolumeDown) }
+            withKeyDown(Key.MetaLeft) { pressKey(Key.VolumeDown) }
         }
         composeRule.waitForIdle()
 
         assertEquals(0, state.value)
-        assertTrue(Key.PageDown in passedThrough)
-        assertTrue(Key.VolumeDown in passedThrough)
+        assertEquals(2, passedThrough.count { it == Key.PageDown })
+        assertEquals(6, passedThrough.count { it == Key.VolumeDown })
+    }
+
+    // verticalScroll only leaves Page Up and Page Down alone with Ctrl, so passing these on would scroll a raw viewport.
+    @Test
+    fun pageKeysWithShiftAltOrMetaStillMoveOnePage() {
+        showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
+
+        pressWith(modifier = Key.ShiftLeft, key = Key.PageDown)
+        assertEquals(step, state.value)
+        pressWith(modifier = Key.AltLeft, key = Key.PageDown)
+        assertEquals(step * 2, state.value)
+        pressWith(modifier = Key.MetaLeft, key = Key.PageUp)
+        assertEquals(step, state.value)
+        assertFalse(Key.PageDown in passedThrough)
+        assertFalse(Key.PageUp in passedThrough)
     }
 
     @Test
@@ -511,6 +527,11 @@ class RisoPagingTest {
 
     private fun press(key: Key) {
         composeRule.onNodeWithTag("focus").performKeyInput { pressKey(key) }
+        composeRule.waitForIdle()
+    }
+
+    private fun pressWith(modifier: Key, key: Key) {
+        composeRule.onNodeWithTag("focus").performKeyInput { withKeyDown(modifier) { pressKey(key) } }
         composeRule.waitForIdle()
     }
 }

@@ -43,8 +43,9 @@ import kotlin.math.roundToInt
  * component.
  *
  * @property keys Whether Page Up and Page Down, and Volume Up and Volume Down, move one page while focus is inside the
- * component. A volume key that can't move the content any further passes through, so it still changes the volume. When
- * false, Page Up and Page Down keep Compose's default scrolling and volume keys always pass through.
+ * component. A volume key that can't move the content any further passes through, so it still changes the volume. Ctrl
+ * with any of these keys, and Shift, Alt or Meta with a volume key, pass through as shortcuts. When false, Page Up and
+ * Page Down keep Compose's default scrolling and volume keys always pass through.
  * @property snap Whether drags, flings, page keys and scaffold page buttons settle on page boundaries instead of moving
  * by raw offsets or stopping anywhere. Settling is instant, and a fling that cannot move the content any further passes
  * its velocity to an enclosing scroll.
@@ -233,7 +234,7 @@ internal class PageKeyHandler(private val state: ScrollState, private val scope:
 
     // A key that can't move the content goes on to the system, so the volume keys still change the volume.
     private fun press(event: KeyEvent, isForward: Boolean, overlap: Int, snap: Boolean): Boolean {
-        if (hasModifierKeys(event)) return false
+        if (isShortcut(event)) return false
         val isMovable = if (isForward) state.canScrollForward else state.canScrollBackward
         if (isMovable) {
             movingKeys = movingKeys + event.key
@@ -252,9 +253,12 @@ internal class PageKeyHandler(private val state: ScrollState, private val scope:
         return isMoving
     }
 
-    private fun hasModifierKeys(event: KeyEvent): Boolean {
-        val hasSystemModifier = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
-        return hasSystemModifier || event.isShiftPressed
+    // Shortcuts pass on: Ctrl with any paging key, and Shift, Alt or Meta with a volume key. verticalScroll only leaves
+    // Page Up and Page Down alone with Ctrl, so passing them on with another modifier would scroll a raw viewport.
+    private fun isShortcut(event: KeyEvent): Boolean {
+        if (event.isCtrlPressed) return true
+        val isPageKey = event.key == Key.PageDown || event.key == Key.PageUp
+        return !isPageKey && (event.isAltPressed || event.isMetaPressed || event.isShiftPressed)
     }
 }
 
