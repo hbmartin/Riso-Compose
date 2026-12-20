@@ -41,6 +41,9 @@ public enum class RisoGlyphs {
 
     /** A stroked circle around an exclamation mark, for a field in error. */
     Error,
+
+    /** Three filled dots in a row, for a control that opens a dialog or another screen, such as a [RisoActionRow]. */
+    Ellipsis,
 }
 
 /**
@@ -70,6 +73,7 @@ public fun RisoGlyph(
             RisoGlyphs.DisclosureCollapsed -> drawDisclosure(color = color, isExpanded = false)
             RisoGlyphs.DisclosureExpanded -> drawDisclosure(color = color, isExpanded = true)
             RisoGlyphs.Error -> drawError(color = color, strokeWidth = strokePx)
+            RisoGlyphs.Ellipsis -> drawEllipsis(color = color)
         }
     }
 }
@@ -78,6 +82,9 @@ public fun RisoGlyph(
 private const val NEAR_EDGE = 0.2f
 private const val CENTER = 0.5f
 private const val FAR_EDGE = 0.8f
+
+// The radius of each ellipsis dot, as a fraction of the canvas's smaller side.
+private const val DOT_RADIUS = 0.1f
 
 private fun DrawScope.fraction(x: Float, y: Float): Offset = Offset(x = size.width * x, y = size.height * y)
 
@@ -155,6 +162,14 @@ private fun DrawScope.drawDisclosure(color: Color, isExpanded: Boolean) {
     }
     path.close()
     drawPath(path = path, color = color, style = Fill)
+}
+
+// The dots sit where the arrow and close strokes start, end and cross, so the three marks share a width.
+private fun DrawScope.drawEllipsis(color: Color) {
+    val radius = size.minDimension * DOT_RADIUS
+    listOf(NEAR_EDGE, CENTER, FAR_EDGE).forEach { x ->
+        drawCircle(color = color, radius = radius, center = fraction(x = x, y = CENTER))
+    }
 }
 
 @Suppress("MagicNumber")

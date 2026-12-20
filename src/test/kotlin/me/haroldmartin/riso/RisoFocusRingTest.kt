@@ -202,6 +202,18 @@ class RisoFocusRingTest {
     @Test
     fun fillingLabelKeepsBothBandsClearInRtl() = checkRowEdges(LayoutDirection.Rtl, weighted = false)
 
+    // An end mark moves the ellipsis to the far edge, where it must stay clear of the ring too.
+    @Test
+    fun actionRowWithAnEndMarkShowsRingAlongItsEdgeInRtl() {
+        assertRingFollowsFocus(ring = EDGE_RING) { modifier ->
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                RisoActionRow(onClick = {}, modifier = modifier.width(180.dp), markPosition = RisoMarkPosition.End) {
+                    Text("Pattern", modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+
     private fun checkRowEdges(direction: LayoutDirection, weighted: Boolean) {
         borders.value = RisoBorders(standard = 2.dp, strong = 3.dp)
         val focus = showFocusable(host = Color.White) { modifier ->

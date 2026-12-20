@@ -52,7 +52,8 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   primary constructor property with `@property`.
 - Theme tokens are data classes, so adding a field is a breaking change: note it in the release, and give it a default.
   Control mark sizes belong in `RisoLayoutTokens`.
-- Scrolling containers take a `RisoPaging` parameter and scroll with the internal `pagedVerticalScroll`.
+- Scrolling containers take a `RisoPaging` parameter and scroll with the internal `pagedVerticalScroll`. Callers get
+  the same behavior from the public `Modifier.risoVerticalScroll`, which only delegates to it.
 - Public state belongs to callers. Components take a value and a change callback; only presentational disclosure
   (`RisoExpandableSection`'s convenience overload) keeps its own state.
 - Interactive components use the internal `risoClickable` (no ripple; a static focus ring drawn inside the bounds), keep
