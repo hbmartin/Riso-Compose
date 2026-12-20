@@ -94,7 +94,7 @@ public fun RisoDisclosureRow(
                 }
             }
         },
-        leading = { RisoDisclosure(expanded = expanded, color = color) },
+        mark = { RisoDisclosure(expanded = expanded, color = color) },
         modifier = modifier,
         enabled = enabled,
         verticalPadding = RisoTheme.spacing.small,

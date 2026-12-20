@@ -18,6 +18,10 @@ public final class me/haroldmartin/riso/OptionsKt {
 	public static final fun RisoOptionGroup (Ljava/util/List;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLjava/lang/String;Lme/haroldmartin/riso/RisoPaging;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
+public final class me/haroldmartin/riso/RisoActionRowKt {
+	public static final fun RisoActionRow (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLme/haroldmartin/riso/RisoMarkPosition;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+}
+
 public final class me/haroldmartin/riso/RisoBorders {
 	public static final field $stable I
 	public fun <init> ()V
@@ -119,6 +123,7 @@ public final class me/haroldmartin/riso/RisoGlyphs : java/lang/Enum {
 	public static final field Close Lme/haroldmartin/riso/RisoGlyphs;
 	public static final field DisclosureCollapsed Lme/haroldmartin/riso/RisoGlyphs;
 	public static final field DisclosureExpanded Lme/haroldmartin/riso/RisoGlyphs;
+	public static final field Ellipsis Lme/haroldmartin/riso/RisoGlyphs;
 	public static final field Error Lme/haroldmartin/riso/RisoGlyphs;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lme/haroldmartin/riso/RisoGlyphs;
@@ -182,6 +187,14 @@ public final class me/haroldmartin/riso/RisoLayoutTokens {
 	public final fun getTwoPaneMinimumHeight-D9Ej5fM ()F
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class me/haroldmartin/riso/RisoMarkPosition : java/lang/Enum {
+	public static final field End Lme/haroldmartin/riso/RisoMarkPosition;
+	public static final field Start Lme/haroldmartin/riso/RisoMarkPosition;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lme/haroldmartin/riso/RisoMarkPosition;
+	public static fun values ()[Lme/haroldmartin/riso/RisoMarkPosition;
 }
 
 public final class me/haroldmartin/riso/RisoPaging {
@@ -350,6 +363,10 @@ public final class me/haroldmartin/riso/RisoTypography {
 	public final fun getTitle ()Landroidx/compose/ui/text/TextStyle;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class me/haroldmartin/riso/ScrollingKt {
+	public static final fun risoVerticalScroll (Landroidx/compose/ui/Modifier;Landroidx/compose/foundation/ScrollState;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)Landroidx/compose/ui/Modifier;
 }
 
 public final class me/haroldmartin/riso/SelectionsKt {

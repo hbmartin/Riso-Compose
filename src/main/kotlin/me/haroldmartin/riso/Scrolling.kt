@@ -6,6 +6,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 
+/**
+ * Scrolls vertically by pages, the way Riso's own scrolling containers do. Use it in place of `verticalScroll` for
+ * content you scroll yourself, such as a form in a [RisoPickerDialog] pane or a [RisoScaffold] pane when
+ * `scrollPanes` is `false`.
+ *
+ * [paging] decides how keys, drags and flings move the content. There is no overscroll effect, since an e-ink display
+ * can't animate one. Inside another paged scroll, such as the picker body or a scaffold pane, a paging key that can't
+ * move this content moves the enclosing one, and a fling stopped at this content's end passes its velocity on.
+ *
+ * Lazy lists don't page: a `LazyColumn` keeps Compose's standard scrolling.
+ *
+ * @param state The scroll position, usually from `rememberScrollState()`.
+ * @param paging How the content moves by pages.
+ */
+@Composable
+public fun Modifier.risoVerticalScroll(state: ScrollState, paging: RisoPaging = RisoPaging()): Modifier =
+    pagedVerticalScroll(state = state, paging = paging)
+
 // FlowRow leaves out the rows that don't fit a bounded height, so scroll within that height instead. A scroll container
 // can't take an unbounded height, as inside a scrolling pane, so there it gets a finite one it never fills: it is then
 // exactly as tall as its content and has nothing to scroll.

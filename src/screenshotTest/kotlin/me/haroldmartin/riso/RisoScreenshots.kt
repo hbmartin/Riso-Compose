@@ -121,6 +121,17 @@ private fun Disclosure() = Gallery {
     }
 }
 
+// Action rows beside a checkbox row, so the start mark's alignment with other rows shows.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun ActionRows() = Gallery {
+    RisoCheckboxRow(checked = true, onCheckedChange = {}) { Text("Wrap edges") }
+    RisoActionRow(onClick = {}) { Text("Pattern: Glider") }
+    RisoActionRow(onClick = {}, markPosition = RisoMarkPosition.End) { Text("Rule: B3/S23") }
+    RisoActionRow(onClick = {}, enabled = false) { Text("Calendars") }
+}
+
 @PreviewTest
 @RisoPreviews
 @Composable

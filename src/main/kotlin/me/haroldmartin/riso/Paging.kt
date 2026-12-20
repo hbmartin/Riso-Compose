@@ -40,9 +40,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * How a scrolling Riso component moves by whole pages. E-ink displays redraw a whole page more cleanly than a
- * continuous scroll. A page is the visible height less [overlap]. Paging only acts when the content is taller than the
- * component.
+ * How a scrolling Riso component, or content scrolled with [risoVerticalScroll], moves by whole pages. E-ink displays
+ * redraw a whole page more cleanly than a continuous scroll. A page is the visible height less [overlap]. Paging only
+ * acts when the content is taller than the component.
  *
  * @property keys Whether Page Up and Page Down, and Volume Up and Volume Down, move one page while focus is inside the
  * component. A volume key that can't move the content any further passes through, so it still changes the volume. Ctrl

@@ -6,12 +6,30 @@ Riso is a Jetpack Compose design system for e-ink displays. It is vendor-neutral
 
 ```kotlin
 dependencies {
-    implementation("me.haroldmartin:riso-compose:0.2.0")
+    implementation("me.haroldmartin:riso-compose:0.3.0")
 }
 ```
 
-Riso exposes Compose UI, Foundation and Material 3 as API dependencies. It requires `compileSdk` 37.1 or later and
-`minSdk` 24 or later, the minimum its Compose dependencies declare.
+Riso exposes Compose UI, Foundation and Material 3 as API dependencies, at the versions in Compose BOM 2026.12.00
+(Compose 1.13.1). Gradle resolves an older BOM in your app up to those versions, so use that BOM or a later one.
+Compose 1.13.1 requires `compileSdk` 37.1 or later and `minSdk` 24 or later. With AGP 9, set the minor API level in
+the `compileSdk` block:
+
+```kotlin
+android {
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
+    defaultConfig {
+        minSdk = 24
+    }
+}
+```
+
+Riso is built with AGP 9.5.3 and Kotlin 2.5.0, with the matching Compose compiler plugin. If your build fails on a
+version conflict, compare against those.
 
 ## Principles
 
@@ -20,7 +38,7 @@ Riso exposes Compose UI, Foundation and Material 3 as API dependencies. It requi
 - Components draw no ripple, elevation, shadow, or authored transition animation, and dialogs open and close without
   the platform's window animation. Keyboard and D-pad focus is a static
   black and white ring inside the control. Outlined controls inset the ring past the outline. Borderless
-  controls use square corners. Selection and disclosure rows reserve a ring on each horizontal edge, even
+  controls use square corners. Selection, disclosure and action rows reserve a ring on each horizontal edge, even
   with filling labels. The gap after the mark shrinks only in a row too short for the touch target and both rings,
   to give labels more width there, so labels in an ordinary column start together.
   Links are at least 48dp wide, and wrap inside the ring when the text fits the available height. Otherwise they use
@@ -63,15 +81,15 @@ error either way.
 
 ## Components
 
-- Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`
+- Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`
 - Selection: `RisoCheckboxRow`, `RisoSwitchRow`, `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`
 - Forms: `RisoTextField` (backed by `TextFieldState`), `RisoStepper`, `RisoColorChooser`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosureRow`
 - Glyphs: `RisoGlyph` with `RisoGlyphs.ArrowUp`, `ArrowDown`, `Close`, `Check`, `DisclosureCollapsed`,
-  `DisclosureExpanded`, `Error`
+  `DisclosureExpanded`, `Error`, `Ellipsis`
 - Templates: `RisoScaffold`, `RisoDialog`, `RisoPickerDialog`, `RisoAdaptivePaneLayout`
-- Utilities: `RisoHideSystemBars()` for full-screen dialogs, `RisoPaletteColor.random(except)` for resolving a
-  `RisoColorChoice.Random`
+- Utilities: `Modifier.risoVerticalScroll` for paging content you scroll yourself, `RisoHideSystemBars()` for
+  full-screen dialogs, `RisoPaletteColor.random(except)` for resolving a `RisoColorChoice.Random`
 
 Adaptive templates default to `RisoLayoutMode.Auto` and can be forced to `SinglePane` or `TwoPane`. Callers own the
 active pane and all navigation state. A pane hidden in single-pane mode keeps only its `rememberSaveable` state, such as
@@ -80,7 +98,32 @@ the scaffold's scroll position, so hoist anything else it must keep.
 `RisoScaffold` docks its action at the bottom end, below the panes, so pane content never sits underneath it. Each
 pane stacks its children with `RisoTheme.spacing.extraLarge` (32dp by default) between them, so wrap children in a
 `Column` of your own for tighter groups. It scrolls each pane by default; pass `scrollPanes = false` when a pane scrolls
-itself, for example with a `LazyColumn`.
+itself, for example with a `LazyColumn`. Paging, page buttons and pane scrolling are independent settings:
+
+```kotlin
+// Page keys and snapping, without the page buttons.
+RisoScaffold(primaryPane = { Settings() }, pageButtons = false)
+
+// Compose's standard keys and flings. The page buttons still appear, and each moves exactly one page.
+RisoScaffold(primaryPane = { Settings() }, paging = RisoPaging.Disabled)
+
+// The pane scrolls itself, so paging and pageButtons have no effect. A lazy list doesn't page.
+RisoScaffold(primaryPane = { LazyColumn { items(rows) { row -> RowItem(row) } } }, scrollPanes = false)
+```
+
+Pass both `pageButtons = false` and `paging = RisoPaging.Disabled` for plain Compose scrolling. To keep paging in a
+pane you scroll yourself, use [`Modifier.risoVerticalScroll`](#paging).
+
+Use `RisoActionRow` for a row that opens a dialog or another screen, such as a `RisoPickerDialog`. It shows an ellipsis
+and is announced as a button. A `RisoDisclosureRow` tells accessibility services that it expands in place, so keep it
+for content that opens below the row. Pass `markPosition = RisoMarkPosition.End` to put the ellipsis at the row's far
+end. The default, `Start`, lines labels up with checkbox and radio rows.
+
+```kotlin
+RisoActionRow(onClick = { showPatterns = true }) {
+    Text("Pattern: ${pattern.name}")
+}
+```
 
 Use `RisoDialog` for custom titles, scrolling footers or other controls. Back and outside taps request
 dismissal. The caller controls visibility. The surface provides a finite area within the theme's window
@@ -103,7 +146,9 @@ first, then the emphasized confirm button. The buttons stack when their labels n
 calls its own callback. Back and outside taps call `onDismissRequest`. In every case the caller decides
 when to close the picker.
 
-Give each pane its own scrolling content, such as a lazy list or a scrolling form. The picker reserves at
+Each pane gets a fixed height from the picker, so don't size it yourself. Give it its own scrolling
+content: `Modifier.risoVerticalScroll` pages a form like the rest of Riso, while a lazy list scrolls
+continuously, because lazy lists don't page. The picker's `paging` covers only its body. The picker reserves at
 least one touch target of height for the panes. If the title, panes, buttons and padding exceed the
 available height, the whole body scrolls so every section is reachable. `Auto` uses the available pane area.
 
@@ -146,7 +191,8 @@ the scaffold's panes, the picker body, `RisoColorChooser` and `RisoOptionGroup`.
 - The scaffold shows previous and next page buttons at the bottom end of a pane when the pane is tall enough to keep at
   least one touch target of content above them and wide enough to fit them. When it has room, the pane reserves space
   for the buttons so content doesn't move when they appear, and shows them while its content overflows that remaining
-  space. Pass `pageButtons = false` to leave them out (independently of `paging = RisoPaging.Disabled`).
+  space. Pass `pageButtons = false` to leave them out (independently of `paging = RisoPaging.Disabled`). With
+  `RisoPaging.Disabled` they still appear, and each moves exactly one page without snapping.
 
 ```kotlin
 RisoScaffold(
@@ -155,6 +201,19 @@ RisoScaffold(
 )
 
 RisoOptionGroup(options, selected, onSelectionChange, paging = RisoPaging.Disabled, optionLabel = { it.name })
+```
+
+To page content you scroll yourself, such as a form in a picker pane or a scaffold pane with `scrollPanes = false`,
+use `Modifier.risoVerticalScroll` in place of `verticalScroll`. It takes the same `paging` settings and draws no
+overscroll effect. Inside another paged scroll, a paging key that can't move the inner content moves the enclosing one.
+Lazy lists don't page: a `LazyColumn` keeps Compose's standard scrolling.
+
+```kotlin
+Column(Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState())) {
+    patterns.forEach { pattern ->
+        RisoChoiceButton(selected = pattern == selected, onClick = { onSelect(pattern) }) { Text(pattern.name) }
+    }
+}
 ```
 
 The vocabulary used throughout the API is defined in [GLOSSARY.md](GLOSSARY.md). API docs for the latest release

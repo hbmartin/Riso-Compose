@@ -44,7 +44,7 @@ _Avoid_: panel, box
 A **Surface** with default styling.
 
 **Glyph**:
-A vector mark that Riso draws itself, such as an arrow, close mark, check or **Disclosure**.
+A vector mark that Riso draws itself, such as an arrow, close mark, check, ellipsis or **Disclosure**.
 _Avoid_: icon
 
 **Disclosure**:
@@ -54,6 +54,12 @@ _Avoid_: chevron, caret
 **Expandable section**:
 An outlined block whose content is revealed through its **Disclosure** row.
 _Avoid_: accordion, collapsible
+
+**Action row**:
+A full-width row that opens a dialog or another screen, such as a **Picker dialog**, marked with an ellipsis **Glyph**
+before its content or at its far end. It is announced as a button, never as expanded or collapsed, which sets it apart
+from a **Disclosure** row.
+_Avoid_: launcher, navigation row
 
 **Option group**:
 A labeled set of mutually exclusive choice buttons.
