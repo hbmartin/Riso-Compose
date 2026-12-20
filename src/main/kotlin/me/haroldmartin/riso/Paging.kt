@@ -40,9 +40,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * How a scrolling Riso component, or content scrolled with [risoVerticalScroll], moves by whole pages. E-ink displays
- * redraw a whole page more cleanly than a continuous scroll. A page is the visible height less [overlap]. Paging only
- * acts when the content is taller than the component.
+ * How a scrolling Riso component, or content scrolled with [Modifier.risoVerticalScroll][risoVerticalScroll], moves by
+ * whole pages. E-ink displays redraw a whole page more cleanly than a continuous scroll. A page is the visible height
+ * less [overlap]. Paging only acts when the content is taller than the component.
  *
  * @property keys Whether Page Up and Page Down, and Volume Up and Volume Down, move one page while focus is inside the
  * component. A volume key that can't move the content any further passes through, so it still changes the volume. Ctrl
@@ -84,6 +84,7 @@ private const val PAGE_KEYS_TRAVERSAL_KEY = "me.haroldmartin.riso.PageKeys"
 internal fun Modifier.pagedVerticalScroll(
     state: ScrollState,
     paging: RisoPaging,
+    enabled: Boolean = true,
     keyHandler: PageKeyHandler? = null,
 ): Modifier {
     val overlap = paging.overlapPx()
@@ -92,11 +93,17 @@ internal fun Modifier.pagedVerticalScroll(
     val scope = rememberCoroutineScope()
     val isHandlerOwned = keyHandler == null
     val resolved = remember(state, scope, keyHandler) { keyHandler ?: PageKeyHandler(state = state, scope = scope) }
-    return verticalScroll(state = state, overscrollEffect = null, flingBehavior = fling) then PageKeysElement(
+    return verticalScroll(
+        state = state,
+        enabled = enabled,
+        overscrollEffect = null,
+        flingBehavior = fling,
+    ) then PageKeysElement(
         state = state,
         handler = resolved,
         overlap = overlap,
-        isKeysEnabled = paging.keys,
+        isScrollEnabled = enabled,
+        isKeysEnabled = enabled && paging.keys,
         isSnapping = paging.snap,
         isHandlerOwned = isHandlerOwned,
     )
@@ -163,6 +170,7 @@ internal fun Modifier.pageKeys(state: ScrollState, paging: RisoPaging, handler: 
         state = state,
         handler = resolved,
         overlap = overlap,
+        isScrollEnabled = true,
         isKeysEnabled = true,
         isSnapping = paging.snap,
         isHandlerOwned = isHandlerOwned,
@@ -173,6 +181,7 @@ private data class PageKeysElement(
     val state: ScrollState,
     val handler: PageKeyHandler,
     val overlap: Int,
+    val isScrollEnabled: Boolean,
     val isKeysEnabled: Boolean,
     val isSnapping: Boolean,
     val isHandlerOwned: Boolean,
@@ -190,6 +199,7 @@ private data class PageKeysElement(
     override fun InspectorInfo.inspectableProperties() {
         name = "pageKeys"
         properties["overlap"] = overlap
+        properties["enabled"] = isScrollEnabled
         properties["keys"] = isKeysEnabled
         properties["snap"] = isSnapping
     }
@@ -222,9 +232,18 @@ private class PageKeysNode(initial: PageKeysElement) :
         config.isKeysEnabled &&
             config.handler.onKey(event = event, overlap = config.overlap, snap = config.isSnapping) -> true
 
-        !config.isKeysEnabled && config.state.maxValue > 0 -> false
+        config.isScrollEnabled && !config.isKeysEnabled && config.state.maxValue > 0 -> false
 
-        else -> findNearestAncestor()?.handleOrDelegate(event) == true
+        // Only Page Up and Page Down (without Ctrl) are swallowed by verticalScroll; volume keys and all other keys
+        // bubble naturally through Compose's key input chain without skipping intermediate handlers.
+        isDelegatedPageKey(event) -> findNearestAncestor()?.handleOrDelegate(event) == true
+
+        else -> false
+    }
+
+    private fun isDelegatedPageKey(event: KeyEvent): Boolean {
+        val isPageKey = event.key == Key.PageDown || event.key == Key.PageUp
+        return isPageKey && (event.type == KeyEventType.KeyUp || !event.isCtrlPressed)
     }
 }
 

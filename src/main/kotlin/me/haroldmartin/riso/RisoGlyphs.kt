@@ -167,9 +167,9 @@ private fun DrawScope.drawDisclosure(color: Color, isExpanded: Boolean) {
 // The dots sit where the arrow and close strokes start, end and cross, so the three marks share a width.
 private fun DrawScope.drawEllipsis(color: Color) {
     val radius = size.minDimension * DOT_RADIUS
-    listOf(NEAR_EDGE, CENTER, FAR_EDGE).forEach { x ->
-        drawCircle(color = color, radius = radius, center = fraction(x = x, y = CENTER))
-    }
+    drawCircle(color = color, radius = radius, center = fraction(x = NEAR_EDGE, y = CENTER))
+    drawCircle(color = color, radius = radius, center = fraction(x = CENTER, y = CENTER))
+    drawCircle(color = color, radius = radius, center = fraction(x = FAR_EDGE, y = CENTER))
 }
 
 @Suppress("MagicNumber")

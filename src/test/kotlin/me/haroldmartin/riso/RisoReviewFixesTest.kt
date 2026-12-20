@@ -436,6 +436,68 @@ class RisoReviewFixesTest {
         composeRule.waitForIdle()
     }
 
+    @Test
+    fun ellipsisGlyphDrawsThreeDotsIgnoresStrokeWidthAndHandlesNonSquareBounds() {
+        val customColor = Color(0xFF102030)
+        composeRule.setContent {
+            RisoTheme {
+                Row {
+                    RisoGlyph(
+                        glyph = RisoGlyphs.Ellipsis,
+                        modifier = Modifier.testTag("thin"),
+                        color = customColor,
+                        strokeWidth = 1.dp,
+                    )
+                    RisoGlyph(
+                        glyph = RisoGlyphs.Ellipsis,
+                        modifier = Modifier.testTag("thick"),
+                        color = customColor,
+                        strokeWidth = 10.dp,
+                    )
+                    RisoGlyph(glyph = RisoGlyphs.Ellipsis, modifier = Modifier.size(width = 8.dp, height = 24.dp))
+                    RisoGlyph(glyph = RisoGlyphs.Ellipsis, modifier = Modifier.size(2.dp))
+                }
+            }
+        }
+
+        val thin = composeRule.onNodeWithTag("thin").pixels()
+        val thick = composeRule.onNodeWithTag("thick").pixels()
+        assertTrue("filled ellipsis should ignore strokeWidth", thin.buffer.contentEquals(thick.buffer))
+        val midY = thin.height / 2
+        // Count distinct contiguous horizontal runs of colored pixels along the vertical centerline.
+        var runs = 0
+        var inRun = false
+        for (x in 0 until thin.width) {
+            val isColored = thin[x, midY] == customColor
+            if (isColored && !inRun) runs++
+            inRun = isColored
+        }
+        assertEquals("expected 3 ellipsis dots", 3, runs)
+    }
+
+    @Test
+    fun disclosureRowInheritsInvertedSurfaceContentColor() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoSurface(backgroundColor = Color.Black, contentColor = Color.White, borderWidth = 0.dp) {
+                    RisoDisclosureRow(
+                        expanded = false,
+                        onExpandedChange = {},
+                        modifier = Modifier.width(200.dp).testTag("disclosure"),
+                    ) { Text("Advanced") }
+                }
+            }
+        }
+
+        val pixels = composeRule.onNodeWithTag("disclosure").pixels()
+        val depth = with(composeRule.density) { RisoThemeDefaults.borders.ringDepth().toPx() }.toInt()
+        val markSize = with(composeRule.density) { RisoThemeDefaults.layout.disclosureSize.toPx() }.toInt()
+        val whitePixels = (depth until depth + markSize).sumOf { x ->
+            (0 until pixels.height).count { y -> pixels[x, y] == Color.White }
+        }
+        assertTrue("expected white disclosure triangle on inverted black surface", whitePixels > 0)
+    }
+
     private fun showErrorField(
         tokens: RisoFieldTokens,
         showErrorGlyph: Boolean? = null,

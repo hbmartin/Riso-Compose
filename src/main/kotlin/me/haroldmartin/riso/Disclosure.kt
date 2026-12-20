@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,7 +75,6 @@ public fun RisoDisclosureRow(
     content: @Composable RowScope.() -> Unit,
 ) {
     val stateText = stringResource(if (expanded) R.string.riso_expanded else R.string.riso_collapsed)
-    val color = if (enabled) RisoTheme.colors.content else RisoTheme.colors.disabled
     ControlRow(
         role = Role.Button,
         onClick = { onExpandedChange(!expanded) },
@@ -94,7 +94,7 @@ public fun RisoDisclosureRow(
                 }
             }
         },
-        mark = { RisoDisclosure(expanded = expanded, color = color) },
+        mark = { RisoDisclosure(expanded = expanded, color = LocalContentColor.current) },
         modifier = modifier,
         enabled = enabled,
         verticalPadding = RisoTheme.spacing.small,

@@ -842,6 +842,63 @@ class RisoPagingTest {
         composeRule.onNodeWithContentDescription("Next page").assertDoesNotExist()
     }
 
+    @Test
+    fun scaffoldPageButtonsStillAppearAndMoveOnePageWithoutSnappingWhenPagingIsDisabled() {
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                Box(
+                    modifier = Modifier
+                        .onKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown || event.type == KeyEventType.KeyUp) {
+                                passedThrough += event.key to event.type
+                            }
+                            false
+                        }
+                        .size(width = 400.dp, height = VIEWPORT),
+                ) {
+                    RisoScaffold(
+                        primaryPane = {
+                            RisoButton(onClick = {}, modifier = Modifier.testTag("top")) { Text("Top") }
+                            Spacer(modifier = Modifier.height(2000.dp))
+                        },
+                        paging = RisoPaging.Disabled,
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val topNode = composeRule.onNodeWithTag("top").requestFocus()
+        val initialTop = topNode.fetchSemanticsNode().positionInRoot.y
+
+        // Volume keys pass through untouched when paging is disabled.
+        topNode.performKeyInput { pressKey(Key.VolumeDown) }
+        composeRule.waitForIdle()
+        assertEquals(initialTop, topNode.fetchSemanticsNode().positionInRoot.y, 0.5f)
+        assertEquals(listOf(KeyEventType.KeyDown, KeyEventType.KeyUp), passedEvents(Key.VolumeDown))
+
+        // Compose's standard PageDown moves by a full viewport (off Riso's page grid).
+        topNode.performKeyInput { pressKey(Key.PageDown) }
+        composeRule.waitForIdle()
+        val paneHeight = with(composeRule.density) {
+            (VIEWPORT - RisoThemeDefaults.layout.minimumTouchTarget - RisoThemeDefaults.spacing.small).roundToPx()
+        }
+        val afterStandardPage = topNode.fetchSemanticsNode().positionInRoot.y
+        assertEquals(paneHeight.toFloat(), initialTop - afterStandardPage, 1f)
+
+        // Page buttons still appear and step by exactly one Riso page (paneHeight - bodyLine) without snapping.
+        val pageStepPx = paneHeight - with(composeRule.density) { RisoThemeDefaults.typography.body.lineHeight.roundToPx() }
+        composeRule.onNodeWithContentDescription("Next page").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val afterNextButton = topNode.fetchSemanticsNode().positionInRoot.y
+        assertEquals(pageStepPx.toFloat(), afterStandardPage - afterNextButton, 1f)
+
+        composeRule.onNodeWithContentDescription("Previous page").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(afterStandardPage, topNode.fetchSemanticsNode().positionInRoot.y, 1f)
+    }
+
     private fun showPagedColumn(paging: RisoPaging, contentHeight: Dp = 2000.dp) {
         lateinit var input: InputModeManager
         composeRule.setContent {

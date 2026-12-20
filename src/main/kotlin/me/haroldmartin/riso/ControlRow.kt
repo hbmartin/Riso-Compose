@@ -1,5 +1,3 @@
-@file:Suppress("OneTopLevelClassOrObjectPerFile")
-
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Arrangement
@@ -10,33 +8,27 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.MeasureResult
-import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.node.LayoutModifierNode
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MultiContentMeasurePolicy
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 
-// The mark is decorative. The row owns focus, the click and the merged description of its state. An end
-// mark sits at the far end, and is measured before the content, so a label that fills the row can't
-// squeeze it out. The mark is movable content, so changing its position keeps its state.
+// The mark is decorative. The row owns focus, the click and the merged description of its state. Measuring
+// the mark first keeps filling or wrapping content from squeezing out an end mark, while still letting
+// content keep its natural width in an unbounded-width parent. Both slots stay in fixed composition order,
+// so toggling markPosition preserves remembered state. A row capped below the touch target plus the ring
+// may shrink the gap between the mark and content by up to both ring depths; everywhere else rows keep
+// the preferred gap so start-marked labels line up.
 @Composable
 @Suppress("LongParameterList")
 internal fun ControlRow(
@@ -52,84 +44,77 @@ internal fun ControlRow(
 ) {
     val contentColor = if (enabled) LocalContentColor.current else RisoTheme.colors.disabled
     val isMarkAtEnd = markPosition == RisoMarkPosition.End
-    val currentMark by rememberUpdatedState(mark)
-    val movableMark = remember { movableContentOf { currentMark() } }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
-            .risoClickable(enabled = enabled, role = role, onClick = onClick)
-            .semantics(mergeDescendants = true) {
-                state()
-                if (!enabled) disabled()
-            }
-            .ringSpace(horizontalSpace = HorizontalRingSpace.Reserved, verticalPadding = verticalPadding),
-        horizontalArrangement = if (isMarkAtEnd) Arrangement.SpaceBetween else Arrangement.Start,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (!isMarkAtEnd) movableMark()
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
-            Row(
-                modifier = Modifier
-                    .then(if (isMarkAtEnd) Modifier.weight(weight = 1f, fill = false) else Modifier)
-                    .markSpacing(isMarkAtEnd = isMarkAtEnd),
-                horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content,
-            )
-        }
-        if (isMarkAtEnd) movableMark()
-    }
-}
-
-// A row capped below the touch target plus the ring may have no room for another line of label.
-// There the mark gap can shrink by up to the width of the ring insets. Everywhere else, including
-// ordinary bounded columns, rows keep the preferred gap, so their labels line up. The gap sits on
-// the side of the label that faces the mark.
-@Composable
-private fun Modifier.markSpacing(isMarkAtEnd: Boolean): Modifier {
+    val spacing = RisoTheme.spacing.small
     val depth = RisoTheme.borders.ringDepth()
-    return this then MarkSpacingElement(
-        spacing = RisoTheme.spacing.small,
-        depth = depth,
-        tightHeight = RisoTheme.layout.minimumTouchTarget + depth * 2,
-        isMarkAtEnd = isMarkAtEnd,
-    )
+    val tightHeight = RisoTheme.layout.minimumTouchTarget + depth * 2
+    val measurePolicy = remember(isMarkAtEnd, spacing, depth, tightHeight) {
+        controlRowMeasurePolicy(
+            isMarkAtEnd = isMarkAtEnd,
+            spacing = spacing,
+            depth = depth,
+            tightHeight = tightHeight,
+        )
+    }
+    CompositionLocalProvider(LocalContentColor provides contentColor) {
+        Layout(
+            contents = listOf(
+                mark,
+                {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = content,
+                    )
+                },
+            ),
+            modifier = modifier
+                .fillMaxWidth()
+                .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
+                .risoClickable(enabled = enabled, role = role, onClick = onClick)
+                .semantics(mergeDescendants = true) {
+                    state()
+                    if (!enabled) disabled()
+                }
+                .ringSpace(horizontalSpace = HorizontalRingSpace.Reserved, verticalPadding = verticalPadding),
+            measurePolicy = measurePolicy,
+        )
+    }
 }
 
-private data class MarkSpacingElement(val spacing: Dp, val depth: Dp, val tightHeight: Dp, val isMarkAtEnd: Boolean) :
-    ModifierNodeElement<MarkSpacingNode>() {
-    override fun create(): MarkSpacingNode = MarkSpacingNode(this)
-
-    override fun update(node: MarkSpacingNode) {
-        node.gap = this
+private fun controlRowMeasurePolicy(
+    isMarkAtEnd: Boolean,
+    spacing: Dp,
+    depth: Dp,
+    tightHeight: Dp,
+): MultiContentMeasurePolicy = MultiContentMeasurePolicy { (markNodes, contentNodes), constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val markPlaceable = checkNotNull(markNodes.singleOrNull()).measure(loose)
+    val preferred = spacing.roundToPx().coerceAtLeast(minimumValue = 0)
+    val isTight = constraints.hasBoundedHeight && constraints.maxHeight < tightHeight.roundToPx()
+    val insets = if (isTight) depth.roundToPx() * 2 else 0
+    val minimum = (preferred - insets).coerceAtLeast(minimumValue = 0)
+    val contentMaxWidth = if (constraints.hasBoundedWidth) {
+        (constraints.maxWidth - markPlaceable.width - minimum).coerceAtLeast(minimumValue = 0)
+    } else {
+        Constraints.Infinity
     }
-
-    override fun InspectorInfo.inspectableProperties() {
-        name = "markSpacing"
-        properties["spacing"] = spacing
-        properties["depth"] = depth
-        properties["tightHeight"] = tightHeight
-        properties["isMarkAtEnd"] = isMarkAtEnd
-    }
-}
-
-private class MarkSpacingNode(initial: MarkSpacingElement) :
-    Modifier.Node(),
-    LayoutModifierNode {
-    // Measurement reads this as state, so a new value measures the row again.
-    var gap by mutableStateOf(initial)
-
-    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
-        val config = gap
-        val preferred = config.spacing.roundToPx()
-        val isTight = constraints.hasBoundedHeight && constraints.maxHeight < config.tightHeight.roundToPx()
-        val insets = if (isTight) config.depth.roundToPx() * 2 else 0
-        val minimum = (preferred - insets).coerceAtLeast(minimumValue = 0)
-        val label = measurable.measure(constraints.offset(horizontal = -minimum))
-        val width = constraints.constrainWidth(label.width + preferred)
-        return layout(width = width, height = label.height) {
-            label.placeRelative(x = if (config.isMarkAtEnd) 0 else width - label.width, y = 0)
+    val contentPlaceable = checkNotNull(contentNodes.singleOrNull())
+        .measure(loose.copy(maxWidth = contentMaxWidth))
+    val width = constraints.constrainWidth(markPlaceable.width + preferred + contentPlaceable.width)
+    val height = constraints.constrainHeight(maxOf(a = markPlaceable.height, b = contentPlaceable.height))
+    layout(width = width, height = height) {
+        val markY = Alignment.CenterVertically.align(size = markPlaceable.height, space = height)
+        val contentY = Alignment.CenterVertically.align(size = contentPlaceable.height, space = height)
+        if (isMarkAtEnd) {
+            contentPlaceable.placeRelative(x = 0, y = contentY)
+            markPlaceable.placeRelative(x = width - markPlaceable.width, y = markY)
+        } else {
+            val gap = (width - markPlaceable.width - contentPlaceable.width).coerceIn(
+                minimumValue = 0,
+                maximumValue = preferred,
+            )
+            markPlaceable.placeRelative(x = 0, y = markY)
+            contentPlaceable.placeRelative(x = markPlaceable.width + gap, y = contentY)
         }
     }
 }
