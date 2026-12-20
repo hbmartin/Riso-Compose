@@ -31,6 +31,7 @@ jobs:
             echo "::error::Gradle version $gradle_version is not a -SNAPSHOT; publish releases from a GitHub release instead."
             exit 1
           fi
+          ./gradlew testDebugUnitTest lintDebug detektMain releaseApiCheck validateDebugScreenshotTest
           ./gradlew publishToMavenCentral --no-configuration-cache --no-parallel
           echo "Published me.haroldmartin:riso-compose:$gradle_version" >> "$GITHUB_STEP_SUMMARY"
         env:

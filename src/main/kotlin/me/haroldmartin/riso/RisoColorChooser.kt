@@ -30,9 +30,11 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import kotlin.random.Random
 
 /**
- * Riso's nine fixed, named palette colors.
+ * Riso's nine fixed, named palette colors. Red, pink, cyan and green have similar gray values, yellow is close to
+ * white, and white differs from the surface only by its outline, so tell them apart on a color display.
  *
  * @property color The color value.
  * @property labelResource The localized name of the color.
@@ -73,13 +75,17 @@ public enum class RisoPaletteColor(public val color: Color, @StringRes internal 
          * Picks a palette color at random, skipping the colors in [except].
          *
          * @param except Colors that must not be picked.
+         * @param random The source of randomness. Pass a seeded one for repeatable picks.
          * @return A palette color that is not in [except].
          * @throws IllegalArgumentException If [except] contains every palette color.
          */
-        public fun random(except: Set<RisoPaletteColor> = emptySet()): RisoPaletteColor {
+        public fun random(
+            except: Set<RisoPaletteColor> = emptySet(),
+            random: Random = Random.Default,
+        ): RisoPaletteColor {
             val candidates = entries.filterNot { color -> color in except }
             require(candidates.isNotEmpty()) { "except must leave at least one palette color to pick from" }
-            return candidates.random()
+            return candidates.random(random)
         }
     }
 }
@@ -108,25 +114,31 @@ public fun RisoPaletteColor.displayName(): String = stringResource(labelResource
 
 /**
  * A wrapping grid of palette swatches, plus an optional Random swatch. The selected swatch shows a check and a strong
- * accent outline. Given less height than its rows need, the grid scrolls, so every choice stays reachable.
+ * outline. Given less height than its rows need, the grid scrolls by pages, so every choice stays reachable.
+ *
+ * The swatches show only their color; accessibility services announce each color's name. Several palette colors look
+ * alike in black and white, so use the chooser on a color display.
  *
  * @param selection The current choice, or `null` when nothing is selected.
  * @param onSelectionChange Called with the choice the user clicks.
  * @param modifier The modifier applied to the grid.
  * @param enabled Whether swatches can be clicked.
  * @param showRandom Whether to offer the [RisoColorChoice.Random] swatch.
+ * @param paging How the grid moves by pages when it is taller than its bounded height.
  */
 @Composable
+@Suppress("LongParameterList")
 public fun RisoColorChooser(
     selection: RisoColorChoice?,
     onSelectionChange: (RisoColorChoice) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     showRandom: Boolean = true,
+    paging: RisoPaging = RisoPaging(),
 ) {
     FlowRow(
         modifier = modifier
-            .scrollWithinBoundedHeight(rememberScrollState())
+            .scrollWithinBoundedHeight(state = rememberScrollState(), paging = paging)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
         verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
@@ -152,11 +164,7 @@ public fun RisoColorChooser(
 
 @Composable
 private fun ColorSwatch(color: Color, description: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val outline = when {
-        !enabled -> RisoTheme.colors.disabled
-        selected -> RisoTheme.colors.accent
-        else -> RisoTheme.colors.outline
-    }
+    val outline = if (enabled) RisoTheme.colors.outline else RisoTheme.colors.disabled
     val borderWidth = if (selected) RisoTheme.borders.strong else RisoTheme.borders.standard
     val shape = RisoTheme.shapes.control
     Box(
@@ -185,11 +193,8 @@ private fun ColorSwatch(color: Color, description: String, selected: Boolean, en
 @Composable
 private fun RandomSwatch(selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val description = stringResource(R.string.riso_random)
-    val outline = when {
-        !enabled -> RisoTheme.colors.disabled
-        selected -> RisoTheme.colors.accent
-        else -> RisoTheme.colors.outline
-    }
+    val color = if (enabled) RisoTheme.colors.content else RisoTheme.colors.disabled
+    val outline = if (enabled) RisoTheme.colors.outline else RisoTheme.colors.disabled
     val borderWidth = if (selected) RisoTheme.borders.strong else RisoTheme.borders.standard
     val shape = RisoTheme.shapes.control
     Row(
@@ -215,12 +220,12 @@ private fun RandomSwatch(selected: Boolean, enabled: Boolean, onClick: () -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The check's slot is reserved in both states, so selecting Random never changes its width.
-        Box(modifier = Modifier.size(RisoTheme.spacing.medium)) {
-            if (selected) SelectedCheckmark(RisoTheme.colors.accent)
+        Box(modifier = Modifier.size(RisoTheme.layout.checkMarkSize)) {
+            if (selected) SelectedCheckmark(color)
         }
         Text(
             text = description,
-            color = if (enabled) RisoTheme.colors.content else RisoTheme.colors.disabled,
+            color = color,
             fontWeight = FontWeight.Bold,
             style = RisoTheme.typography.supporting,
         )
@@ -231,7 +236,7 @@ private fun RandomSwatch(selected: Boolean, enabled: Boolean, onClick: () -> Uni
 private fun SelectedCheckmark(color: Color) {
     RisoGlyph(
         glyph = RisoGlyphs.Check,
-        modifier = Modifier.size(RisoTheme.spacing.medium),
+        modifier = Modifier.size(RisoTheme.layout.checkMarkSize),
         color = color,
     )
 }

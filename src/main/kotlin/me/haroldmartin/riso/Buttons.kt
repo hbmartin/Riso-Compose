@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 
@@ -103,7 +105,9 @@ public fun RisoButton(
  * A compact [RisoButton] sized to the minimum touch target, for a glyph or short symbol.
  *
  * @param onClick Called when the button is clicked.
- * @param modifier The modifier applied to the button. Add a content description here.
+ * @param contentDescription Describes the button's action to accessibility services, or `null` when [content] already
+ * does, for example with text.
+ * @param modifier The modifier applied to the button.
  * @param enabled Whether the button can be clicked.
  * @param content The button's glyph or symbol.
  */
@@ -111,13 +115,19 @@ public fun RisoButton(
 @NonRestartableComposable
 public fun RisoIconButton(
     onClick: () -> Unit,
+    contentDescription: String?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val described = if (contentDescription == null) {
+        modifier
+    } else {
+        modifier.semantics { this.contentDescription = contentDescription }
+    }
     RisoButton(
         onClick = onClick,
-        modifier = modifier.sizeIn(
+        modifier = described.sizeIn(
             minWidth = RisoTheme.layout.minimumTouchTarget,
             minHeight = RisoTheme.layout.minimumTouchTarget,
         ),
@@ -150,8 +160,9 @@ public fun RisoFloatingActionButton(
 }
 
 /**
- * Underlined text that acts as a button. The text wraps inside the focus ring when its height permits.
- * If wrapping would clip the last line, the link uses its full width and the ring may overlap the text.
+ * Underlined text that acts as a button. The link is at least the minimum touch target wide and tall, with short text
+ * centered in it. The text wraps inside the focus ring when its height permits. If wrapping would clip the last line,
+ * the link uses its full width and the ring may overlap the text.
  *
  * @param text The link text.
  * @param onClick Called when the link is clicked.
@@ -169,9 +180,13 @@ public fun RisoLink(
 ) {
     Row(
         modifier = modifier
-            .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
+            .sizeIn(
+                minWidth = RisoTheme.layout.minimumTouchTarget,
+                minHeight = RisoTheme.layout.minimumTouchTarget,
+            )
             .risoClickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .ringSpace(horizontalSpace = HorizontalRingSpace.WrappingText),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

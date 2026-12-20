@@ -27,8 +27,14 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Build, test, lint, and run Detekt
         run: >-
-          ./gradlew assemble testDebugUnitTest lintDebug detektMain releaseApiCheck
+          ./gradlew assemble testDebugUnitTest lintDebug detektMain releaseApiCheck validateDebugScreenshotTest
           createDebugUnitTestCoverageReport dokkaGenerate
+      - name: Upload screenshot test report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshot-test-report
+          path: build/reports/screenshotTest/
       - name: Upload coverage reports to Coveralls
         uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:

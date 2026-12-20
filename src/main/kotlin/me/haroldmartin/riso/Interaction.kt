@@ -1,3 +1,5 @@
+@file:Suppress("OneTopLevelClassOrObjectPerFile")
+
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.clickable
@@ -17,8 +19,13 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -60,9 +67,29 @@ internal enum class HorizontalRingSpace {
 internal fun Modifier.ringSpace(
     horizontalSpace: HorizontalRingSpace = HorizontalRingSpace.Flexible,
     verticalPadding: Dp = 0.dp,
-): Modifier {
-    val depth = RisoTheme.borders.ringDepth()
-    return layout { measurable, constraints ->
+): Modifier = this then RingSpaceElement(
+    horizontalSpace = horizontalSpace,
+    depth = RisoTheme.borders.ringDepth(),
+    verticalPadding = verticalPadding,
+)
+
+private data class RingSpaceElement(val horizontalSpace: HorizontalRingSpace, val depth: Dp, val verticalPadding: Dp) :
+    ModifierNodeElement<RingSpaceNode>() {
+    override fun create(): RingSpaceNode = RingSpaceNode(this)
+
+    override fun update(node: RingSpaceNode) {
+        node.space = this
+    }
+}
+
+private class RingSpaceNode(initial: RingSpaceElement) :
+    Modifier.Node(),
+    LayoutModifierNode {
+    // Measurement reads this as state, so a new value measures the control again.
+    var space by mutableStateOf(initial)
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val (horizontalSpace, depth, verticalPadding) = space
         val horizontal = depth.roundToPx() * 2
         val vertical = (depth + verticalPadding).roundToPx() * 2
         val insetWidth = (constraints.maxWidth - horizontal).coerceAtLeast(minimumValue = 0)
@@ -84,7 +111,7 @@ internal fun Modifier.ringSpace(
         )
         val width = constraints.constrainWidth(child.width + horizontal)
         val height = constraints.constrainHeight(child.height + vertical)
-        layout(width = width, height = height) {
+        return layout(width = width, height = height) {
             child.placeRelative(x = (width - child.width) / 2, y = (height - child.height) / 2)
         }
     }

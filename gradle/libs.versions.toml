@@ -10,6 +10,8 @@ detekt = "2.0.0-alpha.8"
 # Detekt 2 builds of the third-party rule sets.
 composeRules = "0.7.0"
 hbmartinRules = "2.0.0-beta.1"
+screenshot = "0.0.1-alpha16"
+screenshotValidation = "0.0.1-alpha18"
 
 [libraries]
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
@@ -25,6 +27,7 @@ androidx-core = { group = "androidx.core", name = "core", version.ref = "android
 androidx-test-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestJunit" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+screenshot-validation-api = { group = "com.android.tools.screenshot", name = "screenshot-validation-api", version.ref = "screenshotValidation" }
 detekt-rules-ktlint-wrapper = { group = "dev.detekt", name = "detekt-rules-ktlint-wrapper", version.ref = "detekt" }
 detekt-rules-compose = { group = "io.nlopez.compose.rules", name = "detekt", version.ref = "composeRules" }
 detekt-rules-hbmartin = { group = "me.haroldmartin", name = "hbmartin-detekt-rules", version.ref = "hbmartinRules" }
@@ -35,6 +38,7 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 detekt = { id = "dev.detekt", version.ref = "detekt" }
 dokka = { id = "org.jetbrains.dokka", version = "2.3.1" }
 maven-publish = { id = "com.vanniktech.maven.publish", version = "0.37.0" }
-versions = { id = "com.github.ben-manes.versions", version = "0.67.0" }
+versions = { id = "io.github.ben-manes.versions", version = "0.67.0" }
+screenshot = { id = "com.android.compose.screenshot", version.ref = "screenshot" }
 # Stopgap until KGP's ABI validation works under AGP 9 built-in Kotlin (KT-83410).
 android-bcv-bridge = { id = "io.github.tjokinen.android-bcv-bridge", version = "0.2.0" }

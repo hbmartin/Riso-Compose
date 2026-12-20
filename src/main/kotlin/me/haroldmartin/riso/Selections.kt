@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -23,6 +22,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.dp
 
 /**
  * A square checkbox with no ripple.
@@ -60,14 +60,15 @@ public fun RisoCheckbox(
     Box(modifier = resolvedModifier, contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
-                .size(RisoTheme.spacing.large)
+                .size(RisoTheme.layout.checkboxSize)
                 .clip(RisoTheme.shapes.control)
                 .border(RisoTheme.borders.standard, color, RisoTheme.shapes.control),
+            contentAlignment = Alignment.Center,
         ) {
             if (checked) {
                 RisoGlyph(
                     glyph = RisoGlyphs.Check,
-                    modifier = Modifier.fillMaxSize().padding(RisoTheme.spacing.extraSmall),
+                    modifier = Modifier.size(RisoTheme.layout.checkMarkSize),
                     color = color,
                 )
             }
@@ -105,7 +106,7 @@ public fun RisoCheckboxRow(
 }
 
 /**
- * An outlined switch whose thumb sits at the end when checked and fills with the accent color.
+ * An outlined switch whose thumb sits at the end and fills with the content color when checked.
  *
  * @param checked Whether the switch is on.
  * @param onCheckedChange Called with the new state when clicked, or `null` when a surrounding row handles clicks.
@@ -113,7 +114,6 @@ public fun RisoCheckboxRow(
  * @param enabled Whether the switch can be toggled.
  */
 @Composable
-@Suppress("CognitiveComplexMethod")
 public fun RisoSwitch(
     checked: Boolean,
     onCheckedChange: ((Boolean) -> Unit)?,
@@ -121,7 +121,14 @@ public fun RisoSwitch(
     enabled: Boolean = true,
 ) {
     val colors = RisoTheme.colors
+    val layout = RisoTheme.layout
     val outline = if (enabled) colors.outline else colors.disabled
+    val fill = when {
+        !checked -> colors.surface
+        enabled -> colors.content
+        else -> colors.disabled
+    }
+    val thumbInset = ((layout.switchHeight - layout.switchThumbSize) / 2).coerceAtLeast(0.dp)
     val resolvedModifier = if (onCheckedChange != null) {
         modifier
             .sizeIn(
@@ -142,17 +149,17 @@ public fun RisoSwitch(
     Box(modifier = resolvedModifier, contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
-                .size(width = RisoTheme.layout.minimumTouchTarget, height = RisoTheme.spacing.extraLarge)
+                .size(width = layout.switchWidth, height = layout.switchHeight)
                 .clip(RisoTheme.shapes.control)
                 .border(RisoTheme.borders.standard, outline, RisoTheme.shapes.control),
         ) {
             Box(
                 modifier = Modifier
                     .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
-                    .padding(RisoTheme.spacing.extraSmall)
-                    .size(RisoTheme.spacing.large)
+                    .padding(thumbInset)
+                    .size(layout.switchThumbSize)
                     .clip(RisoTheme.shapes.control)
-                    .background(if (checked && enabled) colors.accent else colors.surface)
+                    .background(fill)
                     .border(RisoTheme.borders.standard, outline, RisoTheme.shapes.control),
             )
         }
@@ -188,8 +195,11 @@ public fun RisoSwitchRow(
     )
 }
 
+// The selected dot's radius as a fraction of the radio button's diameter.
+private const val SELECTED_DOT_FRACTION = 0.25f
+
 /**
- * A circular radio button. The selected state shows a filled center in the accent color.
+ * A circular radio button. The selected state shows a filled center in the content color.
  *
  * @param selected Whether this option is selected.
  * @param onClick Called when clicked, or `null` when a surrounding row handles clicks.
@@ -204,11 +214,8 @@ public fun RisoRadioButton(
     enabled: Boolean = true,
 ) {
     val colors = RisoTheme.colors
-    val color = when {
-        !enabled -> colors.disabled
-        selected -> colors.accent
-        else -> colors.outline
-    }
+    val ringColor = if (enabled) colors.outline else colors.disabled
+    val dotColor = if (enabled) colors.content else colors.disabled
     val radioBorderWidth = RisoTheme.borders.standard
     val resolvedModifier = if (onClick != null) {
         modifier
@@ -226,13 +233,13 @@ public fun RisoRadioButton(
         modifier
     }
     Box(modifier = resolvedModifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(RisoTheme.spacing.large)) {
+        Canvas(modifier = Modifier.size(RisoTheme.layout.radioButtonSize)) {
             drawCircle(
-                color = color,
+                color = ringColor,
                 style = Stroke(width = radioBorderWidth.toPx()),
             )
             if (selected) {
-                drawCircle(color = color, radius = size.minDimension * 0.25f)
+                drawCircle(color = dotColor, radius = size.minDimension * SELECTED_DOT_FRACTION)
             }
         }
     }
@@ -275,14 +282,17 @@ public fun RisoRadioRow(
  * @param selected The current option. If several options equal it, only the first is shown selected.
  * @param onSelectionChange Called with the option the user clicks.
  * @param modifier The modifier applied to the group.
+ * @param enabled Whether the options can be clicked.
  * @param optionContent Draws the label of an option.
  */
 @Composable
+@Suppress("LongParameterList")
 public fun <T> RisoRadioGroup(
     options: List<T>,
     selected: T,
     onSelectionChange: (T) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     optionContent: @Composable RowScope.(T) -> Unit,
 ) {
     val selectedIndex = options.indexOf(selected)
@@ -294,6 +304,7 @@ public fun <T> RisoRadioGroup(
             RisoRadioRow(
                 selected = index == selectedIndex,
                 onClick = { onSelectionChange(option) },
+                enabled = enabled,
             ) {
                 optionContent(option)
             }

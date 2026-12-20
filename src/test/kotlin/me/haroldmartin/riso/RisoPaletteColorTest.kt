@@ -3,6 +3,7 @@ package me.haroldmartin.riso
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 import kotlin.test.assertFailsWith
 
 class RisoPaletteColorTest {
@@ -31,6 +32,16 @@ class RisoPaletteColorTest {
     }
 
     @Test
+    fun `random with the same seed picks the same colors`() {
+        val firstSource = Random(SEED)
+        val secondSource = Random(SEED)
+        val first = (1..REPEATS).map { RisoPaletteColor.random(random = firstSource) }
+        val second = (1..REPEATS).map { RisoPaletteColor.random(random = secondSource) }
+
+        assertEquals(first, second)
+    }
+
+    @Test
     fun `random throws when every color is excluded`() {
         assertFailsWith<IllegalArgumentException> {
             RisoPaletteColor.random(except = RisoPaletteColor.entries.toSet())
@@ -40,3 +51,5 @@ class RisoPaletteColorTest {
 
 // Enough draws that missing any of the nine colors by chance is vanishingly unlikely (< 1e-20).
 private const val REPEATS = 500
+
+private const val SEED = 42

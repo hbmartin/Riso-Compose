@@ -230,7 +230,7 @@ class RisoFocusRingTest {
 
     @Test
     fun ringStandsOutOnABlackCard() {
-        colors.value = RisoColors(surface = Color.Black, accent = Color.Black)
+        colors.value = RisoColors(surface = Color.Black)
         assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
             RisoCard {
                 Box(modifier = Modifier.padding(FRAME_PADDING)) {
@@ -243,7 +243,6 @@ class RisoFocusRingTest {
     // The host paints black inside a white card, which Riso can't know about.
     @Test
     fun ringStandsOutOnAHostBackgroundInsideACard() {
-        colors.value = RisoColors(accent = Color.White)
         assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
             RisoCard {
                 Box(modifier = Modifier.background(Color.Black).padding(FRAME_PADDING)) {
@@ -255,15 +254,15 @@ class RisoFocusRingTest {
 
     @Test
     fun ringStandsOutOnATranslucentLightButton() {
-        colors.value = RisoColors(surface = Color.White.copy(alpha = 0.9f), accent = Color.White)
+        colors.value = RisoColors(surface = Color.White.copy(alpha = 0.9f), outline = Color.White)
         assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
         }
     }
 
     @Test
-    fun ringStandsOutWithATranslucentAccent() {
-        colors.value = RisoColors(surface = Color.Black.copy(alpha = 0.6f), accent = Color.Black.copy(alpha = 0.1f))
+    fun ringStandsOutWithATranslucentOutline() {
+        colors.value = RisoColors(surface = Color.Black.copy(alpha = 0.6f), outline = Color.Black.copy(alpha = 0.1f))
         assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
         }
@@ -274,7 +273,7 @@ class RisoFocusRingTest {
     fun ringStandsOutOnWideGamutColors() {
         colors.value = RisoColors(
             surface = displayP3(red = 0.47f, green = 0.02f, blue = 0.13f),
-            accent = displayP3(red = 1f, green = 0.26f, blue = 0.2f),
+            outline = displayP3(red = 1f, green = 0.26f, blue = 0.2f),
         )
         assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
@@ -356,8 +355,8 @@ class RisoFocusRingTest {
     }
 
     @Test
-    fun accentInANonRgbColorSpaceStillDrawsTheRing() {
-        colors.value = RisoColors(accent = Color.Black.convert(ColorSpaces.CieLab))
+    fun outlineInANonRgbColorSpaceStillDrawsTheRing() {
+        colors.value = RisoColors(outline = Color.Black.convert(ColorSpaces.CieLab))
         assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
         }
@@ -371,7 +370,7 @@ class RisoFocusRingTest {
         val unfocused = composeRule.onNodeWithTag("control").pixels()
         focus.focusControl()
 
-        composeRule.runOnIdle { colors.value = RisoColors(accent = Color.Red) }
+        composeRule.runOnIdle { colors.value = RisoColors(outline = Color.Red) }
 
         composeRule.onNodeWithTag("control").assertIsFocused()
         assertRingDrawn(control = composeRule.onNodeWithTag("control"), unfocused = unfocused, ring = INSET_RING)
@@ -405,19 +404,19 @@ class RisoFocusRingTest {
 
     @Test
     fun ringStandsOutOnADarkSwatch() {
-        assertSwatchRingStandsOut(swatch = "Black", accent = RisoColors().accent)
+        assertSwatchRingStandsOut(swatch = "Black", outline = RisoColors().outline)
     }
 
     @Test
-    fun ringStandsOutOnASwatchMatchingTheAccent() {
-        assertSwatchRingStandsOut(swatch = "Red", accent = RisoPaletteColor.Red.color)
+    fun ringStandsOutOnASwatchMatchingTheOutline() {
+        assertSwatchRingStandsOut(swatch = "Red", outline = RisoPaletteColor.Red.color)
     }
 
-    private fun assertSwatchRingStandsOut(swatch: String, accent: Color) {
+    private fun assertSwatchRingStandsOut(swatch: String, outline: Color) {
         lateinit var inputModeManager: InputModeManager
         composeRule.setContent {
             inputModeManager = LocalInputModeManager.current
-            RisoTheme(colors = RisoColors(accent = accent)) {
+            RisoTheme(colors = RisoColors(outline = outline)) {
                 RisoColorChooser(selection = null, onSelectionChange = {})
             }
         }
