@@ -39,10 +39,37 @@ jobs:
           RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
+          fetch_latest_release_tag() {
+            local body status tag
+            body=$(mktemp)
+            status=$(curl --silent --show-error --max-time 30 \
+              --header "Accept: application/vnd.github+json" \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --output "$body" --write-out '%{http_code}' \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest") || {
+              rm -f "$body"
+              return 1
+            }
+            if [[ "$status" == "404" ]]; then
+              rm -f "$body"
+              return 0
+            fi
+            if [[ "$status" != "200" ]]; then
+              echo "::error::Failed to look up latest release (HTTP $status): $(cat "$body")" >&2
+              rm -f "$body"
+              return 1
+            fi
+            tag=$(jq --exit-status --raw-output '.tag_name' "$body") || {
+              rm -f "$body"
+              return 1
+            }
+            rm -f "$body"
+            printf '%s\n' "$tag"
+          }
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             tag="$REQUESTED_TAG"
             if [[ -z "$tag" ]]; then
-              tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+              tag=$(fetch_latest_release_tag)
             fi
             if [[ -z "$tag" ]]; then
               echo "::error::No published release found; provide release_tag or publish a release first."
@@ -60,7 +87,7 @@ jobs:
             echo "ref=refs/tags/$tag" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          latest=$(fetch_latest_release_tag)
           if [[ -n "$latest" && -n "$RELEASE_TAG" && -n "$RELEASE_SHA" && "$latest" == "$RELEASE_TAG" ]]; then
             echo "ref=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
           elif [[ -z "$latest" ]]; then

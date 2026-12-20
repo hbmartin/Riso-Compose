@@ -5,9 +5,11 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +40,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.test.withKeysDown
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -71,7 +75,7 @@ class RisoPagingTest {
     private val state = ScrollState(initial = 0)
 
     // Key events that reached the host, because nothing inside consumed them.
-    private val passedThrough = mutableListOf<Key>()
+    private val passedThrough = mutableListOf<Pair<Key, KeyEventType>>()
 
     private lateinit var scope: CoroutineScope
 
@@ -92,7 +96,7 @@ class RisoPagingTest {
         assertEquals(step, state.value)
         press(Key.VolumeUp)
         assertEquals(0, state.value)
-        assertEquals(emptyList<Key>(), passedThrough)
+        assertTrue(passedThrough.isEmpty())
     }
 
     @Test
@@ -127,40 +131,261 @@ class RisoPagingTest {
         showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
 
         press(Key.VolumeUp)
-        assertEquals(listOf(Key.VolumeUp, Key.VolumeUp), passedThrough)
+        assertEquals(listOf(KeyEventType.KeyDown, KeyEventType.KeyUp), passedEvents(Key.VolumeUp))
         assertEquals(0, state.value)
     }
 
     @Test
     fun ctrlPageKeysAndModifiedVolumeKeysPassThroughWithoutPaging() {
         showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
-
-        composeRule.onNodeWithTag("focus").performKeyInput {
-            withKeyDown(Key.CtrlLeft) { pressKey(Key.PageDown) }
-            withKeyDown(Key.AltLeft) { pressKey(Key.VolumeDown) }
-            withKeyDown(Key.ShiftLeft) { pressKey(Key.VolumeDown) }
-            withKeyDown(Key.MetaLeft) { pressKey(Key.VolumeDown) }
-        }
+        // Start mid-scroll so both forward and backward moves are possible if a shortcut is mishandled.
+        composeRule.runOnIdle { scope.launch { state.scrollTo(step) } }
         composeRule.waitForIdle()
 
-        assertEquals(0, state.value)
-        assertEquals(2, passedThrough.count { it == Key.PageDown })
-        assertEquals(6, passedThrough.count { it == Key.VolumeDown })
+        val shortcuts = listOf(
+            listOf(Key.CtrlLeft) to Key.PageDown,
+            listOf(Key.CtrlLeft) to Key.PageUp,
+            listOf(Key.CtrlRight) to Key.PageDown,
+            listOf(Key.CtrlLeft) to Key.VolumeDown,
+            listOf(Key.CtrlLeft) to Key.VolumeUp,
+            listOf(Key.AltLeft) to Key.VolumeDown,
+            listOf(Key.AltLeft) to Key.VolumeUp,
+            listOf(Key.ShiftLeft) to Key.VolumeDown,
+            listOf(Key.ShiftLeft) to Key.VolumeUp,
+            listOf(Key.ShiftRight) to Key.VolumeDown,
+            listOf(Key.MetaLeft) to Key.VolumeDown,
+            listOf(Key.MetaLeft) to Key.VolumeUp,
+            listOf(Key.CtrlLeft, Key.ShiftLeft) to Key.PageDown,
+            listOf(Key.CtrlLeft, Key.AltLeft) to Key.PageDown,
+            listOf(Key.CtrlLeft, Key.MetaLeft) to Key.PageUp,
+        )
+        shortcuts.forEach { (modifiers, key) ->
+            passedThrough.clear()
+            pressWith(modifiers = modifiers, key = key)
+            assertEquals("moved on $modifiers+$key", step, state.value)
+            assertEquals(
+                "did not pass through $modifiers+$key",
+                listOf(KeyEventType.KeyDown, KeyEventType.KeyUp),
+                passedEvents(key),
+            )
+        }
     }
 
-    // verticalScroll only leaves Page Up and Page Down alone with Ctrl, so passing these on would scroll a raw viewport.
+    // verticalScroll only leaves Page Up and Page Down alone with Ctrl; passing these on would scroll a raw viewport.
     @Test
     fun pageKeysWithShiftAltOrMetaStillMoveOnePage() {
         showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
 
-        pressWith(modifier = Key.ShiftLeft, key = Key.PageDown)
+        pressWith(Key.ShiftLeft, key = Key.PageDown)
         assertEquals(step, state.value)
-        pressWith(modifier = Key.AltLeft, key = Key.PageDown)
+        pressWith(Key.AltLeft, key = Key.PageDown)
         assertEquals(step * 2, state.value)
-        pressWith(modifier = Key.MetaLeft, key = Key.PageUp)
+        pressWith(Key.MetaLeft, key = Key.PageDown)
+        assertEquals(step * 3, state.value)
+        pressWith(Key.ShiftRight, key = Key.PageUp)
+        assertEquals(step * 2, state.value)
+        pressWith(Key.AltLeft, key = Key.PageUp)
         assertEquals(step, state.value)
-        assertFalse(Key.PageDown in passedThrough)
-        assertFalse(Key.PageUp in passedThrough)
+        pressWith(Key.MetaLeft, key = Key.PageUp)
+        assertEquals(0, state.value)
+        assertTrue(passedEvents(Key.PageDown).isEmpty())
+        assertTrue(passedEvents(Key.PageUp).isEmpty())
+    }
+
+    @Test
+    fun pageKeysWithShiftAltOrMetaRespectSnapDisabled() {
+        showPagedColumn(paging = RisoPaging(snap = false, overlap = OVERLAP))
+        composeRule.runOnIdle { scope.launch { state.scrollTo(10) } }
+        composeRule.waitForIdle()
+
+        pressWith(Key.ShiftLeft, key = Key.PageDown)
+        assertEquals(10 + step, state.value)
+        pressWith(Key.AltLeft, key = Key.PageUp)
+        assertEquals(10, state.value)
+        assertTrue(passedEvents(Key.PageDown).isEmpty())
+        assertTrue(passedEvents(Key.PageUp).isEmpty())
+    }
+
+    @Test
+    fun keyRepeatBecomingShortcutDoesNotSwallowRelease() {
+        showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
+        val handler = PageKeyHandler(state = state, scope = scope)
+        val overlapPx = with(composeRule.density) { OVERLAP.roundToPx() }
+        val pageDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_PAGE_DOWN))
+        val ctrlPageDownRepeat = KeyEvent(
+            AndroidKeyEvent(
+                0L,
+                0L,
+                AndroidKeyEvent.ACTION_DOWN,
+                AndroidKeyEvent.KEYCODE_PAGE_DOWN,
+                1,
+                AndroidKeyEvent.META_CTRL_ON,
+            ),
+        )
+        val ctrlPageDownUp = KeyEvent(
+            AndroidKeyEvent(
+                0L,
+                0L,
+                AndroidKeyEvent.ACTION_UP,
+                AndroidKeyEvent.KEYCODE_PAGE_DOWN,
+                0,
+                AndroidKeyEvent.META_CTRL_ON,
+            ),
+        )
+        val volumeDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_VOLUME_DOWN))
+        val shiftVolumeDownRepeat = KeyEvent(
+            AndroidKeyEvent(
+                0L,
+                0L,
+                AndroidKeyEvent.ACTION_DOWN,
+                AndroidKeyEvent.KEYCODE_VOLUME_DOWN,
+                1,
+                AndroidKeyEvent.META_SHIFT_ON,
+            ),
+        )
+        val shiftVolumeDownUp = KeyEvent(
+            AndroidKeyEvent(
+                0L,
+                0L,
+                AndroidKeyEvent.ACTION_UP,
+                AndroidKeyEvent.KEYCODE_VOLUME_DOWN,
+                0,
+                AndroidKeyEvent.META_SHIFT_ON,
+            ),
+        )
+
+        assertTrue(handler.onKey(pageDown, overlap = overlapPx, snap = true))
+        assertFalse(handler.onKey(ctrlPageDownRepeat, overlap = overlapPx, snap = true))
+        assertFalse(handler.onKey(ctrlPageDownUp, overlap = overlapPx, snap = true))
+
+        assertTrue(handler.onKey(volumeDown, overlap = overlapPx, snap = true))
+        assertFalse(handler.onKey(shiftVolumeDownRepeat, overlap = overlapPx, snap = true))
+        assertFalse(handler.onKey(shiftVolumeDownUp, overlap = overlapPx, snap = true))
+    }
+
+    @Test
+    fun detachingPageButtonsDoesNotClearSharedKeyHandler() {
+        val showButtons = mutableStateOf(true)
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                Box(
+                    modifier = Modifier
+                        .onKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown || event.type == KeyEventType.KeyUp) {
+                                passedThrough += event.key to event.type
+                            }
+                            false
+                        }
+                        .size(width = 400.dp, height = VIEWPORT),
+                ) {
+                    RisoScaffold(
+                        primaryPane = {
+                            RisoButton(onClick = {}, modifier = Modifier.testTag("pane-focus")) { Text("First") }
+                            Spacer(modifier = Modifier.height(2000.dp))
+                        },
+                        pageButtons = showButtons.value,
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val focusNode = composeRule.onNodeWithTag("pane-focus").requestFocus()
+        focusNode.performKeyInput { keyDown(Key.PageDown) }
+        composeRule.waitForIdle()
+
+        // Toggling page buttons off detaches their PageKeysNode without clearing the pane's active key tracking.
+        composeRule.runOnIdle { showButtons.value = false }
+        composeRule.waitForIdle()
+
+        focusNode.performKeyInput { keyUp(Key.PageDown) }
+        composeRule.waitForIdle()
+        assertTrue(passedEvents(Key.PageDown).isEmpty())
+    }
+
+    @Test
+    fun losingFocusClearsOwnedMovingKeys() {
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                Box(
+                    modifier = Modifier
+                        .onKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown || event.type == KeyEventType.KeyUp) {
+                                passedThrough += event.key to event.type
+                            }
+                            false
+                        },
+                ) {
+                    Row {
+                        Box(modifier = Modifier.size(width = 120.dp, height = VIEWPORT)) {
+                            Column(
+                                modifier = Modifier.pagedVerticalScroll(
+                                    state = state,
+                                    paging = RisoPaging(overlap = OVERLAP),
+                                ),
+                            ) {
+                                RisoButton(onClick = {}, modifier = Modifier.testTag("inner")) { Text("Inner") }
+                                Spacer(modifier = Modifier.height(2000.dp))
+                            }
+                        }
+                        RisoButton(onClick = {}, modifier = Modifier.testTag("outside")) { Text("Outside") }
+                    }
+                }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val inner = composeRule.onNodeWithTag("inner").requestFocus()
+        inner.performKeyInput { keyDown(Key.PageDown) }
+        composeRule.waitForIdle()
+        assertEquals(step, state.value)
+
+        // Focus leaves the paged scroll and returns; the earlier key press was cleared on focus loss.
+        composeRule.onNodeWithTag("outside").requestFocus()
+        composeRule.waitForIdle()
+        inner.requestFocus()
+        composeRule.waitForIdle()
+
+        passedThrough.clear()
+        inner.performKeyInput { keyUp(Key.PageDown) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(KeyEventType.KeyUp), passedEvents(Key.PageDown))
+    }
+
+    @Test
+    fun focusedTextFieldHandlesShiftPageDownWithoutPagingContainer() {
+        val textState = TextFieldState(initialText = "Line 1\nLine 2\nLine 3", initialSelection = TextRange(0))
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                Box(modifier = Modifier.size(width = 200.dp, height = VIEWPORT)) {
+                    Column(
+                        modifier = Modifier.pagedVerticalScroll(
+                            state = state,
+                            paging = RisoPaging(overlap = OVERLAP),
+                        ),
+                    ) {
+                        RisoTextField(state = textState, modifier = Modifier.testTag("field"))
+                        Spacer(modifier = Modifier.height(2000.dp))
+                    }
+                }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val field = composeRule.onNodeWithTag("field").requestFocus()
+        field.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.PageDown) } }
+        composeRule.waitForIdle()
+
+        assertEquals(0, state.value)
+        assertFalse(textState.selection.collapsed)
+
+        // Alt+PageDown is unmapped in BasicTextField, so it bubbles up and pages the enclosing container.
+        field.performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.PageDown) } }
+        composeRule.waitForIdle()
+        assertEquals(step, state.value)
     }
 
     @Test
@@ -200,7 +425,7 @@ class RisoPagingTest {
 
         press(Key.VolumeDown)
         assertEquals(0, state.value)
-        assertEquals(listOf(Key.VolumeDown, Key.VolumeDown), passedThrough)
+        assertEquals(listOf(KeyEventType.KeyDown, KeyEventType.KeyUp), passedEvents(Key.VolumeDown))
     }
 
     // Robolectric doesn't deliver drags to scroll containers, so these call the fling behavior a drag ends with.
@@ -335,6 +560,144 @@ class RisoPagingTest {
         assertTrue("expected scaffold to advance by at least $expected px, moved $scaffoldMoved", scaffoldMoved >= expected - 1f)
         // Scaffold lands on a whole scaffold page step, not the nested group's 100dp height.
         assertEquals(0f, scaffoldMoved % expected, 1f)
+    }
+
+    @Test
+    fun boundedNestedOptionGroupAtBottomDelegatesModifiedPageKeysByScaffoldPage() {
+        lateinit var input: InputModeManager
+        val options = (1..12).map { "Choice $it" }
+        val hostShortcuts = mutableListOf<Pair<Key, KeyEventType>>()
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                Box(
+                    modifier = Modifier
+                        .onKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown || event.type == KeyEventType.KeyUp) {
+                                hostShortcuts += event.key to event.type
+                            }
+                            event.key == Key.PageDown || event.key == Key.PageUp
+                        }
+                        .size(width = 400.dp, height = VIEWPORT),
+                ) {
+                    RisoScaffold(
+                        primaryPane = {
+                            RisoOptionGroup(
+                                options = options,
+                                selected = options.first(),
+                                onSelectionChange = {},
+                                modifier = Modifier.size(width = 200.dp, height = 100.dp),
+                                optionLabel = { it },
+                            )
+                            Text("Below", modifier = Modifier.testTag("below"))
+                            Spacer(modifier = Modifier.height(2000.dp))
+                        },
+                        pageButtons = false,
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val choice = composeRule.onNode(isSelectable() and hasText("Choice 1")).requestFocus()
+        val expected = with(composeRule.density) {
+            VIEWPORT.roundToPx() - RisoThemeDefaults.typography.body.lineHeight.roundToPx()
+        }
+        val initialBelowTop = composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y
+
+        // Page the nested option group to its bottom until the enclosing scaffold starts moving.
+        var attempts = 0
+        while (composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y == initialBelowTop &&
+            attempts < 10
+        ) {
+            choice.performKeyInput { pressKey(Key.PageDown) }
+            composeRule.waitForIdle()
+            attempts++
+        }
+        assertEquals(
+            expected.toFloat(),
+            initialBelowTop - composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y,
+            1f,
+        )
+
+        // At the nested group's bottom, Shift, Alt and Meta + PageDown each advance the scaffold by one full page.
+        hostShortcuts.clear()
+        listOf(Key.ShiftLeft, Key.AltLeft, Key.MetaLeft).forEach { modifier ->
+            val before = composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y
+            choice.performKeyInput { withKeyDown(modifier) { pressKey(Key.PageDown) } }
+            composeRule.waitForIdle()
+            val moved = before - composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y
+            assertEquals("unexpected scaffold step for $modifier+PageDown", expected.toFloat(), moved, 1f)
+        }
+        assertTrue(hostShortcuts.none { it.first == Key.PageDown })
+
+        val beforeCtrl = composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y
+        choice.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.PageDown) }
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.PageUp) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(beforeCtrl, composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y, 0.5f)
+        assertEquals(
+            listOf(KeyEventType.KeyDown, KeyEventType.KeyUp),
+            hostShortcuts.filter { it.first == Key.PageDown }.map { it.second },
+        )
+        assertEquals(
+            listOf(KeyEventType.KeyDown, KeyEventType.KeyUp),
+            hostShortcuts.filter { it.first == Key.PageUp }.map { it.second },
+        )
+    }
+
+    @Test
+    fun boundedNestedColorChooserAtBottomDelegatesModifiedPageKeysByScaffoldPage() {
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                Box(modifier = Modifier.size(width = 400.dp, height = VIEWPORT)) {
+                    RisoScaffold(
+                        primaryPane = {
+                            RisoColorChooser(
+                                selection = RisoColorChoice.Palette(RisoPaletteColor.Red),
+                                onSelectionChange = {},
+                                modifier = Modifier.size(width = 120.dp, height = 80.dp),
+                            )
+                            Text("Below", modifier = Modifier.testTag("below"))
+                            Spacer(modifier = Modifier.height(2000.dp))
+                        },
+                        pageButtons = false,
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val swatch = composeRule.onNodeWithContentDescription("Red").requestFocus()
+        val expected = with(composeRule.density) {
+            VIEWPORT.roundToPx() - RisoThemeDefaults.typography.body.lineHeight.roundToPx()
+        }
+        val initialBelowTop = composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y
+
+        // Page the nested color chooser to its bottom until the enclosing scaffold starts moving.
+        var attempts = 0
+        while (composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y == initialBelowTop &&
+            attempts < 10
+        ) {
+            swatch.performKeyInput { pressKey(Key.PageDown) }
+            composeRule.waitForIdle()
+            attempts++
+        }
+        assertEquals(
+            expected.toFloat(),
+            initialBelowTop - composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y,
+            1f,
+        )
+
+        listOf(Key.ShiftLeft, Key.AltLeft, Key.MetaLeft).forEach { modifier ->
+            val before = composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y
+            swatch.performKeyInput { withKeyDown(modifier) { pressKey(Key.PageDown) } }
+            composeRule.waitForIdle()
+            val moved = before - composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y
+            assertEquals("unexpected scaffold step for $modifier+PageDown", expected.toFloat(), moved, 1f)
+        }
     }
 
     @Test
@@ -494,7 +857,7 @@ class RisoPagingTest {
                     modifier = Modifier
                         .onKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown || event.type == KeyEventType.KeyUp) {
-                                passedThrough += event.key
+                                passedThrough += event.key to event.type
                             }
                             false
                         }
@@ -531,7 +894,14 @@ class RisoPagingTest {
     }
 
     private fun pressWith(modifier: Key, key: Key) {
-        composeRule.onNodeWithTag("focus").performKeyInput { withKeyDown(modifier) { pressKey(key) } }
+        pressWith(modifiers = listOf(modifier), key = key)
+    }
+
+    private fun pressWith(modifiers: List<Key>, key: Key) {
+        composeRule.onNodeWithTag("focus").performKeyInput { withKeysDown(modifiers) { pressKey(key) } }
         composeRule.waitForIdle()
     }
+
+    private fun passedEvents(key: Key): List<KeyEventType> =
+        passedThrough.filter { it.first == key }.map { it.second }
 }

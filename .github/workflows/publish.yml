@@ -15,10 +15,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: publish-${{ inputs.release_tag || inputs.deployment_id || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
-  publish:
+  verify:
     runs-on: ubuntu-latest
-    if: github.repository == 'hbmartin/Riso-Compose' && (github.event_name == 'release' || inputs.release_tag != '')
+    if: >-
+      github.repository == 'hbmartin/Riso-Compose' && (github.event_name == 'release' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''))
+    outputs:
+      sha: ${{ steps.verified.outputs.sha }}
     steps:
       - name: Select release tag
         id: release
@@ -45,7 +53,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.release.outputs.ref }}
-      - name: Set up Maven Central Repository
+      - name: Record verified commit
+        id: verified
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Set up Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '21'
@@ -65,10 +76,8 @@ jobs:
             echo "::error::Release ref $RELEASE_REF differs from Gradle version $gradle_version."
             exit 1
           fi
-          # Check the tagged sources before anything leaves for Maven Central, without exposing publishing secrets.
+          # Check the tagged sources in a secret-free job before anything leaves for Maven Central.
           ./gradlew testDebugUnitTest lintDebug detektMain releaseApiCheck validateDebugScreenshotTest
-          # A reused daemon takes on the next step's environment, so stop it before the secrets arrive.
-          ./gradlew --stop
         env:
           RELEASE_REF: ${{ steps.release.outputs.ref }}
       - name: Upload screenshot test report
@@ -80,9 +89,26 @@ jobs:
           path: |
             build/reports/screenshotTest/
             build/outputs/screenshotTest-results/preview/debug/
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+      - name: Set up Maven Central Repository
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
       - name: Publish Library
         run: >-
-          ./gradlew assemble publishAndReleaseToMavenCentral --no-configuration-cache --no-parallel
+          ./gradlew publishAndReleaseToMavenCentral --no-daemon --no-configuration-cache --no-parallel
           -PSONATYPE_CLOSE_TIMEOUT_SECONDS=3600
         env:
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_KEY }}

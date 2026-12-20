@@ -179,7 +179,7 @@ tasks.withType<kotlinx.validation.KotlinApiBuildTask>().configureEach {
     )
 }
 
-tasks.withType<com.github.benmanes.gradle.versions.updates.DependencyUpdatesTask> {
+tasks.withType<com.github.benmanes.gradle.versions.updates.DependencyUpdatesTask>().configureEach {
     checkForGradleUpdate = true
     rejectVersionIf {
         listOf("-rc", "-beta", "-alpha", "-m1", "-m2", "-m3").any { word ->

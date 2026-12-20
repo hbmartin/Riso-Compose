@@ -41,8 +41,10 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   `io.github.tjokinen.android-bcv-bridge`. Compose's generated `ComposableSingletons$*` classes are excluded from the
   dump in `build.gradle.kts`.
 - JaCoCo needs `isIncludeNoLocationClasses = true` on test tasks, or the Robolectric tests report almost no coverage.
-- The publish workflows (`publish.yml` and `publish-snapshot.yml`) run `./gradlew --version` before `printVersion`, so
-  the wrapper's download log doesn't leak into the captured version.
+- The publish workflows (`publish.yml` and `publish-snapshot.yml`) split verification and publishing into separate jobs
+  so signing and Maven Central secrets never enter a runner that executed tests, lint, or detekt; the publish job
+  checks out the verified commit SHA with `cache-disabled: true` and `--no-daemon`. The verify job runs
+  `./gradlew --version` before `printVersion`, so the wrapper's download log doesn't leak into the captured version.
 
 ## API conventions
 
