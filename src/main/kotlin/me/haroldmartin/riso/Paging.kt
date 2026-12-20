@@ -16,6 +16,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -44,8 +46,9 @@ import kotlin.math.roundToInt
  *
  * @property keys Whether Page Up and Page Down, and Volume Up and Volume Down, move one page while focus is inside the
  * component. A volume key that can't move the content any further passes through, so it still changes the volume. Ctrl
- * with any of these keys, and Shift, Alt or Meta with a volume key, pass through as shortcuts. When false, Page Up and
- * Page Down keep Compose's default scrolling and volume keys always pass through.
+ * with any of these keys, and Shift, Alt or Meta with a volume key, pass through as shortcuts; Shift, Alt or Meta with
+ * Page Up or Page Down still move one page. When false, Page Up and Page Down keep Compose's default scrolling and
+ * volume keys always pass through.
  * @property snap Whether drags, flings, page keys and scaffold page buttons settle on page boundaries instead of moving
  * by raw offsets or stopping anywhere. Settling is instant, and a fling that cannot move the content any further passes
  * its velocity to an enclosing scroll.
@@ -87,6 +90,7 @@ internal fun Modifier.pagedVerticalScroll(
     val step = { pageStep(viewport = state.viewportSize, overlap = overlap) }
     val fling = if (paging.snap) rememberPageFling(state = state, step = step) else null
     val scope = rememberCoroutineScope()
+    val isHandlerOwned = keyHandler == null
     val resolved = remember(state, scope, keyHandler) { keyHandler ?: PageKeyHandler(state = state, scope = scope) }
     return verticalScroll(state = state, overscrollEffect = null, flingBehavior = fling) then PageKeysElement(
         state = state,
@@ -94,6 +98,7 @@ internal fun Modifier.pagedVerticalScroll(
         overlap = overlap,
         isKeysEnabled = paging.keys,
         isSnapping = paging.snap,
+        isHandlerOwned = isHandlerOwned,
     )
 }
 
@@ -152,6 +157,7 @@ internal fun Modifier.pageKeys(state: ScrollState, paging: RisoPaging, handler: 
     if (!paging.keys) return this
     val scope = rememberCoroutineScope()
     val overlap = paging.overlapPx()
+    val isHandlerOwned = handler == null
     val resolved = remember(state, scope, handler) { handler ?: PageKeyHandler(state = state, scope = scope) }
     return this then PageKeysElement(
         state = state,
@@ -159,6 +165,7 @@ internal fun Modifier.pageKeys(state: ScrollState, paging: RisoPaging, handler: 
         overlap = overlap,
         isKeysEnabled = true,
         isSnapping = paging.snap,
+        isHandlerOwned = isHandlerOwned,
     )
 }
 
@@ -168,10 +175,15 @@ private data class PageKeysElement(
     val overlap: Int,
     val isKeysEnabled: Boolean,
     val isSnapping: Boolean,
+    val isHandlerOwned: Boolean,
 ) : ModifierNodeElement<PageKeysNode>() {
     override fun create(): PageKeysNode = PageKeysNode(this)
 
     override fun update(node: PageKeysNode) {
+        val previous = node.config
+        val isReplacedOwnedHandler = previous.isHandlerOwned && previous.handler !== handler
+        val isKeysDisabled = previous.isKeysEnabled && !isKeysEnabled
+        if (isReplacedOwnedHandler || isKeysDisabled) previous.handler.clearMovingKeys()
         node.config = this
     }
 
@@ -188,6 +200,7 @@ private data class PageKeysElement(
 private class PageKeysNode(initial: PageKeysElement) :
     Modifier.Node(),
     KeyInputModifierNode,
+    FocusEventModifierNode,
     TraversableNode {
     var config by mutableStateOf(initial)
 
@@ -197,8 +210,12 @@ private class PageKeysNode(initial: PageKeysElement) :
 
     override fun onKeyEvent(event: KeyEvent): Boolean = handleOrDelegate(event)
 
+    override fun onFocusEvent(focusState: FocusState) {
+        if (config.isHandlerOwned && !focusState.hasFocus) config.handler.clearMovingKeys()
+    }
+
     override fun onDetach() {
-        config.handler.clearMovingKeys()
+        if (config.isHandlerOwned) config.handler.clearMovingKeys()
     }
 
     private fun handleOrDelegate(event: KeyEvent): Boolean = when {
@@ -234,8 +251,7 @@ internal class PageKeyHandler(private val state: ScrollState, private val scope:
 
     // A key that can't move the content goes on to the system, so the volume keys still change the volume.
     private fun press(event: KeyEvent, isForward: Boolean, overlap: Int, snap: Boolean): Boolean {
-        if (isShortcut(event)) return false
-        val isMovable = if (isForward) state.canScrollForward else state.canScrollBackward
+        val isMovable = !isShortcut(event) && if (isForward) state.canScrollForward else state.canScrollBackward
         if (isMovable) {
             movingKeys = movingKeys + event.key
             // Read the position when the move runs, so presses queued before it each move a page.
