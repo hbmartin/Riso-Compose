@@ -10,8 +10,8 @@ dependencies {
 }
 ```
 
-Riso exposes Compose UI, Foundation and Material 3 as API dependencies, at the versions in Compose BOM 2026.12.00
-(Compose 1.13.1). Gradle resolves an older BOM in your app up to those versions, so use that BOM or a later one.
+Riso exposes Compose BOM 2026.12.00 (Compose 1.13.1) along with Compose UI, Foundation and Material 3 as API
+dependencies. Gradle resolves an older BOM in your app up to those versions, so use that BOM or a later one.
 Compose 1.13.1 requires `compileSdk` 37.1 or later and `minSdk` 24 or later. With AGP 9, set the minor API level in
 the `compileSdk` block:
 
@@ -28,8 +28,8 @@ android {
 }
 ```
 
-Riso is built with AGP 9.5.3 and Kotlin 2.5.0, with the matching Compose compiler plugin. If your build fails on a
-version conflict, compare against those.
+Riso is built with AGP 9.5.3, Kotlin 2.5.0 (with the matching Compose compiler plugin), and JVM 21 bytecode (so
+consumers build with JDK 21 or later). If your build fails on a version conflict, compare against those.
 
 ## Principles
 
@@ -39,8 +39,8 @@ version conflict, compare against those.
   the platform's window animation. Keyboard and D-pad focus is a static
   black and white ring inside the control. Outlined controls inset the ring past the outline. Borderless
   controls use square corners. Selection, disclosure and action rows reserve a ring on each horizontal edge, even
-  with filling labels. The gap after the mark shrinks only in a row too short for the touch target and both rings,
-  to give labels more width there, so labels in an ordinary column start together.
+  with filling labels. The gap between the mark and the content shrinks only in a row too short for the touch target
+  and both rings, to give labels more width there, so start-marked labels in an ordinary column start together.
   Links are at least 48dp wide, and wrap inside the ring when the text fits the available height. Otherwise they use
   the full width.
   Standalone controls give content priority on both axes. Vertical spacing shrinks to fit the content.
@@ -104,15 +104,15 @@ itself, for example with a `LazyColumn`. Paging, page buttons and pane scrolling
 // Page keys and snapping, without the page buttons.
 RisoScaffold(primaryPane = { Settings() }, pageButtons = false)
 
-// Compose's standard keys and flings. The page buttons still appear, and each moves exactly one page.
+// Compose's standard keys and flings. The page buttons still appear, and each moves one page without snapping.
 RisoScaffold(primaryPane = { Settings() }, paging = RisoPaging.Disabled)
 
 // The pane scrolls itself, so paging and pageButtons have no effect. A lazy list doesn't page.
 RisoScaffold(primaryPane = { LazyColumn { items(rows) { row -> RowItem(row) } } }, scrollPanes = false)
 ```
 
-Pass both `pageButtons = false` and `paging = RisoPaging.Disabled` for plain Compose scrolling. To keep paging in a
-pane you scroll yourself, use [`Modifier.risoVerticalScroll`](#paging).
+Pass both `pageButtons = false` and `paging = RisoPaging.Disabled` for plain Compose scrolling (still without
+overscroll). To keep paging in a pane you scroll yourself, use [`Modifier.risoVerticalScroll`](#paging).
 
 Use `RisoActionRow` for a row that opens a dialog or another screen, such as a `RisoPickerDialog`. It shows an ellipsis
 and is announced as a button. A `RisoDisclosureRow` tells accessibility services that it expands in place, so keep it
@@ -146,9 +146,10 @@ first, then the emphasized confirm button. The buttons stack when their labels n
 calls its own callback. Back and outside taps call `onDismissRequest`. In every case the caller decides
 when to close the picker.
 
-Each pane gets a fixed height from the picker, so don't size it yourself. Give it its own scrolling
-content: `Modifier.risoVerticalScroll` pages a form like the rest of Riso, while a lazy list scrolls
-continuously, because lazy lists don't page. The picker's `paging` covers only its body. The picker reserves at
+The picker fixes the pane area's height and passes bounded constraints to each pane, so don't give a pane an
+explicit height of its own. Give it its own scrolling content: `Modifier.risoVerticalScroll` pages a form like the
+rest of Riso, while a lazy list scrolls continuously, because lazy lists don't page. The picker's `paging` covers only
+its body. The picker reserves at
 least one touch target of height for the panes. If the title, panes, buttons and padding exceed the
 available height, the whole body scrolls so every section is reachable. `Auto` uses the available pane area.
 
@@ -204,9 +205,10 @@ RisoOptionGroup(options, selected, onSelectionChange, paging = RisoPaging.Disabl
 ```
 
 To page content you scroll yourself, such as a form in a picker pane or a scaffold pane with `scrollPanes = false`,
-use `Modifier.risoVerticalScroll` in place of `verticalScroll`. It takes the same `paging` settings and draws no
-overscroll effect. Inside another paged scroll, a paging key that can't move the inner content moves the enclosing one.
-Lazy lists don't page: a `LazyColumn` keeps Compose's standard scrolling.
+use `Modifier.risoVerticalScroll` in place of `verticalScroll`. Like `verticalScroll`, it requires a bounded height:
+pass `scrollPanes = false` in `RisoScaffold`, or give a nested scroll an explicit bounded height. It takes the same
+`paging` settings and draws no overscroll effect. Inside another paged scroll, a paging key that can't move the inner
+content moves the enclosing one. Lazy lists don't page: a `LazyColumn` keeps Compose's standard scrolling.
 
 ```kotlin
 Column(Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState())) {

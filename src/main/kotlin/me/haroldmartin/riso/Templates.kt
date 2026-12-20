@@ -167,8 +167,9 @@ private fun rememberOptionalPaneContent(
  * optional action docked at the bottom end, below the panes, so pane content never sits underneath it. Each pane
  * stacks its children with [RisoSpacing.extraLarge] between them.
  *
- * By default each pane scrolls vertically by pages. Pass `false` for [scrollPanes] when a pane scrolls itself, for
- * example with a `LazyColumn`, which needs a bounded height, or a `Column` with [risoVerticalScroll], which pages.
+ * By default each pane scrolls vertically by pages. Pass `false` for [scrollPanes] when a pane scrolls itself: both a
+ * `LazyColumn` and a `Column` with [Modifier.risoVerticalScroll][risoVerticalScroll] need a bounded height (the latter
+ * pages, while a `LazyColumn` keeps standard scrolling).
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the scaffold.
@@ -177,7 +178,8 @@ private fun rememberOptionalPaneContent(
  * @param scrollPanes Whether the scaffold scrolls each pane vertically. When `false`, the panes get a bounded height
  * and handle their own scrolling, and [paging] and [pageButtons] have no effect.
  * @param paging How a scrolling pane moves by pages. Passing [RisoPaging.Disabled] disables paging keys and snapping,
- * while [pageButtons] stays controlled separately: the buttons still appear, and each moves exactly one page.
+ * while [pageButtons] stays controlled separately (by default the buttons still appear, and each moves one page
+ * without snapping).
  * @param pageButtons Whether a scrolling pane shows previous and next page buttons at its bottom end. When the pane is
  * tall enough to keep at least [RisoLayoutTokens.minimumTouchTarget] of content above the buttons and wide enough to
  * fit them, the pane reserves room for them and shows them while its content overflows that remaining space; otherwise

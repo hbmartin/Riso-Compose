@@ -15,10 +15,11 @@ import androidx.compose.ui.unit.Constraints
  * A text title, one or two bounded panes and up to two end-aligned actions in a [RisoDialog].
  * Buttons stack in reading order when they cannot share a line. The panes keep at least one
  * [RisoLayoutTokens.minimumTouchTarget] of height. The whole dialog body scrolls by pages when necessary.
- * Each pane gets a fixed height from the dialog, so it shouldn't size itself, and handles its own
- * scrolling: [risoVerticalScroll] pages a form like the rest of Riso, while a lazy list scrolls
- * continuously. Accessibility services hear the title as a heading and as the dialog's name. Open the
- * picker from a [RisoActionRow]. Use [RisoDialog] directly for custom titles or controls.
+ * The dialog fixes the pane area's height and passes bounded constraints to each pane, so a pane shouldn't set an
+ * explicit height of its own and handles its own scrolling: [Modifier.risoVerticalScroll][risoVerticalScroll] pages a
+ * form like the rest of Riso, while a lazy list scrolls continuously. Accessibility services hear the title as a
+ * heading and as the dialog's name. Open the picker from a [RisoActionRow]. Use [RisoDialog] directly for custom
+ * titles or controls.
  *
  * @param onDismissRequest Requests dismissal on Back or a tap outside the surface.
  * @param title The localized title.

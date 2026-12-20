@@ -202,16 +202,41 @@ class RisoFocusRingTest {
     @Test
     fun fillingLabelKeepsBothBandsClearInRtl() = checkRowEdges(LayoutDirection.Rtl, weighted = false)
 
-    // An end mark moves the ellipsis to the far edge, where it must stay clear of the ring too.
+    // An end mark moves the ellipsis to the far edge, where both the mark and label must stay clear of the ring.
     @Test
-    fun actionRowWithAnEndMarkShowsRingAlongItsEdgeInRtl() {
-        assertRingFollowsFocus(ring = EDGE_RING) { modifier ->
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    fun actionRowWithAnEndMarkKeepsBothBandsClearInLtr() = checkActionRowEndEdges(LayoutDirection.Ltr, weighted = true)
+
+    @Test
+    fun actionRowWithAnEndMarkKeepsBothBandsClearInRtl() = checkActionRowEndEdges(LayoutDirection.Rtl, weighted = false)
+
+    private fun checkActionRowEndEdges(direction: LayoutDirection, weighted: Boolean) {
+        borders.value = RisoBorders(standard = 2.dp, strong = 3.dp)
+        val ring = Ring(inset = 0.dp, black = 3.dp, white = 2.dp)
+        val focus = showFocusable(host = Color.White) { modifier ->
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 RisoActionRow(onClick = {}, modifier = modifier.width(180.dp), markPosition = RisoMarkPosition.End) {
-                    Text("Pattern", modifier = Modifier.weight(1f))
+                    val size = if (weighted) Modifier.weight(1f) else Modifier.fillMaxWidth()
+                    Text("Pattern", modifier = size.testTag("label"))
                 }
             }
         }
+        val row = composeRule.onNodeWithTag("control")
+        val label = composeRule.onNodeWithTag("label", useUnmergedTree = true)
+        val before = label.fetchSemanticsNode().boundsInRoot
+        val unfocused = row.pixels()
+        focus.focusControl()
+        val focused = row.pixels()
+        assertRingDrawn(row, unfocused, ring)
+        // Check the entire interior inside the ring depth so decorative Canvas marks (the ellipsis) are covered too.
+        val inset = with(composeRule.density) { ceil(ring.depth.toPx()).toInt() }
+        val interiorChanged = (inset until focused.width - inset).sumOf { x ->
+            (inset until focused.height - inset).count { y -> focused[x, y] != unfocused[x, y] }
+        }
+        assertEquals("pixels focus changed inside the row interior", 0, interiorChanged)
+        assertEquals(before, label.fetchSemanticsNode().boundsInRoot)
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        assertEquals(before, label.fetchSemanticsNode().boundsInRoot)
+        assertTrue(unfocused.buffer.contentEquals(row.pixels().buffer))
     }
 
     private fun checkRowEdges(direction: LayoutDirection, weighted: Boolean) {
