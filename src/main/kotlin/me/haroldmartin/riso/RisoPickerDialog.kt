@@ -77,7 +77,7 @@ private fun PickerContent(
         modifier = Modifier
             .fillMaxSize()
             .semantics { paneTitle = title }
-            .pagedVerticalScroll(state = rememberScrollState(), paging = paging, hasOverscroll = false),
+            .pagedVerticalScroll(state = rememberScrollState(), paging = paging),
     ) { (titleNodes, paneNodes, actionNodes), constraints ->
         // fillMaxSize leaves the viewport height as the minimum inside the scroll. Only the title and
         // buttons measure at natural height. Caller content always receives finite constraints.

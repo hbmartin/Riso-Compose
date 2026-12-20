@@ -19,14 +19,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.KeyInputModifierNode
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.TraversableNode
+import androidx.compose.ui.node.findNearestAncestor
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -39,13 +45,23 @@ import kotlin.math.roundToInt
  * @property keys Whether Page Up and Page Down, and Volume Up and Volume Down, move one page while focus is inside the
  * component. A volume key that can't move the content any further passes through, so it still changes the volume. When
  * false, Page Up and Page Down keep Compose's default scrolling and volume keys always pass through.
- * @property snap Whether drags and flings settle on a page boundary instead of stopping anywhere. Settling is instant.
+ * @property snap Whether drags, flings, page keys and scaffold page buttons settle on page boundaries instead of moving
+ * by raw offsets or stopping anywhere. Settling is instant, and a fling that cannot move the content any further passes
+ * its velocity to an enclosing scroll.
  * @property overlap How much of the previous page stays visible after moving one page. [Dp.Unspecified] keeps one line
  * of [RisoTypography.body]. The overlap never exceeds half the visible height.
+ * @throws IllegalArgumentException If [overlap] is negative or infinite.
  */
 @Immutable
 @Suppress("BooleanPropertyNaming")
 public data class RisoPaging(val keys: Boolean = true, val snap: Boolean = true, val overlap: Dp = Dp.Unspecified) {
+    init {
+        val isNonNegativeFinite = overlap.value.isFinite() && overlap >= 0.dp
+        require(overlap == Dp.Unspecified || isNonNegativeFinite) {
+            "overlap must be non-negative or Dp.Unspecified"
+        }
+    }
+
     /** Common paging configurations. */
     public companion object {
         /** No paging: keys keep their default behavior and scrolling stops anywhere. */
@@ -55,39 +71,46 @@ public data class RisoPaging(val keys: Boolean = true, val snap: Boolean = true,
 
 // A fling slower than this settles on the nearest page instead of moving to the next one.
 private val PAGE_FLING_VELOCITY = 400.dp
+private const val PAGE_KEYS_TRAVERSAL_KEY = "me.haroldmartin.riso.PageKeys"
 
-// Scrolls vertically and applies paging. The key handler sits inside the scroll so it runs before the scrollable's own
-// Page Up and Page Down handling, but after any focused child, such as a text field moving its cursor.
+// Scrolls vertically without overscroll (e-ink displays cannot animate a stretch) and applies paging. The key handler
+// sits inside the scroll so it runs before the scrollable's own Page Up and Page Down handling, but after any focused
+// child, such as a text field moving its cursor.
 @Composable
 internal fun Modifier.pagedVerticalScroll(
     state: ScrollState,
     paging: RisoPaging,
-    hasOverscroll: Boolean = true,
+    keyHandler: PageKeyHandler? = null,
 ): Modifier {
     val overlap = paging.overlapPx()
     val step = { pageStep(viewport = state.viewportSize, overlap = overlap) }
     val fling = if (paging.snap) rememberPageFling(state = state, step = step) else null
-    val scroll = if (hasOverscroll) {
-        verticalScroll(state = state, flingBehavior = fling)
-    } else {
-        verticalScroll(state = state, overscrollEffect = null, flingBehavior = fling)
-    }
-    return scroll.pageKeys(state = state, paging = paging)
+    val scope = rememberCoroutineScope()
+    val resolved = remember(state, scope, keyHandler) { keyHandler ?: PageKeyHandler(state = state, scope = scope) }
+    return verticalScroll(state = state, overscrollEffect = null, flingBehavior = fling) then PageKeysElement(
+        state = state,
+        handler = resolved,
+        overlap = overlap,
+        isKeysEnabled = paging.keys,
+        isSnapping = paging.snap,
+    )
 }
 
 @Composable
 @ReadOnlyComposable
 internal fun RisoPaging.overlapPx(): Int {
     val density = LocalDensity.current
+    if (overlap != Dp.Unspecified) return with(density) { overlap.roundToPx() }
     val body = RisoTheme.typography.body
-    val line: TextUnit = if (body.lineHeight.isSpecified) body.lineHeight else body.fontSize
-    return with(density) {
+    val rawPx = with(density) {
         when {
-            overlap != Dp.Unspecified -> overlap.roundToPx()
-            line.isSpecified -> line.toPx().roundToInt()
-            else -> 0
+            body.lineHeight.isSp -> body.lineHeight.toPx()
+            body.lineHeight.isEm && body.fontSize.isSp -> body.fontSize.toPx() * body.lineHeight.value
+            body.fontSize.isSp -> body.fontSize.toPx()
+            else -> 0f
         }
     }
+    return if (rawPx.isFinite()) rawPx.roundToInt() else 0
 }
 
 @Composable
@@ -99,39 +122,97 @@ private fun rememberPageFling(state: ScrollState, step: () -> Int): FlingBehavio
     }
 }
 
-// Settles instantly, since an e-ink panel can't animate the movement.
+// Settles instantly, since an e-ink display can't animate the movement.
 internal class PageFlingBehavior(
     private val state: ScrollState,
     private val step: () -> Int,
     private val velocityThreshold: Float,
 ) : FlingBehavior {
     override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+        // Only hand velocity to an enclosing scroll when this scroll cannot move in the fling's direction.
+        val isBlockedForward = initialVelocity > 0f && !state.canScrollForward
+        val isBlockedBackward = initialVelocity < 0f && !state.canScrollBackward
+        if (isBlockedForward || isBlockedBackward) return initialVelocity
         val direction = when {
             initialVelocity > velocityThreshold -> 1
             initialVelocity < -velocityThreshold -> -1
             else -> 0
         }
         val target = settledPage(value = state.value, max = state.maxValue, step = step(), direction = direction)
-        val consumed = scrollBy((target - state.value).toFloat())
-        // A fling that can't move this content belongs to an enclosing scroll.
-        return if (consumed == 0f) initialVelocity else 0f
+        scrollBy((target - state.value).toFloat())
+        return 0f
     }
 }
 
 // Inside a scroll, this has to come after verticalScroll, whose own key handling would otherwise take Page Up and Page
-// Down first. A container can add it again around controls outside the scroll, such as page buttons.
+// Down first. Controls outside the scroll, such as page buttons, can attach it with a shared handler.
 @Composable
-internal fun Modifier.pageKeys(state: ScrollState, paging: RisoPaging): Modifier {
+internal fun Modifier.pageKeys(state: ScrollState, paging: RisoPaging, handler: PageKeyHandler? = null): Modifier {
     if (!paging.keys) return this
     val scope = rememberCoroutineScope()
     val overlap = paging.overlapPx()
-    val handler = remember(state, scope) { PageKeyHandler(state = state, scope = scope) }
-    return onKeyEvent { event -> handler.onKey(event = event, overlap = overlap, snap = paging.snap) }
+    val resolved = remember(state, scope, handler) { handler ?: PageKeyHandler(state = state, scope = scope) }
+    return this then PageKeysElement(
+        state = state,
+        handler = resolved,
+        overlap = overlap,
+        isKeysEnabled = true,
+        isSnapping = paging.snap,
+    )
 }
 
-// Remembers the key whose press moved the content, so its release is consumed too.
-private class PageKeyHandler(private val state: ScrollState, private val scope: CoroutineScope) {
-    private var movingKey by mutableStateOf<Key?>(null)
+private data class PageKeysElement(
+    val state: ScrollState,
+    val handler: PageKeyHandler,
+    val overlap: Int,
+    val isKeysEnabled: Boolean,
+    val isSnapping: Boolean,
+) : ModifierNodeElement<PageKeysNode>() {
+    override fun create(): PageKeysNode = PageKeysNode(this)
+
+    override fun update(node: PageKeysNode) {
+        node.config = this
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "pageKeys"
+        properties["overlap"] = overlap
+        properties["keys"] = isKeysEnabled
+        properties["snap"] = isSnapping
+    }
+}
+
+// Delegates unconsumed paging keys to an enclosing paged container before this container's verticalScroll can swallow
+// Page Up or Page Down on a boundary or non-overflowing nested scroll.
+private class PageKeysNode(initial: PageKeysElement) :
+    Modifier.Node(),
+    KeyInputModifierNode,
+    TraversableNode {
+    var config by mutableStateOf(initial)
+
+    override val traverseKey: Any = PAGE_KEYS_TRAVERSAL_KEY
+
+    override fun onPreKeyEvent(event: KeyEvent): Boolean = false
+
+    override fun onKeyEvent(event: KeyEvent): Boolean = handleOrDelegate(event)
+
+    override fun onDetach() {
+        config.handler.clearMovingKeys()
+    }
+
+    private fun handleOrDelegate(event: KeyEvent): Boolean = when {
+        config.isKeysEnabled &&
+            config.handler.onKey(event = event, overlap = config.overlap, snap = config.isSnapping) -> true
+
+        !config.isKeysEnabled && config.state.maxValue > 0 -> false
+
+        else -> findNearestAncestor()?.handleOrDelegate(event) == true
+    }
+}
+
+// Remembers the keys whose press moved the content, so their releases are consumed too.
+internal class PageKeyHandler(private val state: ScrollState, private val scope: CoroutineScope) {
+    private var movingKeys by mutableStateOf(emptySet<Key>())
 
     fun onKey(event: KeyEvent, overlap: Int, snap: Boolean): Boolean {
         val isForward = when (event.key) {
@@ -140,27 +221,40 @@ private class PageKeyHandler(private val state: ScrollState, private val scope: 
             else -> return false
         }
         return when (event.type) {
-            KeyEventType.KeyDown -> press(key = event.key, isForward = isForward, overlap = overlap, snap = snap)
+            KeyEventType.KeyDown -> press(event = event, isForward = isForward, overlap = overlap, snap = snap)
             KeyEventType.KeyUp -> release(event.key)
             else -> false
         }
     }
 
+    fun clearMovingKeys() {
+        movingKeys = emptySet()
+    }
+
     // A key that can't move the content goes on to the system, so the volume keys still change the volume.
-    private fun press(key: Key, isForward: Boolean, overlap: Int, snap: Boolean): Boolean {
+    private fun press(event: KeyEvent, isForward: Boolean, overlap: Int, snap: Boolean): Boolean {
+        if (hasModifierKeys(event)) return false
         val isMovable = if (isForward) state.canScrollForward else state.canScrollBackward
         if (isMovable) {
-            movingKey = key
+            movingKeys = movingKeys + event.key
             // Read the position when the move runs, so presses queued before it each move a page.
             scope.launch { state.scrollTo(state.pageTarget(overlap = overlap, snap = snap, isForward = isForward)) }
+        } else {
+            // Clear any earlier repeat of this key so its release isn't swallowed after passing KeyDown through.
+            movingKeys = movingKeys - event.key
         }
         return isMovable
     }
 
     private fun release(key: Key): Boolean {
-        val isMoving = movingKey == key
-        if (isMoving) movingKey = null
+        val isMoving = key in movingKeys
+        if (isMoving) movingKeys = movingKeys - key
         return isMoving
+    }
+
+    private fun hasModifierKeys(event: KeyEvent): Boolean {
+        val hasSystemModifier = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
+        return hasSystemModifier || event.isShiftPressed
     }
 }
 
@@ -177,8 +271,11 @@ internal fun ScrollState.pageTarget(overlap: Int, snap: Boolean, isForward: Bool
 internal fun pageStep(viewport: Int, overlap: Int): Int =
     (viewport - overlap.coerceIn(minimumValue = 0, maximumValue = viewport / 2)).coerceAtLeast(minimumValue = 1)
 
-internal fun nextPage(value: Int, max: Int, step: Int): Int =
-    if (value >= max) max else minOf(a = (value / step + 1) * step, b = max)
+internal fun nextPage(value: Int, max: Int, step: Int): Int {
+    if (value >= max) return max
+    val next = (value / step + 1L) * step
+    return minOf(a = next, b = max.toLong()).toInt()
+}
 
 internal fun previousPage(value: Int, step: Int): Int {
     if (value <= 0) return 0
@@ -189,7 +286,7 @@ internal fun previousPage(value: Int, step: Int): Int {
 internal fun nearestPage(value: Int, max: Int, step: Int): Int {
     if (value >= max) return max
     val floor = value / step * step
-    val ceiling = minOf(a = floor + step, b = max)
+    val ceiling = minOf(a = floor.toLong() + step, b = max.toLong()).toInt()
     return if (value - floor <= ceiling - value) floor else ceiling
 }
 
