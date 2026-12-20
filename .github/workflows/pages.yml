@@ -18,10 +18,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # Picks the commit to document: the one a manual run starts from, or a release that's still the latest, so re-running
+  # an older release's publish doesn't replace newer docs.
+  select:
     if: >-
       github.repository == 'hbmartin/Riso-Compose' && (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.event == 'release' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.select.outputs.ref }}
+    steps:
+      - name: Select the commit to document
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [[ "$latest" == "$RELEASE_TAG" ]]; then
+            echo "ref=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Release $RELEASE_TAG isn't the latest ($latest), so its docs aren't deployed."
+          fi
+
+  deploy:
+    needs: select
+    if: needs.select.outputs.ref != ''
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -30,7 +57,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ needs.select.outputs.ref }}
       - name: Set up Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:

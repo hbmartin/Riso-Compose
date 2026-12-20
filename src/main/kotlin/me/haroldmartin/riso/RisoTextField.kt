@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
@@ -43,6 +42,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline. An error shows a
@@ -206,23 +206,21 @@ private fun InputBox(
     isFocused: () -> Boolean,
     innerTextField: @Composable () -> Unit,
 ) {
-    Row(
+    val glyphSpace = if (glyphColor != null) RisoTheme.layout.glyphSize + RisoTheme.spacing.small else 0.dp
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
             .risoFocusRing(outline = shape, isFocused = isFocused)
             .border(border = border, shape = shape)
             .padding(RisoTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.CenterStart,
     ) {
-        // The editor comes first, so adding or removing the glyph after it never recreates it.
-        Box(modifier = Modifier.weight(1f)) { innerTextField() }
+        // The editor comes first, so adding or removing the glyph after it never recreates it. Padding instead of a
+        // weighted row keeps the editor its natural width when the field's width is unbounded.
+        Box(modifier = Modifier.padding(end = glyphSpace)) { innerTextField() }
         if (glyphColor != null) {
-            RisoGlyph(
-                glyph = RisoGlyphs.Error,
-                modifier = Modifier.padding(start = RisoTheme.spacing.small),
-                color = glyphColor,
-            )
+            RisoGlyph(glyph = RisoGlyphs.Error, modifier = Modifier.align(Alignment.CenterEnd), color = glyphColor)
         }
     }
 }

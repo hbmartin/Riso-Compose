@@ -251,11 +251,13 @@ private fun PaneColumn(modifier: Modifier = Modifier, content: @Composable () ->
 }
 
 // The pane keeps room for its page buttons below the content, so it's measured once and the content never moves when
-// the buttons appear. They're placed only while the content overflows; an unplaced button can't take focus.
+// the buttons appear. They're placed only while the content overflows; an unplaced button can't take focus. A pane too
+// short to keep a touch target of content above them leaves them out.
 @Composable
 private fun PagedPane(paging: RisoPaging, pageButtons: Boolean, content: @Composable () -> Unit) {
     val scrollState = rememberScrollState()
     val gap = RisoTheme.spacing.small
+    val minimumContent = RisoTheme.layout.minimumTouchTarget
     Layout(
         contents = listOf(
             {
@@ -266,10 +268,15 @@ private fun PagedPane(paging: RisoPaging, pageButtons: Boolean, content: @Compos
             },
             { if (pageButtons) PageButtons(state = scrollState, paging = paging) },
         ),
-        modifier = Modifier.fillMaxSize(),
+        // The page keys also work while a page button has focus.
+        modifier = Modifier.fillMaxSize().pageKeys(state = scrollState, paging = paging),
     ) { (paneNodes, buttonNodes), constraints ->
         val buttons = buttonNodes.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        val reserved = buttons.maxOfOrNull { it.height + gap.roundToPx() } ?: 0
+        val reserved = buttonReservation(
+            buttonSpace = buttons.maxOfOrNull { it.height + gap.roundToPx() } ?: 0,
+            constraints = constraints,
+            minimumContent = minimumContent.roundToPx(),
+        )
         // An unbounded height reaches the scroll unchanged, so it reports the usual error.
         val paneHeight = if (constraints.hasBoundedHeight) {
             (constraints.maxHeight - reserved).coerceAtLeast(minimumValue = 0)
@@ -283,11 +290,17 @@ private fun PagedPane(paging: RisoPaging, pageButtons: Boolean, content: @Compos
         val height = if (constraints.hasBoundedHeight) constraints.maxHeight else Constraints.Infinity
         layout(width = width, height = height) {
             panes.forEach { pane -> pane.placeRelative(x = 0, y = 0) }
-            if (isOverflowing) {
+            if (reserved > 0 && isOverflowing) {
                 buttons.forEach { button -> button.placeRelative(x = width - button.width, y = height - button.height) }
             }
         }
     }
+}
+
+// The room kept below a pane for its page buttons, or none when that would leave less than minimumContent above them.
+private fun buttonReservation(buttonSpace: Int, constraints: Constraints, minimumContent: Int): Int {
+    val hasRoom = !constraints.hasBoundedHeight || constraints.maxHeight - buttonSpace >= minimumContent
+    return if (hasRoom) buttonSpace else 0
 }
 
 @Composable

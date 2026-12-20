@@ -72,7 +72,7 @@ internal fun Modifier.pagedVerticalScroll(
     } else {
         verticalScroll(state = state, overscrollEffect = null, flingBehavior = fling)
     }
-    return scroll.pageKeys(enabled = paging.keys, state = state, snap = paging.snap, step = step)
+    return scroll.pageKeys(state = state, paging = paging)
 }
 
 @Composable
@@ -112,50 +112,47 @@ internal class PageFlingBehavior(
             else -> 0
         }
         val target = settledPage(value = state.value, max = state.maxValue, step = step(), direction = direction)
-        scrollBy((target - state.value).toFloat())
-        return 0f
+        val consumed = scrollBy((target - state.value).toFloat())
+        // A fling that can't move this content belongs to an enclosing scroll.
+        return if (consumed == 0f) initialVelocity else 0f
     }
 }
 
+// Inside a scroll, this has to come after verticalScroll, whose own key handling would otherwise take Page Up and Page
+// Down first. A container can add it again around controls outside the scroll, such as page buttons.
 @Composable
-private fun Modifier.pageKeys(enabled: Boolean, state: ScrollState, snap: Boolean, step: () -> Int): Modifier {
-    if (!enabled) return this
+internal fun Modifier.pageKeys(state: ScrollState, paging: RisoPaging): Modifier {
+    if (!paging.keys) return this
     val scope = rememberCoroutineScope()
-    val currentStep by rememberUpdatedState(step)
+    val overlap = paging.overlapPx()
     val handler = remember(state, scope) { PageKeyHandler(state = state, scope = scope) }
-    return onKeyEvent { event -> handler.onKey(event = event, step = currentStep(), snap = snap) }
+    return onKeyEvent { event -> handler.onKey(event = event, overlap = overlap, snap = paging.snap) }
 }
 
 // Remembers the key whose press moved the content, so its release is consumed too.
 private class PageKeyHandler(private val state: ScrollState, private val scope: CoroutineScope) {
     private var movingKey by mutableStateOf<Key?>(null)
 
-    fun onKey(event: KeyEvent, step: Int, snap: Boolean): Boolean {
+    fun onKey(event: KeyEvent, overlap: Int, snap: Boolean): Boolean {
         val isForward = when (event.key) {
             Key.PageDown, Key.VolumeDown -> true
             Key.PageUp, Key.VolumeUp -> false
             else -> return false
         }
         return when (event.type) {
-            KeyEventType.KeyDown -> press(key = event.key, isForward = isForward, step = step, snap = snap)
+            KeyEventType.KeyDown -> press(key = event.key, isForward = isForward, overlap = overlap, snap = snap)
             KeyEventType.KeyUp -> release(event.key)
             else -> false
         }
     }
 
     // A key that can't move the content goes on to the system, so the volume keys still change the volume.
-    private fun press(key: Key, isForward: Boolean, step: Int, snap: Boolean): Boolean {
+    private fun press(key: Key, isForward: Boolean, overlap: Int, snap: Boolean): Boolean {
         val isMovable = if (isForward) state.canScrollForward else state.canScrollBackward
         if (isMovable) {
             movingKey = key
-            val target = keyTarget(
-                value = state.value,
-                max = state.maxValue,
-                step = step,
-                isForward = isForward,
-                snap = snap,
-            )
-            scope.launch { state.scrollTo(target) }
+            // Read the position when the move runs, so presses queued before it each move a page.
+            scope.launch { state.scrollTo(state.pageTarget(overlap = overlap, snap = snap, isForward = isForward)) }
         }
         return isMovable
     }

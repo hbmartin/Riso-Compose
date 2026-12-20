@@ -131,6 +131,26 @@ class RisoPagingTest {
     }
 
     @Test
+    fun aFlingThatCantMoveLeavesItsVelocityToAnEnclosingScroll() {
+        showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
+
+        assertEquals(FAST, fling(from = state.maxValue, velocity = FAST), 0f)
+        assertEquals(0f, fling(from = 10, velocity = FAST), 0f)
+    }
+
+    @Test
+    fun twoPageDownPressesMoveTwoPages() {
+        showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
+
+        composeRule.onNodeWithTag("focus").performKeyInput {
+            pressKey(Key.PageDown)
+            pressKey(Key.PageDown)
+        }
+        composeRule.waitForIdle()
+        assertEquals(step * 2, state.value)
+    }
+
+    @Test
     fun lastPageEndsWithTheContent() {
         showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
 
@@ -170,6 +190,49 @@ class RisoPagingTest {
         val moved = top - composeRule.onNodeWithTag("top").fetchSemanticsNode().positionInRoot.y
         assertEquals(expected.toFloat(), moved, 1f)
         previous.assertIsEnabled()
+    }
+
+    @Test
+    fun pageKeysWorkWhileAPageButtonHasFocus() {
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                Box(modifier = Modifier.size(width = 400.dp, height = VIEWPORT)) {
+                    RisoScaffold(
+                        primaryPane = {
+                            Text("Top", modifier = Modifier.testTag("top"))
+                            Spacer(modifier = Modifier.height(2000.dp))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val top = composeRule.onNodeWithTag("top").fetchSemanticsNode().positionInRoot.y
+        composeRule.onNodeWithContentDescription("Next page").requestFocus().performKeyInput { pressKey(Key.PageDown) }
+        composeRule.waitForIdle()
+
+        assertTrue(composeRule.onNodeWithTag("top").fetchSemanticsNode().positionInRoot.y < top)
+    }
+
+    @Test
+    fun paneTooShortForItsButtonsKeepsItsContentInstead() {
+        composeRule.setContent {
+            RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                // Buttons and their gap take 56dp, which would leave less than a touch target of content.
+                Box(modifier = Modifier.size(width = 400.dp, height = 90.dp)) {
+                    RisoScaffold(
+                        primaryPane = {
+                            Text("Top", modifier = Modifier.testTag("top"))
+                            Spacer(modifier = Modifier.height(2000.dp))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithContentDescription("Next page").assertIsNotDisplayed()
+        composeRule.onNodeWithTag("top").assertIsDisplayed()
     }
 
     @Test
@@ -220,14 +283,17 @@ class RisoPagingTest {
         composeRule.onNodeWithTag("focus").requestFocus()
     }
 
-    private fun fling(from: Int, velocity: Float) {
+    // Returns the velocity the fling leaves for an enclosing scroll.
+    private fun fling(from: Int, velocity: Float): Float {
+        var left = Float.NaN
         composeRule.runOnIdle {
             scope.launch {
                 state.scrollTo(from)
-                state.scroll { with(fling) { performFling(velocity) } }
+                state.scroll { left = with(fling) { performFling(velocity) } }
             }
         }
         composeRule.waitForIdle()
+        return left
     }
 
     private fun press(key: Key) {

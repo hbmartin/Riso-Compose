@@ -3,9 +3,12 @@ package me.haroldmartin.riso
 import android.view.Window
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +22,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
@@ -243,6 +247,27 @@ class RisoReviewFixesTest {
 
         assertTrue(hasFallbackText())
         assertTrue(glyphPixels() > 0)
+    }
+
+    @Test
+    fun errorFieldKeepsItsTextInAnUnboundedRow() {
+        var textWidth = 0
+        composeRule.setContent {
+            RisoTheme {
+                textWidth = rememberTextMeasurer().measure(text = "Hello", style = RisoTheme.typography.body).size.width
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    RisoTextField(
+                        state = TextFieldState("Hello"),
+                        modifier = Modifier.testTag("field"),
+                        isError = true,
+                    )
+                }
+            }
+        }
+        val width = composeRule.onNodeWithTag("field").fetchSemanticsNode().boundsInRoot.width
+        // The text, the box's padding on both sides, and the glyph with its gap.
+        val chrome = with(composeRule.density) { (8.dp * 2 + 24.dp + 8.dp).toPx() }
+        assertTrue("$width is narrower than its text", width >= textWidth + chrome - 1f)
     }
 
     private fun showErrorField(tokens: RisoFieldTokens, override: Boolean? = null) {
