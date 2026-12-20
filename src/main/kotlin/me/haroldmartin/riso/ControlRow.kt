@@ -11,13 +11,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.MultiContentMeasurePolicy
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -48,7 +54,7 @@ internal fun ControlRow(
     val depth = RisoTheme.borders.ringDepth()
     val tightHeight = RisoTheme.layout.minimumTouchTarget + depth * 2
     val measurePolicy = remember(isMarkAtEnd, spacing, depth, tightHeight) {
-        controlRowMeasurePolicy(
+        ControlRowMeasurePolicy(
             isMarkAtEnd = isMarkAtEnd,
             spacing = spacing,
             depth = depth,
@@ -81,40 +87,97 @@ internal fun ControlRow(
     }
 }
 
-private fun controlRowMeasurePolicy(
-    isMarkAtEnd: Boolean,
-    spacing: Dp,
-    depth: Dp,
-    tightHeight: Dp,
-): MultiContentMeasurePolicy = MultiContentMeasurePolicy { (markNodes, contentNodes), constraints ->
-    val loose = constraints.copy(minWidth = 0, minHeight = 0)
-    val markPlaceable = checkNotNull(markNodes.singleOrNull()).measure(loose)
-    val preferred = spacing.roundToPx().coerceAtLeast(minimumValue = 0)
-    val isTight = constraints.hasBoundedHeight && constraints.maxHeight < tightHeight.roundToPx()
-    val insets = if (isTight) depth.roundToPx() * 2 else 0
-    val minimum = (preferred - insets).coerceAtLeast(minimumValue = 0)
-    val contentMaxWidth = if (constraints.hasBoundedWidth) {
-        (constraints.maxWidth - markPlaceable.width - minimum).coerceAtLeast(minimumValue = 0)
-    } else {
-        Constraints.Infinity
-    }
-    val contentPlaceable = checkNotNull(contentNodes.singleOrNull())
-        .measure(loose.copy(maxWidth = contentMaxWidth))
-    val width = constraints.constrainWidth(markPlaceable.width + preferred + contentPlaceable.width)
-    val height = constraints.constrainHeight(maxOf(a = markPlaceable.height, b = contentPlaceable.height))
-    layout(width = width, height = height) {
-        val markY = Alignment.CenterVertically.align(size = markPlaceable.height, space = height)
-        val contentY = Alignment.CenterVertically.align(size = contentPlaceable.height, space = height)
-        if (isMarkAtEnd) {
-            contentPlaceable.placeRelative(x = 0, y = contentY)
-            markPlaceable.placeRelative(x = width - markPlaceable.width, y = markY)
-        } else {
-            val gap = (width - markPlaceable.width - contentPlaceable.width).coerceIn(
-                minimumValue = 0,
-                maximumValue = preferred,
-            )
-            markPlaceable.placeRelative(x = 0, y = markY)
-            contentPlaceable.placeRelative(x = markPlaceable.width + gap, y = contentY)
+// A parent sizing the row by its intrinsics gets the split measuring uses: the mark at its natural width, the
+// preferred gap, and the rest of the width for the content. The default intrinsics would report the mark as wide
+// as the whole query and so ask the content for its height at no width at all.
+private class ControlRowMeasurePolicy(
+    private val isMarkAtEnd: Boolean,
+    private val spacing: Dp,
+    private val depth: Dp,
+    private val tightHeight: Dp,
+) : MultiContentMeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
+        val (markNodes, contentNodes) = measurables
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val markPlaceable = checkNotNull(markNodes.singleOrNull()).measure(loose)
+        val preferred = preferredGap()
+        val isTight = constraints.hasBoundedHeight && constraints.maxHeight < tightHeight.roundToPx()
+        val insets = if (isTight) depth.roundToPx() * 2 else 0
+        val minimum = (preferred - insets).coerceAtLeast(minimumValue = 0)
+        val contentMaxWidth = contentWidth(
+            available = constraints.maxWidth,
+            markWidth = markPlaceable.width,
+            gap = minimum,
+        )
+        val contentPlaceable = checkNotNull(contentNodes.singleOrNull())
+            .measure(loose.copy(maxWidth = contentMaxWidth))
+        val width = constraints.constrainWidth(markPlaceable.width + preferred + contentPlaceable.width)
+        val height = constraints.constrainHeight(maxOf(a = markPlaceable.height, b = contentPlaceable.height))
+        return layout(width = width, height = height) {
+            val markY = Alignment.CenterVertically.align(size = markPlaceable.height, space = height)
+            val contentY = Alignment.CenterVertically.align(size = contentPlaceable.height, space = height)
+            if (isMarkAtEnd) {
+                contentPlaceable.placeRelative(x = 0, y = contentY)
+                markPlaceable.placeRelative(x = width - markPlaceable.width, y = markY)
+            } else {
+                val gap = (width - markPlaceable.width - contentPlaceable.width).coerceIn(
+                    minimumValue = 0,
+                    maximumValue = preferred,
+                )
+                markPlaceable.placeRelative(x = 0, y = markY)
+                contentPlaceable.placeRelative(x = markPlaceable.width + gap, y = contentY)
+            }
         }
     }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurables: List<List<IntrinsicMeasurable>>,
+        height: Int,
+    ): Int {
+        val (mark, content) = slots(measurables)
+        return mark.minIntrinsicWidth(height) + preferredGap() + content.minIntrinsicWidth(height)
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurables: List<List<IntrinsicMeasurable>>,
+        height: Int,
+    ): Int {
+        val (mark, content) = slots(measurables)
+        return mark.maxIntrinsicWidth(height) + preferredGap() + content.maxIntrinsicWidth(height)
+    }
+
+    // No height bound reaches an intrinsic query, so the row isn't tight and keeps the preferred gap.
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurables: List<List<IntrinsicMeasurable>>,
+        width: Int,
+    ): Int {
+        val (mark, content) = slots(measurables)
+        val markWidth = mark.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = width)
+        val contentWidth = contentWidth(available = width, markWidth = markWidth, gap = preferredGap())
+        return maxOf(a = mark.minIntrinsicHeight(markWidth), b = content.minIntrinsicHeight(contentWidth))
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurables: List<List<IntrinsicMeasurable>>,
+        width: Int,
+    ): Int {
+        val (mark, content) = slots(measurables)
+        val markWidth = mark.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = width)
+        val contentWidth = contentWidth(available = width, markWidth = markWidth, gap = preferredGap())
+        return maxOf(a = mark.maxIntrinsicHeight(markWidth), b = content.maxIntrinsicHeight(contentWidth))
+    }
+
+    private fun Density.preferredGap(): Int = spacing.roundToPx().coerceAtLeast(minimumValue = 0)
+}
+
+private fun slots(measurables: List<List<IntrinsicMeasurable>>): Pair<IntrinsicMeasurable, IntrinsicMeasurable> {
+    val (markNodes, contentNodes) = measurables
+    return checkNotNull(markNodes.singleOrNull()) to checkNotNull(contentNodes.singleOrNull())
+}
+
+// An unbounded width stays unbounded, so the content keeps its natural width.
+private fun contentWidth(available: Int, markWidth: Int, gap: Int): Int = if (available == Constraints.Infinity) {
+    available
+} else {
+    (available - markWidth - gap).coerceAtLeast(minimumValue = 0)
 }

@@ -1,6 +1,10 @@
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,26 +23,36 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 class RisoControlRowTest {
@@ -102,5 +116,60 @@ class RisoControlRowTest {
         composeRule.runOnIdle { assertEquals(4, calls.size) }
         // A disabled disclosure offers no expand action to accessibility services either.
         if (role == Role.Button) row.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Expand))
+    }
+
+    // A parent sizing a row to its content gets the size measuring gives it: the label keeps the width left
+    // after the mark and the gap, instead of wrapping beside a mark reported as wide as the whole row.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun parentIntrinsicSizesMatchMeasuredRows() {
+        val short = "Wrap edges"
+        val wrapping = "A considerably longer action row label that wraps onto another line"
+        var textWidth = 0
+        composeRule.setContent {
+            RisoTheme {
+                textWidth = rememberTextMeasurer().measure(text = short, style = RisoTheme.typography.body).size.width
+                Column(modifier = Modifier.width(280.dp)) {
+                    RisoCheckboxRow(false, {}, Modifier.testTag("measured")) { Text(short) }
+                    RisoActionRow({}, Modifier.testTag("measuredEnd"), markPosition = RisoMarkPosition.End) {
+                        Text(wrapping, Modifier.testTag("measuredEndLabel"))
+                    }
+                    Row(modifier = Modifier.height(IntrinsicSize.Min).testTag("min")) {
+                        RisoCheckboxRow(false, {}, Modifier.weight(1f)) { Text(short) }
+                    }
+                    Row(modifier = Modifier.height(IntrinsicSize.Max).testTag("maxEnd")) {
+                        RisoActionRow({}, Modifier.weight(1f), markPosition = RisoMarkPosition.End) {
+                            Text(wrapping, Modifier.testTag("maxEndLabel"))
+                        }
+                    }
+                    Column(modifier = Modifier.width(IntrinsicSize.Max)) {
+                        RisoCheckboxRow(false, {}, Modifier.testTag("fitted")) {
+                            Text(short, Modifier.testTag("fittedLabel"))
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("min").assertHeightIsEqualTo(heightOf("measured"))
+        composeRule.onNodeWithTag("maxEnd").assertHeightIsEqualTo(heightOf("measuredEnd"))
+        assertTrue("expected the end-marked label to wrap", lineCount("measuredEndLabel") > 1)
+        assertEquals(lineCount("measuredEndLabel"), lineCount("maxEndLabel"))
+
+        val fitted = with(composeRule.density) {
+            textWidth.toDp() + RisoThemeDefaults.borders.ringDepth() * 2 + RisoThemeDefaults.layout.glyphSize +
+                RisoThemeDefaults.spacing.small
+        }
+        composeRule.onNodeWithTag("fitted").assertWidthIsEqualTo(fitted)
+        assertEquals(1, lineCount("fittedLabel"))
+    }
+
+    private fun heightOf(tag: String): Dp = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().height
+
+    private fun lineCount(tag: String): Int {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout -> assertTrue(getLayout(layouts)) }
+        return layouts.single().lineCount
     }
 }
