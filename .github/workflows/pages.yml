@@ -7,19 +7,22 @@ on:
     workflows: [Publish package to the Maven Central Repository]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published release tag to document (defaults to latest release)
+        type: string
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  # Picks the commit to document: the one a manual run starts from, or a release that's still the latest, so re-running
-  # an older release's publish doesn't replace newer docs.
+  # Picks the released commit to document: for a manual run, the requested tag or the latest published release; for a
+  # release publish run, that release only while it's still the latest, so re-running an older release doesn't replace
+  # newer docs.
   select:
     if: >-
       github.repository == 'hbmartin/Riso-Compose' && (github.event_name == 'workflow_dispatch' ||
@@ -32,16 +35,36 @@ jobs:
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
           RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            tag="$REQUESTED_TAG"
+            if [[ -z "$tag" ]]; then
+              tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+            fi
+            if [[ -z "$tag" ]]; then
+              echo "::error::No published release found; provide release_tag or publish a release first."
+              exit 1
+            fi
+            if [[ "$tag" == *-SNAPSHOT || ! "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+              echo "::error::Release tag '$tag' must be a non-snapshot semver tag."
+              exit 1
+            fi
+            is_draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+            if [[ "$is_draft" != "false" ]]; then
+              echo "::error::Release '$tag' is still a draft."
+              exit 1
+            fi
+            echo "ref=refs/tags/$tag" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
-          if [[ "$latest" == "$RELEASE_TAG" ]]; then
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          if [[ -n "$latest" && -n "$RELEASE_TAG" && -n "$RELEASE_SHA" && "$latest" == "$RELEASE_TAG" ]]; then
             echo "ref=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+          elif [[ -z "$latest" ]]; then
+            echo "::notice::No latest stable release found, so docs for $RELEASE_TAG aren't deployed."
           else
             echo "::notice::Release $RELEASE_TAG isn't the latest ($latest), so its docs aren't deployed."
           fi
@@ -49,6 +72,10 @@ jobs:
   deploy:
     needs: select
     if: needs.select.outputs.ref != ''
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

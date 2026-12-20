@@ -34,7 +34,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screenshot-test-report
-          path: build/reports/screenshotTest/
+          if-no-files-found: ignore
+          path: |
+            build/reports/screenshotTest/
+            build/outputs/screenshotTest-results/preview/debug/
       - name: Upload coverage reports to Coveralls
         uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:

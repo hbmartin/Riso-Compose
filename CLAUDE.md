@@ -21,8 +21,9 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
 ## Publishing
 
 - Releases: publishing a GitHub release runs `publish.yml`, which requires the release tag to equal the Gradle version,
-  runs the checks, and then publishes and releases to Maven Central. Release Drafter names the draft after the Gradle
-  version. The docs site (`pages.yml`) deploys after a release publishes, or by hand.
+  runs the checks without publishing secrets, and then publishes and releases to Maven Central. Release Drafter names
+  the draft after the Gradle version (skipping if that tag already exists). The docs site (`pages.yml`) deploys after
+  the latest release publishes, or by hand against a published release tag.
 - Snapshots: run the "Publish snapshot to Maven Central" workflow (`publish-snapshot.yml`) by hand on `main`. It
   refuses versions without `-SNAPSHOT` and uploads to `https://central.sonatype.com/repository/maven-snapshots/`.
 
@@ -40,8 +41,8 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   `io.github.tjokinen.android-bcv-bridge`. Compose's generated `ComposableSingletons$*` classes are excluded from the
   dump in `build.gradle.kts`.
 - JaCoCo needs `isIncludeNoLocationClasses = true` on test tasks, or the Robolectric tests report almost no coverage.
-- The publish and pages workflows run `./gradlew --version` before `printVersion`, so the wrapper's download log
-  doesn't leak into the captured version.
+- The publish workflows (`publish.yml` and `publish-snapshot.yml`) run `./gradlew --version` before `printVersion`, so
+  the wrapper's download log doesn't leak into the captured version.
 
 ## API conventions
 
