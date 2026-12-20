@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,6 +20,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.disabled
@@ -41,6 +44,7 @@ internal fun ControlRow(
     verticalPadding: Dp = 0.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val contentColor = if (enabled) LocalContentColor.current else RisoTheme.colors.disabled
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -54,12 +58,14 @@ internal fun ControlRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading()
-        Row(
-            modifier = Modifier.markSpacing(),
-            horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            Row(
+                modifier = Modifier.markSpacing(),
+                horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+        }
     }
 }
 
@@ -82,6 +88,13 @@ private data class MarkSpacingElement(val spacing: Dp, val depth: Dp, val tightH
 
     override fun update(node: MarkSpacingNode) {
         node.gap = this
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "markSpacing"
+        properties["spacing"] = spacing
+        properties["depth"] = depth
+        properties["tightHeight"] = tightHeight
     }
 }
 

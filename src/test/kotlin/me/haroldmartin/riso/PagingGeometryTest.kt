@@ -1,6 +1,9 @@
 package me.haroldmartin.riso
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 // A 1000px viewport with a 100px overlap pages by 900px. The content ends at 2500px of scroll.
@@ -8,6 +11,19 @@ private const val STEP = 900
 private const val MAX = 2500
 
 class PagingGeometryTest {
+    @Test
+    fun `RisoPaging rejects negative and infinite overlaps`() {
+        assertEquals(0.dp, RisoPaging(overlap = 0.dp).overlap)
+        assertEquals(24.dp, RisoPaging(overlap = 24.dp).overlap)
+        assertEquals(Dp.Unspecified, RisoPaging(overlap = Dp.Unspecified).overlap)
+
+        listOf((-1).dp, Dp.Infinity, -Dp.Infinity).forEach { invalid ->
+            assertThrows(IllegalArgumentException::class.java) {
+                RisoPaging(overlap = invalid)
+            }
+        }
+    }
+
     @Test
     fun `a page is the viewport less the overlap, which never exceeds half the viewport`() {
         assertEquals(STEP, pageStep(viewport = 1000, overlap = 100))
@@ -23,6 +39,7 @@ class PagingGeometryTest {
         assertEquals(STEP * 2, nextPage(value = STEP + 1, max = MAX, step = STEP))
         assertEquals(MAX, nextPage(value = STEP * 2, max = MAX, step = STEP))
         assertEquals(MAX, nextPage(value = MAX, max = MAX, step = STEP))
+        assertEquals(Int.MAX_VALUE, nextPage(value = Int.MAX_VALUE - 10, max = Int.MAX_VALUE, step = STEP))
     }
 
     @Test
@@ -40,6 +57,7 @@ class PagingGeometryTest {
         assertEquals(STEP, nearestPage(value = STEP / 2 + 1, max = MAX, step = STEP))
         assertEquals(MAX, nearestPage(value = MAX - 10, max = MAX, step = STEP))
         assertEquals(STEP * 2, settledPage(value = STEP * 2 + 10, max = MAX, step = STEP, direction = 0))
+        assertEquals(Int.MAX_VALUE, nearestPage(value = Int.MAX_VALUE - 10, max = Int.MAX_VALUE, step = STEP))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package me.haroldmartin.riso
 
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -23,8 +25,11 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,16 +37,24 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 private val VIEWPORT = 300.dp
 private val OVERLAP = 20.dp
@@ -92,12 +105,77 @@ class RisoPagingTest {
     }
 
     @Test
+    fun overlapHandlesEmAndUnspecifiedBodyLineHeights() {
+        var emOverlap = -1
+        var fallbackOverlap = -1
+        composeRule.setContent {
+            RisoTheme(typography = RisoTypography(body = TextStyle(fontSize = 16.sp, lineHeight = 1.5.em))) {
+                emOverlap = RisoPaging().overlapPx()
+            }
+            RisoTheme(typography = RisoTypography(body = TextStyle(fontSize = 16.sp, lineHeight = TextUnit.Unspecified))) {
+                fallbackOverlap = RisoPaging().overlapPx()
+            }
+        }
+        with(composeRule.density) {
+            assertEquals(24.sp.toPx().toInt(), emOverlap)
+            assertEquals(16.sp.toPx().toInt(), fallbackOverlap)
+        }
+    }
+
+    @Test
     fun volumeKeysPassThroughWhenTheContentCantMove() {
         showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
 
         press(Key.VolumeUp)
         assertEquals(listOf(Key.VolumeUp, Key.VolumeUp), passedThrough)
         assertEquals(0, state.value)
+    }
+
+    @Test
+    fun modifierKeysDoNotTriggerPaging() {
+        showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
+
+        composeRule.onNodeWithTag("focus").performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.PageDown) }
+            withKeyDown(Key.AltLeft) { pressKey(Key.VolumeDown) }
+            withKeyDown(Key.ShiftLeft) { pressKey(Key.VolumeDown) }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, state.value)
+        assertTrue(Key.PageDown in passedThrough)
+        assertTrue(Key.VolumeDown in passedThrough)
+    }
+
+    @Test
+    fun keyRepeatHittingBoundaryDoesNotSwallowReleaseAndOverlappingKeysTrackIndependently() {
+        showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
+        composeRule.runOnIdle { scope.launch { state.scrollTo(state.maxValue - 10) } }
+        composeRule.waitForIdle()
+
+        val handler = PageKeyHandler(state = state, scope = scope)
+        val overlapPx = with(composeRule.density) { OVERLAP.roundToPx() }
+        val volumeDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_VOLUME_DOWN))
+        val volumeDownUp = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_VOLUME_DOWN))
+        val volumeUp = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_VOLUME_UP))
+        val volumeUpUp = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_VOLUME_UP))
+
+        // First press moves to bottom and consumes KeyDown.
+        assertTrue(handler.onKey(volumeDown, overlap = overlapPx, snap = true))
+        composeRule.waitForIdle()
+        assertEquals(state.maxValue, state.value)
+        // Repeat at bottom cannot move, so both repeat KeyDown and eventual KeyUp pass through.
+        assertFalse(handler.onKey(volumeDown, overlap = overlapPx, snap = true))
+        assertFalse(handler.onKey(volumeDownUp, overlap = overlapPx, snap = true))
+
+        // Overlapping presses from mid-scroll each consume their own KeyUp.
+        composeRule.runOnIdle { scope.launch { state.scrollTo(step) } }
+        composeRule.waitForIdle()
+        assertTrue(handler.onKey(volumeDown, overlap = overlapPx, snap = true))
+        assertTrue(handler.onKey(volumeUp, overlap = overlapPx, snap = true))
+        assertTrue(handler.onKey(volumeDownUp, overlap = overlapPx, snap = true))
+        assertTrue(handler.onKey(volumeUpUp, overlap = overlapPx, snap = true))
+        assertFalse(handler.onKey(volumeDownUp, overlap = overlapPx, snap = true))
     }
 
     @Test
@@ -131,23 +209,116 @@ class RisoPagingTest {
     }
 
     @Test
-    fun aFlingThatCantMoveLeavesItsVelocityToAnEnclosingScroll() {
+    fun aFlingOnlyLeavesVelocityWhenBlockedAtABoundary() {
         showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
 
+        // Blocked at bottom or top: hands velocity to an enclosing scroll.
         assertEquals(FAST, fling(from = state.maxValue, velocity = FAST), 0f)
+        assertEquals(-FAST, fling(from = 0, velocity = -FAST), 0f)
+        // Moving away from a boundary or settling in place at an interior page: consumes velocity.
+        assertEquals(0f, fling(from = state.maxValue, velocity = -FAST), 0f)
+        assertEquals(0f, fling(from = state.maxValue, velocity = -SLOW), 0f)
         assertEquals(0f, fling(from = 10, velocity = FAST), 0f)
+        assertEquals(0f, fling(from = step, velocity = SLOW), 0f)
+        assertEquals(0f, fling(from = step, velocity = -SLOW), 0f)
     }
 
     @Test
-    fun twoPageDownPressesMoveTwoPages() {
+    fun twoQueuedPageDownPressesMoveTwoPages() {
         showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val handler = PageKeyHandler(state = state, scope = testScope)
+        val overlapPx = with(composeRule.density) { OVERLAP.roundToPx() }
+        val pageDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_PAGE_DOWN))
 
-        composeRule.onNodeWithTag("focus").performKeyInput {
-            pressKey(Key.PageDown)
-            pressKey(Key.PageDown)
-        }
-        composeRule.waitForIdle()
+        // Queue both presses before either launched scroll runs.
+        assertTrue(handler.onKey(pageDown, overlap = overlapPx, snap = true))
+        assertTrue(handler.onKey(pageDown, overlap = overlapPx, snap = true))
+        assertEquals(0, state.value)
+
+        dispatcher.scheduler.advanceUntilIdle()
         assertEquals(step * 2, state.value)
+    }
+
+    @Test
+    fun nestedOptionGroupDelegatesPageKeysToEnclosingScaffold() {
+        lateinit var input: InputModeManager
+        val options = (1..10).map { "Choice $it" }
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                Box(modifier = Modifier.size(width = 400.dp, height = VIEWPORT)) {
+                    RisoScaffold(
+                        primaryPane = {
+                            RisoOptionGroup(
+                                options = options.take(3),
+                                selected = options.first(),
+                                onSelectionChange = {},
+                                optionLabel = { it },
+                            )
+                            Spacer(modifier = Modifier.height(2000.dp))
+                        },
+                        pageButtons = false,
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val choice = composeRule.onNode(isSelectable() and hasText("Choice 1"))
+        val top = choice.fetchSemanticsNode().positionInRoot.y
+        choice.requestFocus().performKeyInput { pressKey(Key.PageDown) }
+        composeRule.waitForIdle()
+
+        val expected = with(composeRule.density) {
+            VIEWPORT.roundToPx() - RisoThemeDefaults.typography.body.lineHeight.roundToPx()
+        }
+        val moved = top - choice.fetchSemanticsNode().positionInRoot.y
+        assertEquals(expected.toFloat(), moved, 1f)
+    }
+
+    @Test
+    fun boundedNestedOptionGroupAtBottomDelegatesPageKeysToEnclosingScaffold() {
+        lateinit var input: InputModeManager
+        val options = (1..12).map { "Choice $it" }
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                Box(modifier = Modifier.size(width = 400.dp, height = VIEWPORT)) {
+                    RisoScaffold(
+                        primaryPane = {
+                            RisoOptionGroup(
+                                options = options,
+                                selected = options.first(),
+                                onSelectionChange = {},
+                                modifier = Modifier.size(width = 200.dp, height = 100.dp),
+                                optionLabel = { it },
+                            )
+                            Text("Below", modifier = Modifier.testTag("below"))
+                            Spacer(modifier = Modifier.height(2000.dp))
+                        },
+                        pageButtons = false,
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val choice = composeRule.onNode(isSelectable() and hasText("Choice 1"))
+        val belowTop = composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y
+        // Pressing PageDown pages the bounded option group to its bottom first, then delegates a full scaffold page.
+        choice.requestFocus()
+        repeat(6) {
+            choice.performKeyInput { pressKey(Key.PageDown) }
+            composeRule.waitForIdle()
+        }
+
+        val expected = with(composeRule.density) {
+            VIEWPORT.roundToPx() - RisoThemeDefaults.typography.body.lineHeight.roundToPx()
+        }
+        val scaffoldMoved = belowTop - composeRule.onNodeWithTag("below").fetchSemanticsNode().positionInRoot.y
+        assertTrue("expected scaffold to advance by at least $expected px, moved $scaffoldMoved", scaffoldMoved >= expected - 1f)
+        // Scaffold lands on a whole scaffold page step, not the nested group's 100dp height.
+        assertEquals(0f, scaffoldMoved % expected, 1f)
     }
 
     @Test
@@ -193,7 +364,7 @@ class RisoPagingTest {
     }
 
     @Test
-    fun pageKeysWorkWhileAPageButtonHasFocus() {
+    fun pageKeysWorkWhileAPageButtonHasFocusAndKeepFocusAtLastPage() {
         lateinit var input: InputModeManager
         composeRule.setContent {
             input = LocalInputModeManager.current
@@ -202,7 +373,8 @@ class RisoPagingTest {
                     RisoScaffold(
                         primaryPane = {
                             Text("Top", modifier = Modifier.testTag("top"))
-                            Spacer(modifier = Modifier.height(2000.dp))
+                            // Two steps tall: first PageDown moves a full page, second hits the bottom.
+                            Spacer(modifier = Modifier.height(VIEWPORT + 150.dp))
                         },
                     )
                 }
@@ -210,18 +382,58 @@ class RisoPagingTest {
         }
         composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
         val top = composeRule.onNodeWithTag("top").fetchSemanticsNode().positionInRoot.y
-        composeRule.onNodeWithContentDescription("Next page").requestFocus().performKeyInput { pressKey(Key.PageDown) }
+        val next = composeRule.onNodeWithContentDescription("Next page")
+        val previous = composeRule.onNodeWithContentDescription("Previous page")
+
+        next.requestFocus().performKeyInput { pressKey(Key.PageDown) }
         composeRule.waitForIdle()
 
-        assertTrue(composeRule.onNodeWithTag("top").fetchSemanticsNode().positionInRoot.y < top)
+        val expected = with(composeRule.density) {
+            val line = RisoThemeDefaults.typography.body.lineHeight.roundToPx()
+            (VIEWPORT - RisoThemeDefaults.layout.minimumTouchTarget - RisoThemeDefaults.spacing.small).roundToPx() - line
+        }
+        val moved = top - composeRule.onNodeWithTag("top").fetchSemanticsNode().positionInRoot.y
+        assertEquals(expected.toFloat(), moved, 1f)
+
+        // Second PageDown hits the last page; disabling Next page transfers focus to Previous page.
+        next.assertIsEnabled().performKeyInput { pressKey(Key.PageDown) }
+        composeRule.waitForIdle()
+        next.assertIsNotEnabled()
+        previous.assertIsFocused()
+
+        previous.performKeyInput { pressKey(Key.PageUp) }
+        composeRule.waitForIdle()
+        assertEquals(expected.toFloat(), top - composeRule.onNodeWithTag("top").fetchSemanticsNode().positionInRoot.y, 1f)
     }
 
     @Test
-    fun paneTooShortForItsButtonsKeepsItsContentInstead() {
+    fun paneTooShortForItsButtonsKeepsFullContentHeightInstead() {
         composeRule.setContent {
             RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
                 // Buttons and their gap take 56dp, which would leave less than a touch target of content.
                 Box(modifier = Modifier.size(width = 400.dp, height = 90.dp)) {
+                    RisoScaffold(
+                        primaryPane = {
+                            // 70dp fills most of the 90dp pane; a 56dp reservation would clip it to 34dp.
+                            Box(modifier = Modifier.size(width = 100.dp, height = 70.dp).testTag("top"))
+                            Spacer(modifier = Modifier.height(2000.dp))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithContentDescription("Next page").assertIsNotDisplayed()
+        composeRule.onNodeWithContentDescription("Previous page").assertIsNotDisplayed()
+        val topBounds = composeRule.onNodeWithTag("top").fetchSemanticsNode().boundsInRoot
+        assertEquals(with(composeRule.density) { 70.dp.toPx() }, topBounds.height, 1f)
+    }
+
+    @Test
+    fun paneTooNarrowForItsButtonsLeavesThemOut() {
+        composeRule.setContent {
+            RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                // Two 48dp buttons and an 8dp gap need 104dp.
+                Box(modifier = Modifier.size(width = 80.dp, height = VIEWPORT)) {
                     RisoScaffold(
                         primaryPane = {
                             Text("Top", modifier = Modifier.testTag("top"))
@@ -232,6 +444,7 @@ class RisoPagingTest {
             }
         }
         composeRule.onNodeWithContentDescription("Next page").assertIsNotDisplayed()
+        composeRule.onNodeWithContentDescription("Previous page").assertIsNotDisplayed()
         composeRule.onNodeWithTag("top").assertIsDisplayed()
     }
 

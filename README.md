@@ -36,7 +36,7 @@ Riso exposes Compose UI, Foundation and Material 3 as API dependencies. It requi
   `Modifier.clip(CircleShape).padding(12.dp)` around a 48dp link, so the square ring stays whole inside the clip.
 - Direct interaction remains intact, including scrolling, text entry, focus, and IME behavior.
 - Controls use opaque colors, persistent outlines, and at least 48dp touch targets.
-- Scrolling moves by pages, which suit a panel that redraws slowly. See [Paging](#paging).
+- Scrolling moves by pages, which suit an e-ink display that redraws slowly. See [Paging](#paging).
 - Callers own public state. Built-in state is limited to presentational disclosure.
 
 ## Theme
@@ -105,7 +105,7 @@ when to close the picker.
 
 Give each pane its own scrolling content, such as a lazy list or a scrolling form. The picker reserves at
 least one touch target of height for the panes. If the title, panes, buttons and padding exceed the
-viewport, the whole body scrolls so every section is reachable. `Auto` uses the available pane area.
+available height, the whole body scrolls so every section is reachable. `Auto` uses the available pane area.
 
 ```kotlin
 RisoPickerDialog(
@@ -131,11 +131,11 @@ To migrate, pass the title string directly and replace `dismissButton` and `conf
 
 `RisoColorChooser` scrolls when it gets less height than its rows need, so every choice stays reachable at large text
 sizes. `RisoOptionGroup` does the same. The chooser needs a color display: several palette colors look alike in
-grayscale, so on a monochrome panel only the spoken names tell them apart.
+grayscale, so on a monochrome e-ink display only the spoken names tell them apart.
 
 ## Paging
 
-An e-ink panel redraws slowly and ghosts during continuous scrolling, so Riso's scrolling containers move by pages:
+An e-ink display redraws slowly and ghosts during continuous scrolling, so Riso's scrolling containers move by pages:
 the scaffold's panes, the picker body, `RisoColorChooser` and `RisoOptionGroup`. Each takes a `paging` parameter.
 
 - Page Up and Page Down, and the volume keys, move one page while focus is inside. A volume key goes to the system as
@@ -143,9 +143,10 @@ the scaffold's panes, the picker body, `RisoColorChooser` and `RisoOptionGroup`.
 - A fling or drag settles on the nearest page, or on the next page in the direction of a fast fling, without animating.
 - A page is the visible height less an overlap, one body line by default, so the last line of one page is the first
   of the next.
-- The scaffold shows previous and next page buttons at the bottom end of a pane whose content is taller than the pane.
-  It always keeps room for them, so the content doesn't move when they appear. Pass `pageButtons = false` to leave
-  them out.
+- The scaffold shows previous and next page buttons at the bottom end of a pane when the pane is tall enough to keep at
+  least one touch target of content above them and wide enough to fit them. When it has room, the pane reserves space
+  for the buttons so content doesn't move when they appear, and shows them while its content overflows that remaining
+  space. Pass `pageButtons = false` to leave them out (independently of `paging = RisoPaging.Disabled`).
 
 ```kotlin
 RisoScaffold(

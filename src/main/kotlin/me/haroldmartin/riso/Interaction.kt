@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -79,6 +80,13 @@ private data class RingSpaceElement(val horizontalSpace: HorizontalRingSpace, va
 
     override fun update(node: RingSpaceNode) {
         node.space = this
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "ringSpace"
+        properties["horizontalSpace"] = horizontalSpace
+        properties["depth"] = depth
+        properties["verticalPadding"] = verticalPadding
     }
 }
 

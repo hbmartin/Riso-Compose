@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-drafter
+  cancel-in-progress: false
+
 jobs:
   update_release_draft:
     if: github.repository == 'hbmartin/Riso-Compose'
@@ -18,17 +22,25 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The draft takes the version the next release publishes, so its tag matches the Gradle version that publish.yml
-      # checks. Read it from the build script rather than running Gradle.
+      # checks. Read it from the build script rather than running Gradle, and skip if that tag is already published.
       - name: Read the Gradle version
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts)
-          if [[ -z "$version" ]]; then
-            echo "::error::No version found in build.gradle.kts."
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+            echo "::error::Expected a single semver version in build.gradle.kts, got '$version'."
             exit 1
           fi
-          echo "version=${version%-SNAPSHOT}" >> "$GITHUB_OUTPUT"
-      - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+          release_version="${version%-SNAPSHOT}"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$release_version" >/dev/null 2>&1; then
+            echo "::notice::Tag $release_version already exists; bump version in build.gradle.kts to draft the next release."
+            exit 0
+          fi
+          echo "version=$release_version" >> "$GITHUB_OUTPUT"
+      - if: steps.version.outputs.version != ''
+        uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
         with:
           version: ${{ steps.version.outputs.version }}
         env:

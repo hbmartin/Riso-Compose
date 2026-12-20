@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
@@ -88,9 +89,10 @@ public fun RisoTextField(
     val contentColor = if (enabled) RisoTheme.colors.content else RisoTheme.colors.disabled
     val fields = RisoTheme.fields
     val fallbackErrorMessage = stringResource(R.string.riso_invalid_input)
-    val errorMessage = if (isError) supportingText ?: fallbackErrorMessage else null
+    val visibleSupportingText = supportingText?.takeIf { it.isNotBlank() }
+    val errorMessage = if (isError) visibleSupportingText ?: fallbackErrorMessage else null
     val isFallbackShown = showFallbackError ?: fields.showFallbackError
-    val shownSupportingText = supportingText ?: errorMessage?.takeIf { isFallbackShown }
+    val shownSupportingText = visibleSupportingText ?: errorMessage?.takeIf { isFallbackShown }
     val isGlyphWanted = showErrorGlyph ?: fields.showErrorGlyph
     val isGlyphShown = isError && isGlyphWanted
 
@@ -216,9 +218,14 @@ private fun InputBox(
             .padding(RisoTheme.spacing.small),
         contentAlignment = Alignment.CenterStart,
     ) {
-        // The editor comes first, so adding or removing the glyph after it never recreates it. Padding instead of a
-        // weighted row keeps the editor its natural width when the field's width is unbounded.
-        Box(modifier = Modifier.padding(end = glyphSpace)) { innerTextField() }
+        // The editor comes first, so adding or removing the glyph after it never recreates it. Filling the bounded
+        // width while propagating minWidth keeps BiDi/TextAlign intact, while remaining a no-op in unbounded rows.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = glyphSpace),
+            propagateMinConstraints = true,
+        ) { innerTextField() }
         if (glyphColor != null) {
             RisoGlyph(glyph = RisoGlyphs.Error, modifier = Modifier.align(Alignment.CenterEnd), color = glyphColor)
         }
@@ -232,6 +239,10 @@ private data object FieldIntrinsicLimits : ModifierNodeElement<FieldIntrinsicLim
     override fun create(): FieldIntrinsicLimitsNode = FieldIntrinsicLimitsNode()
 
     override fun update(node: FieldIntrinsicLimitsNode) = Unit
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "fieldIntrinsicLimits"
+    }
 }
 
 private val tallestFieldHeight = fieldHeightLimit(Constraints.Infinity)

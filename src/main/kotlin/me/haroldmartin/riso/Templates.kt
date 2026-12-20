@@ -18,14 +18,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
@@ -169,9 +176,12 @@ private fun rememberOptionalPaneContent(
  * @param activePane The pane shown when only one fits.
  * @param scrollPanes Whether the scaffold scrolls each pane vertically. When `false`, the panes get a bounded height
  * and handle their own scrolling, and [paging] and [pageButtons] have no effect.
- * @param paging How a scrolling pane moves by pages.
- * @param pageButtons Whether a scrolling pane shows previous and next page buttons at its bottom end. The pane always
- * keeps room for them, and shows them only while its content is taller than the pane.
+ * @param paging How a scrolling pane moves by pages. Passing [RisoPaging.Disabled] disables paging keys and snapping,
+ * while [pageButtons] stays controlled separately.
+ * @param pageButtons Whether a scrolling pane shows previous and next page buttons at its bottom end. When the pane is
+ * tall enough to keep at least [RisoLayoutTokens.minimumTouchTarget] of content above the buttons and wide enough to
+ * fit them, the pane reserves room for them and shows them while its content overflows that remaining space; otherwise
+ * it omits them and gives the content the full pane.
  * @param floatingActionButton The screen's main action, usually a [RisoFloatingActionButton], or `null` for none.
  * @param secondaryPane The secondary pane's content, or `null` for a single-pane screen.
  */
@@ -252,30 +262,45 @@ private fun PaneColumn(modifier: Modifier = Modifier, content: @Composable () ->
 
 // The pane keeps room for its page buttons below the content, so it's measured once and the content never moves when
 // the buttons appear. They're placed only while the content overflows; an unplaced button can't take focus. A pane too
-// short to keep a touch target of content above them leaves them out.
+// short to keep a touch target of content above them, or too narrow to fit both buttons, leaves them out.
 @Composable
 private fun PagedPane(paging: RisoPaging, pageButtons: Boolean, content: @Composable () -> Unit) {
     val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val keyHandler = remember(scrollState, scope) { PageKeyHandler(state = scrollState, scope = scope) }
+    val overflowing = remember(scrollState) { derivedStateOf { scrollState.maxValue > 0 } }
     val gap = RisoTheme.spacing.small
     val minimumContent = RisoTheme.layout.minimumTouchTarget
     Layout(
         contents = listOf(
             {
                 PaneColumn(
-                    modifier = Modifier.fillMaxSize().pagedVerticalScroll(state = scrollState, paging = paging),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pagedVerticalScroll(state = scrollState, paging = paging, keyHandler = keyHandler),
                     content = content,
                 )
             },
-            { if (pageButtons) PageButtons(state = scrollState, paging = paging) },
+            {
+                if (pageButtons) {
+                    PageButtons(
+                        state = scrollState,
+                        paging = paging,
+                        modifier = Modifier.pageKeys(state = scrollState, paging = paging, handler = keyHandler),
+                    )
+                }
+            },
         ),
-        // The page keys also work while a page button has focus.
-        modifier = Modifier.fillMaxSize().pageKeys(state = scrollState, paging = paging),
+        modifier = Modifier
+            .fillMaxSize()
+            .onFocusChanged { if (!it.hasFocus) keyHandler.clearMovingKeys() },
     ) { (paneNodes, buttonNodes), constraints ->
         val buttons = buttonNodes.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         val reserved = buttonReservation(
             buttonSpace = buttons.maxOfOrNull { it.height + gap.roundToPx() } ?: 0,
             constraints = constraints,
             minimumContent = minimumContent.roundToPx(),
+            minimumWidth = (minimumContent * 2 + gap).roundToPx(),
         )
         // An unbounded height reaches the scroll unchanged, so it reports the usual error.
         val paneHeight = if (constraints.hasBoundedHeight) {
@@ -284,45 +309,73 @@ private fun PagedPane(paging: RisoPaging, pageButtons: Boolean, content: @Compos
             Constraints.Infinity
         }
         val panes = paneNodes.map { it.measure(constraints.copy(minHeight = 0, maxHeight = paneHeight)) }
-        // Measuring the scrolling pane has just updated its range.
-        val isOverflowing = scrollState.maxValue > 0
         val width = constraints.constrainWidth(panes.maxOfOrNull { it.width } ?: 0)
-        val height = if (constraints.hasBoundedHeight) constraints.maxHeight else Constraints.Infinity
+        val height = if (constraints.hasBoundedHeight) {
+            constraints.maxHeight
+        } else {
+            panes.maxOfOrNull { it.height } ?: 0
+        }
         layout(width = width, height = height) {
             panes.forEach { pane -> pane.placeRelative(x = 0, y = 0) }
-            if (reserved > 0 && isOverflowing) {
+            // Read derivedStateOf during placement so content growth while overflowing never remeasures.
+            if (reserved > 0 && overflowing.value) {
                 buttons.forEach { button -> button.placeRelative(x = width - button.width, y = height - button.height) }
             }
         }
     }
 }
 
-// The room kept below a pane for its page buttons, or none when that would leave less than minimumContent above them.
-private fun buttonReservation(buttonSpace: Int, constraints: Constraints, minimumContent: Int): Int {
-    val hasRoom = !constraints.hasBoundedHeight || constraints.maxHeight - buttonSpace >= minimumContent
-    return if (hasRoom) buttonSpace else 0
+// The room kept below a pane for its page buttons, or none when the pane is too short or too narrow for them.
+private fun buttonReservation(
+    buttonSpace: Int,
+    constraints: Constraints,
+    minimumContent: Int,
+    minimumWidth: Int,
+): Int {
+    val hasHeight = !constraints.hasBoundedHeight || constraints.maxHeight - buttonSpace >= minimumContent
+    val hasWidth = !constraints.hasBoundedWidth || constraints.maxWidth >= minimumWidth
+    return if (hasHeight && hasWidth) buttonSpace else 0
 }
 
 @Composable
-private fun PageButtons(state: ScrollState, paging: RisoPaging) {
+private fun PageButtons(state: ScrollState, paging: RisoPaging, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val overlap = paging.overlapPx()
+    val previousFocus = remember { FocusRequester() }
+    val nextFocus = remember { FocusRequester() }
+    var isPreviousFocused by remember { mutableStateOf(false) }
+    var isNextFocused by remember { mutableStateOf(false) }
+    val hasPrevious = state.canScrollBackward
+    val hasNext = state.canScrollForward
+
+    // Keep focus on the remaining enabled page button when reaching an end disables the focused one.
+    if (isNextFocused && !hasNext && hasPrevious) {
+        SideEffect { previousFocus.requestFocus() }
+    } else if (isPreviousFocused && !hasPrevious && hasNext) {
+        SideEffect { nextFocus.requestFocus() }
+    }
 
     fun move(isForward: Boolean) {
         scope.launch { state.scrollTo(state.pageTarget(overlap = overlap, snap = paging.snap, isForward = isForward)) }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
         RisoIconButton(
             onClick = { move(isForward = false) },
             contentDescription = stringResource(R.string.riso_previous_page),
-            enabled = state.canScrollBackward,
+            modifier = Modifier
+                .focusRequester(previousFocus)
+                .onFocusChanged { isPreviousFocused = it.isFocused },
+            enabled = hasPrevious,
         ) {
             RisoGlyph(glyph = RisoGlyphs.ArrowUp)
         }
         RisoIconButton(
             onClick = { move(isForward = true) },
             contentDescription = stringResource(R.string.riso_next_page),
-            enabled = state.canScrollForward,
+            modifier = Modifier
+                .focusRequester(nextFocus)
+                .onFocusChanged { isNextFocused = it.isFocused },
+            enabled = hasNext,
         ) {
             RisoGlyph(glyph = RisoGlyphs.ArrowDown)
         }
