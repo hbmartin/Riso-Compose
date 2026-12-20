@@ -9,12 +9,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +66,7 @@ public fun RisoChoiceButton(
  * @param onSelectionChange Called with the option the user clicks.
  * @param modifier The modifier applied to the group.
  * @param enabled Whether the options can be clicked.
- * @param label The group's label, or `null` for none. Accessibility services announce it as the group's name.
+ * @param label The group's label, or `null` or blank for none.
  * @param paging How the options move by pages when they are taller than the group's bounded height.
  * @param optionLabel Returns the text shown for an option.
  */
@@ -83,7 +83,7 @@ public fun <T> RisoOptionGroup(
     optionLabel: @Composable (T) -> String,
 ) {
     val selectedIndex = options.indexOf(selected)
-    OptionGroupLayout(label = label, paging = paging, modifier = modifier) {
+    OptionGroupLayout(label = label, enabled = enabled, paging = paging, modifier = modifier) {
         options.forEachIndexed { index, option ->
             RisoChoiceButton(
                 selected = index == selectedIndex,
@@ -106,7 +106,7 @@ public fun <T> RisoOptionGroup(
  * @param onSelectionChange Called with the value of the option the user clicks.
  * @param modifier The modifier applied to the group.
  * @param enabled Whether the options can be clicked.
- * @param label The group's label, or `null` for none. Accessibility services announce it as the group's name.
+ * @param label The group's label, or `null` or blank for none.
  * @param paging How the options move by pages when they are taller than the group's bounded height.
  */
 @Composable
@@ -121,7 +121,7 @@ public fun <T> RisoOptionGroup(
     paging: RisoPaging = RisoPaging(),
 ) {
     val selectedIndex = options.indexOfFirst { (_, value) -> value == selected }
-    OptionGroupLayout(label = label, paging = paging, modifier = modifier) {
+    OptionGroupLayout(label = label, enabled = enabled, paging = paging, modifier = modifier) {
         options.forEachIndexed { index, (text, value) ->
             RisoChoiceButton(
                 selected = index == selectedIndex,
@@ -134,23 +134,26 @@ public fun <T> RisoOptionGroup(
     }
 }
 
-// The label is drawn above the choices but announced as the name of their group, so it's read once, on entering the
-// group. Like the color chooser, the choices scroll within a bounded height instead of leaving out rows.
+// Keep the label in the semantics tree so Explore-by-Touch and View Translation can reach it, and group it with the
+// choices for traversal. Like the color chooser, the choices scroll within a bounded height instead of dropping rows.
 @Composable
 private fun OptionGroupLayout(
     label: String?,
+    enabled: Boolean,
     paging: RisoPaging,
     modifier: Modifier = Modifier,
     choices: @Composable FlowRowScope.() -> Unit,
 ) {
+    val visibleLabel = label?.takeIf { it.isNotBlank() }
+    val labelColor = if (enabled) LocalContentColor.current else RisoTheme.colors.disabled
     Column(
-        modifier = modifier,
+        modifier = modifier.semantics { isTraversalGroup = true },
         verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
     ) {
-        if (label != null) {
+        if (visibleLabel != null) {
             Text(
-                text = label,
-                modifier = Modifier.clearAndSetSemantics {},
+                text = visibleLabel,
+                color = labelColor,
                 style = RisoTheme.typography.label,
                 fontWeight = FontWeight.Bold,
             )
@@ -158,8 +161,7 @@ private fun OptionGroupLayout(
         FlowRow(
             modifier = Modifier
                 .scrollWithinBoundedHeight(state = rememberScrollState(), paging = paging)
-                .selectableGroup()
-                .semantics { if (label != null) contentDescription = label },
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
             verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
             content = choices,

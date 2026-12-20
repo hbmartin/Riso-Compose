@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -43,7 +44,10 @@ private fun Buttons() = Gallery {
     RisoButton(onClick = {}, emphasis = RisoButtonEmphasis.Strong) { Text("Strong action") }
     RisoButton(onClick = {}) { Text("Standard action") }
     RisoButton(onClick = {}, enabled = false) { Text("Disabled action") }
-    Row(horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         RisoLink(text = "OK", onClick = {})
         RisoLink(text = "Help", onClick = {})
         RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphs.Close) }
@@ -60,7 +64,10 @@ private fun Selections() = Gallery {
     RisoSwitchRow(checked = true, onCheckedChange = {}) { Text("On") }
     RisoSwitchRow(checked = false, onCheckedChange = {}) { Text("Off") }
     RisoRadioGroup(options = listOf("One", "Two"), selected = "One", onSelectionChange = {}) { Text(it) }
-    Row(horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         RisoCheckbox(checked = true, onCheckedChange = {})
         RisoSwitch(checked = true, onCheckedChange = {}, enabled = false)
         RisoRadioButton(selected = true, onClick = {})
@@ -106,7 +113,10 @@ private fun Disclosure() = Gallery {
         Text("Section content")
     }
     RisoCard { Text("Card content", modifier = Modifier.padding(RisoTheme.spacing.medium)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         RisoGlyphs.entries.forEach { glyph -> RisoGlyph(glyph = glyph) }
     }
 }

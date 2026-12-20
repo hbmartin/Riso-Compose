@@ -142,7 +142,8 @@ public data class RisoShapes(
  * @property switchThumbSize The size of a switch's thumb, centered vertically in the track.
  * @property glyphSize The size of a [RisoGlyph] whose modifier sets none.
  * @property disclosureSize The default size of a [RisoDisclosure] triangle.
- * @property checkMarkSize The size of the check inside a checkbox, a selected choice button or a selected swatch.
+ * @property checkMarkSize The size of the check inside a checkbox, a selected choice button or a selected palette
+ * color.
  */
 @Immutable
 public data class RisoLayoutTokens(
@@ -248,9 +249,10 @@ public object RisoTheme {
 
 /**
  * Provides Riso tokens to [content] and maps them onto a light [MaterialTheme], so Material text and containers match.
- * Every Material color role takes a Riso color: containers and surfaces use [RisoColors.surface], their content uses
- * [RisoColors.content], and outlines use [RisoColors.outline]. It also provides [RisoColors.content] as the default
- * content color.
+ * Every Material color role takes a Riso color: `background` uses [RisoColors.background], containers and surfaces use
+ * [RisoColors.surface], outlines use [RisoColors.outline], primary/secondary/tertiary/error/inverseSurface/scrim roles
+ * use [RisoColors.content] (with their `on*` and inverse content roles using [RisoColors.surface]), and other content
+ * uses [RisoColors.content]. It also provides [RisoColors.content] as the default content color.
  *
  * Each token group can be replaced independently. The theme is light-only.
  *

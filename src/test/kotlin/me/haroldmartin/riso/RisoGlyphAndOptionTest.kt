@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.SemanticsMatcher
@@ -102,10 +103,12 @@ class RisoGlyphAndOptionTest {
             }
         }
 
-        // The label names the group of choices instead of being read on its own.
-        composeRule.onNodeWithText("Count").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Count")
-            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+        // The label stays in the semantics tree for Explore-by-Touch and View Translation, grouped with the choices.
+        composeRule.onNodeWithText("Count").assertExists()
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).assertExists()
+        composeRule.onNode(
+            hasAnyChild(hasText("Count")) and SemanticsMatcher.keyIsDefined(SemanticsProperties.IsTraversalGroup),
+        ).assertExists()
         composeRule.onNode(isSelectable() and hasText("Two")).assertIsSelected()
         composeRule.onNode(isSelectable() and hasText("One")).performClick()
         composeRule.runOnIdle { assertEquals(1, selected.value) }
@@ -124,13 +127,27 @@ class RisoGlyphAndOptionTest {
             }
         }
 
-        // The label names the group of choices instead of being read on its own.
-        composeRule.onNodeWithText("Count").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Count")
-            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+        composeRule.onNodeWithText("Count").assertExists()
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).assertExists()
         composeRule.onAllNodesWithText("One").assertCountEquals(1)
         composeRule.onNode(isSelectable() and hasText("One")).assertIsNotSelected()
         composeRule.onNode(isSelectable() and hasText("Two")).assertIsNotSelected()
+    }
+
+    @Test
+    fun blankOptionGroupLabelIsOmitted() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoOptionGroup(
+                    options = listOf("One" to 1, "Two" to 2),
+                    selected = 1,
+                    onSelectionChange = {},
+                    label = "   ",
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("   ").assertDoesNotExist()
     }
 
     @Test

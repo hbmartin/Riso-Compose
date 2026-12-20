@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -123,20 +124,18 @@ private fun DrawScope.drawClose(color: Color, strokeWidth: Float) {
 
 @Suppress("MagicNumber")
 private fun DrawScope.drawCheck(color: Color, strokeWidth: Float) {
+    val start = fraction(x = 0.05f, y = 0.55f)
     val corner = fraction(x = 0.35f, y = 0.85f)
-    stroke(
+    val end = fraction(x = 0.95f, y = 0.1f)
+    val path = Path().apply {
+        moveTo(x = start.x, y = start.y)
+        lineTo(x = corner.x, y = corner.y)
+        lineTo(x = end.x, y = end.y)
+    }
+    drawPath(
+        path = path,
         color = color,
-        start = fraction(x = 0.05f, y = 0.55f),
-        end = corner,
-        strokeWidth = strokeWidth,
-        cap = StrokeCap.Square,
-    )
-    stroke(
-        color = color,
-        start = corner,
-        end = fraction(x = 0.95f, y = 0.1f),
-        strokeWidth = strokeWidth,
-        cap = StrokeCap.Square,
+        style = Stroke(width = strokeWidth, cap = StrokeCap.Square, join = StrokeJoin.Miter),
     )
 }
 
@@ -160,17 +159,27 @@ private fun DrawScope.drawDisclosure(color: Color, isExpanded: Boolean) {
 
 @Suppress("MagicNumber")
 private fun DrawScope.drawError(color: Color, strokeWidth: Float) {
+    val diameter = size.minDimension
+    val radius = (diameter - strokeWidth) / 2f
+    if (radius <= 0f) return
     drawCircle(
         color = color,
-        radius = size.minDimension / 2 - strokeWidth / 2,
+        radius = radius,
         style = Stroke(width = strokeWidth),
     )
+    val stemTop = center.y - diameter * 0.23f
+    val stemBottom = center.y + diameter * 0.05f
     stroke(
         color = color,
-        start = fraction(x = CENTER, y = 0.27f),
-        end = fraction(x = CENTER, y = 0.55f),
+        start = Offset(x = center.x, y = stemTop),
+        end = Offset(x = center.x, y = stemBottom),
         strokeWidth = strokeWidth,
         cap = StrokeCap.Round,
     )
-    drawCircle(color = color, radius = strokeWidth * 0.75f, center = fraction(x = CENTER, y = 0.72f))
+    val dotCenterY = center.y + diameter * 0.22f
+    val maxDotRadius = (dotCenterY - stemBottom - strokeWidth * 0.75f).coerceAtLeast(minimumValue = 0f)
+    val dotRadius = minOf(a = strokeWidth * 0.75f, b = maxDotRadius)
+    if (dotRadius > 0f) {
+        drawCircle(color = color, radius = dotRadius, center = Offset(x = center.x, y = dotCenterY))
+    }
 }

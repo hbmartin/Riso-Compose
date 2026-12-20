@@ -367,13 +367,16 @@ class RisoFocusRingTest {
         val focus = showFocusable(host = Color.White) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier) { Text("Save") }
         }
-        val unfocused = composeRule.onNodeWithTag("control").pixels()
         focus.focusControl()
 
         composeRule.runOnIdle { colors.value = RisoColors(outline = Color.Red) }
 
-        composeRule.onNodeWithTag("control").assertIsFocused()
-        assertRingDrawn(control = composeRule.onNodeWithTag("control"), unfocused = unfocused, ring = INSET_RING)
+        val control = composeRule.onNodeWithTag("control")
+        val focused = control.assertIsFocused().pixels()
+        assertBands(focused = focused, ring = INSET_RING)
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        val blurred = control.assertIsNotFocused().pixels()
+        assertStandsOut(unfocused = blurred, focused = focused, ring = INSET_RING)
     }
 
     @Test

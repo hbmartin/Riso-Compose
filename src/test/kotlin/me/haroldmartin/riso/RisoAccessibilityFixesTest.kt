@@ -49,11 +49,27 @@ class RisoAccessibilityFixesTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("Decrease Copies").assertHasClickAction()
-        composeRule.onNodeWithContentDescription("Increase Copies").performClick()
+        composeRule.onNodeWithContentDescription("Decrease Copies")
+            .assertHasClickAction()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
+        composeRule.onNodeWithContentDescription("Increase Copies")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
+            .performClick()
         composeRule.onNode(hasText("3"), useUnmergedTree = true)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         composeRule.runOnIdle { assertEquals(3, value.intValue) }
+    }
+
+    @Test
+    fun stepperWithBlankLabelUsesUnnamedDescriptions() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoStepper(value = 2, onValueChange = {}, valueRange = 0..5, label = "   ")
+            }
+        }
+        composeRule.onNodeWithText("   ").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Decrease").assertHasClickAction()
+        composeRule.onNodeWithContentDescription("Increase").assertHasClickAction()
     }
 
     @Test

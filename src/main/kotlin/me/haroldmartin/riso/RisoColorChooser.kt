@@ -113,17 +113,17 @@ public sealed interface RisoColorChoice {
 public fun RisoPaletteColor.displayName(): String = stringResource(labelResource)
 
 /**
- * A wrapping grid of palette swatches, plus an optional Random swatch. The selected swatch shows a check and a strong
+ * A wrapping grid of palette colors, plus an optional Random choice. The selected choice shows a check and a strong
  * outline. Given less height than its rows need, the grid scrolls by pages, so every choice stays reachable.
  *
- * The swatches show only their color; accessibility services announce each color's name. Several palette colors look
- * alike in black and white, so use the chooser on a color display.
+ * The palette color tiles show only their color; accessibility services announce each color's name. Several palette
+ * colors look alike in black and white, so use the chooser on a color display.
  *
  * @param selection The current choice, or `null` when nothing is selected.
  * @param onSelectionChange Called with the choice the user clicks.
  * @param modifier The modifier applied to the grid.
- * @param enabled Whether swatches can be clicked.
- * @param showRandom Whether to offer the [RisoColorChoice.Random] swatch.
+ * @param enabled Whether choices can be clicked.
+ * @param showRandom Whether to offer the [RisoColorChoice.Random] choice.
  * @param paging How the grid moves by pages when it is taller than its bounded height.
  */
 @Composable
@@ -215,7 +215,7 @@ private fun RandomSwatch(selected: Boolean, enabled: Boolean, onClick: () -> Uni
             .clip(shape)
             .background(RisoTheme.colors.surface)
             .border(borderWidth, outline, shape)
-            .padding(horizontal = RisoTheme.spacing.small),
+            .padding(horizontal = RisoTheme.spacing.small, vertical = RisoTheme.spacing.extraSmall),
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
 /**
  * A bounded, opaque dialog with a strong outline. Its size follows [RisoLayoutTokens.dialogWidthFraction],
  * [RisoLayoutTokens.dialogMaxWidth] and [RisoLayoutTokens.dialogHeightFraction]. The caller owns visibility.
- * The window opens and closes without the platform's window animation, which an e-ink panel can't show smoothly,
+ * The window opens and closes without the platform's window animation, which an e-ink display can't show smoothly,
  * and keeps the platform's dim behind it. Use [RisoPickerDialog] for a standard picker.
  *
  * @param onDismissRequest Requests dismissal on Back or a tap outside the surface.
