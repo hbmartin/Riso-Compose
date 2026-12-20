@@ -67,6 +67,8 @@ jobs:
           fi
           # Check the tagged sources before anything leaves for Maven Central, without exposing publishing secrets.
           ./gradlew testDebugUnitTest lintDebug detektMain releaseApiCheck validateDebugScreenshotTest
+          # A reused daemon takes on the next step's environment, so stop it before the secrets arrive.
+          ./gradlew --stop
         env:
           RELEASE_REF: ${{ steps.release.outputs.ref }}
       - name: Upload screenshot test report
