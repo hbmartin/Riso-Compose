@@ -49,8 +49,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 
-// Rows, links and ringSpace near Compose's size limits: monotonic 15-bit/13-bit caps for IntrinsicSize queries so
-// parents can combine them with padding, spacing, siblings, weights or a second axis, and 2^24 - 1 px for measuring.
+// Rows, links and ringSpace near Compose's size limits. IntrinsicSize queries keep real sizes that Constraints can hold
+// and give unbounded content a size that leaves room for padding, spacing, siblings, weights or a second axis.
+// Measuring is limited only by the 2^24 - 1 px that a layout can report.
 @RunWith(AndroidJUnit4::class)
 class RisoIntrinsicLimitsTest {
     @get:Rule
@@ -103,7 +104,7 @@ class RisoIntrinsicLimitsTest {
             composeRule.onNodeWithTag("padded_$tag").assertWidthIsEqualTo(200.dp)
             composeRule.onNodeWithTag("weighted_$tag").assertWidthIsEqualTo(200.dp)
             composeRule.onNodeWithTag("unweighted_$tag").assertWidthIsEqualTo(200.dp)
-            assertEquals(MAX_INTRINSIC_SIZE, node("unbounded_$tag").size.width)
+            assertEquals(UNBOUNDED_INTRINSIC_SIZE + ringInsetsPx(), node("unbounded_$tag").size.width)
         }
     }
 
@@ -136,7 +137,7 @@ class RisoIntrinsicLimitsTest {
 
         sizes.forEach { (tag, _) ->
             composeRule.onNodeWithTag("column_$tag").assertHeightIsEqualTo(100.dp)
-            assertEquals(MAX_INTRINSIC_SIZE, node("unbounded_$tag").size.height)
+            assertEquals(UNBOUNDED_INTRINSIC_SIZE + ringInsetsPx(), node("unbounded_$tag").size.height)
         }
     }
 
@@ -171,14 +172,14 @@ class RisoIntrinsicLimitsTest {
             }
         }
 
-        val padding = toPx(8.dp) * 2
+        val expected = UNBOUNDED_INTRINSIC_SIZE + ringInsetsPx() + toPx(8.dp) * 2
         sizes.forEach { (tag, _) ->
             val widthFirst = node("wh_$tag").size
-            assertEquals(MAX_INTRINSIC_SIZE + padding, widthFirst.width)
-            assertEquals(MAX_INTRINSIC_SIZE + padding, widthFirst.height)
+            assertEquals(expected, widthFirst.width)
+            assertEquals(expected, widthFirst.height)
             val heightFirst = node("hw_$tag").size
-            assertEquals(MAX_INTRINSIC_SIZE + padding, heightFirst.width)
-            assertEquals(MAX_INTRINSIC_SIZE + padding, heightFirst.height)
+            assertEquals(expected, heightFirst.width)
+            assertEquals(expected, heightFirst.height)
         }
     }
 
@@ -201,10 +202,10 @@ class RisoIntrinsicLimitsTest {
         }
 
         val padding = toPx(8.dp) * 2
-        assertEquals(MAX_INTRINSIC_SIZE_BESIDE_WIDE_CROSS_AXIS + padding, node("wideHeight").size.height)
+        assertEquals(MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS + padding, node("wideHeight").size.height)
     }
 
-    // Finite sizes within the cap keep their exact size, and minIntrinsicWidth never exceeds maxIntrinsicWidth.
+    // Finite sizes within the cap keep their exact size, and a finite minimum never exceeds a finite maximum.
     @Test
     fun finiteIntrinsicSizesWithinCapArePreservedAndMonotonic() {
         composeRule.setContent {
@@ -262,6 +263,78 @@ class RisoIntrinsicLimitsTest {
 
         assertEquals(WIDE_WITHIN_CAP + ring * 2, node("tallMin").size.height)
         assertEquals(WIDE_WITHIN_CAP + ring * 2, node("tallMax").size.height)
+    }
+
+    // Constraints can hold this width, so a parent that sizes itself to the row must not cut the content off.
+    @Test
+    fun representableIntrinsicWidthIsNotCapped() {
+        composeRule.setContent {
+            RisoTheme {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    Column(modifier = Modifier.width(IntrinsicSize.Max).testTag("parent")) {
+                        RisoCheckboxRow(false, {}) { FixedPixels(width = WIDE, height = 10, tag = "content") }
+                    }
+                }
+            }
+        }
+
+        assertEquals(WIDE + rowInsetsPx(), node("parent").size.width)
+        assertEquals(WIDE, node("content").size.width)
+    }
+
+    // Constraints can hold either side of this content but not both, so the second axis has to give way.
+    @Test
+    fun dualAxisIntrinsicSizeWithLargeRealContentDoesNotCrash() {
+        val sizes = listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max)
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        sizes.forEach { (tag, size) ->
+                            Column(modifier = Modifier.width(size).height(size).testTag("wh_$tag")) {
+                                RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) {
+                                    FixedPixels(width = LARGE_SIDE, height = LARGE_SIDE, tag = "whContent_$tag")
+                                }
+                            }
+                            Column(modifier = Modifier.height(size).width(size).testTag("hw_$tag")) {
+                                RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) {
+                                    FixedPixels(width = LARGE_SIDE, height = LARGE_SIDE, tag = "hwContent_$tag")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        sizes.forEach { (tag, _) ->
+            listOf("wh_$tag", "hw_$tag").forEach { parent ->
+                val size = node(parent).size
+                assertTrue("$parent is empty: $size", size.width > 0 && size.height > 0)
+            }
+        }
+    }
+
+    // The accepted exception: real content keeps its large minimum, while an unbounded maximum stays small enough for
+    // siblings, so IntrinsicSize.Max can be the smaller of the two.
+    @Test
+    fun unboundedMaximumCanBeSmallerThanALargeFiniteMinimum() {
+        composeRule.setContent {
+            RisoTheme {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max).forEach { (tag, size) ->
+                        Column(modifier = Modifier.width(size).testTag(tag)) {
+                            RisoCheckboxRow(false, {}) {
+                                AsymmetricWidthIntrinsics(min = WIDE, max = Constraints.Infinity)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertEquals(WIDE + rowInsetsPx(), node("min").size.width)
+        assertEquals(UNBOUNDED_INTRINSIC_SIZE + ringInsetsPx(), node("max").size.width)
     }
 
     // Direct ringSpace tests cover RingSpaceNode's own width cap, Flexible mode, narrow widths and negative padding.
@@ -506,11 +579,16 @@ class RisoIntrinsicLimitsTest {
     private fun toPx(size: Dp): Int = with(composeRule.density) { size.roundToPx() }
 
     // Everything a checkbox row adds to the width of its content.
-    private fun rowInsetsPx(): Int = toPx(RisoThemeDefaults.borders.ringDepth()) * 2 +
-        toPx(RisoThemeDefaults.layout.checkboxSize) + toPx(RisoThemeDefaults.spacing.small)
+    private fun rowInsetsPx(): Int =
+        ringInsetsPx() + toPx(RisoThemeDefaults.layout.checkboxSize) + toPx(RisoThemeDefaults.spacing.small)
+
+    // The ring space on both sides. A row adds it to the size it reports for unbounded content.
+    private fun ringInsetsPx(): Int = toPx(RisoThemeDefaults.borders.ringDepth()) * 2
 }
 
 private const val WIDE_WITHIN_CAP = 10_000
+private const val WIDE = 100_000
+private const val LARGE_SIDE = 40_000
 private const val WIDE_CROSS_AXIS = 100_000
 private const val BEYOND_CONSTRAINTS = 300_000
 

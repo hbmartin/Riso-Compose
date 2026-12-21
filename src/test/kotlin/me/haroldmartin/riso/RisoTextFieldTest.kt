@@ -60,6 +60,9 @@ private val TALL_FIELD = 160.dp
 private const val LONG_SUPPORTING_TEXT = "Count every printed page, the covers included"
 private const val LONG_LINE_LENGTH = 1_200
 
+// About 18,000px of text at xxhdpi, taller than the size reported for content that has no intrinsic size.
+private const val LONG_NOTE_LINES = 250
+
 // Lines of supporting text at 20sp, 80px each at xxxhdpi: taller than Constraints can hold beside a narrow width.
 private const val LONG_SUPPORTING_LINES = 3_500
 
@@ -356,6 +359,45 @@ class RisoTextFieldTest {
         sizes.forEach { (tag, _) ->
             val height = composeRule.onNodeWithTag("paddedField_$tag").fetchSemanticsNode().size.height
             assertTrue("expected non-empty padded column ($tag)", height > 0)
+        }
+    }
+
+    // A parent sized to a long note must leave the note and the control below it their full height.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxhdpi")
+    fun intrinsicColumnKeepsALongFieldAndTheControlBelowIt() {
+        val note = List(LONG_NOTE_LINES) { line -> "Line $line" }.joinToString(separator = "\n")
+        val forms = listOf(
+            "natural" to Modifier,
+            "min" to Modifier.height(IntrinsicSize.Min),
+            "max" to Modifier.height(IntrinsicSize.Max),
+        )
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    forms.forEach { (tag, modifier) ->
+                        Column(modifier = modifier) {
+                            RisoTextField(
+                                state = rememberTextFieldState(initialText = note),
+                                label = "Notes",
+                                supportingText = "Optional",
+                                modifier = Modifier.testTag("field_$tag"),
+                            )
+                            Box(modifier = Modifier.size(48.dp).testTag("control_$tag"))
+                        }
+                    }
+                }
+            }
+        }
+
+        fun size(tag: String) = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
+        val field = size("field_natural")
+        val control = size("control_natural")
+        assertTrue("the note is only ${field.height}px tall", field.height > UNBOUNDED_INTRINSIC_SIZE)
+        listOf("min", "max").forEach { tag ->
+            assertEquals("field ($tag)", field, size("field_$tag"))
+            assertEquals("control below the field ($tag)", control, size("control_$tag"))
         }
     }
 
