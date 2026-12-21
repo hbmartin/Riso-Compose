@@ -26,6 +26,10 @@ internal const val MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS = (1 shl 12) - 1
 
 // Reserve the same 4,095 px headroom on the cross axis as the smallest tier leaves on the queried axis, so outer
 // Modifier.padding inside an IntrinsicSize parent cannot drop the child across a bit-tier cliff.
+// The cost is that a single child is cut off just below each cliff, even where Constraints could hold it: over
+// 32,767 px beside 4,096 to 8,190, over 16,383 px beside 28,672 to 32,766, and over 4,095 px beside 61,440 to
+// 65,534. Higher limits would keep more of it in the first two bands, but two such children with cross-axis padding
+// could then overflow Constraints and crash.
 internal const val CROSS_AXIS_PADDING_HEADROOM = MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS
 internal const val MAX_13_BIT_CROSS_AXIS = MAX_13_BIT_CONSTRAINTS_DIMENSION - CROSS_AXIS_PADDING_HEADROOM
 internal const val MAX_15_BIT_CROSS_AXIS = MAX_15_BIT_CONSTRAINTS_DIMENSION - CROSS_AXIS_PADDING_HEADROOM
