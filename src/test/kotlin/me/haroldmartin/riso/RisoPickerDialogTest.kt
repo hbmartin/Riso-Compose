@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import android.view.Window
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -515,6 +516,107 @@ class RisoPickerDialogTest {
             pressKey(Key.Enter)
         }
         composeRule.runOnIdle { assertTrue(committed) }
+    }
+
+    // Intrinsic height accounts for side-by-side actions and the minimum pane height without probing the pane slot.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pickerDialogIntrinsicHeightKeepsSideBySideActionsWithoutProbingPane() {
+        val policy = NoIntrinsicSize()
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Choose item",
+                    primaryPane = {
+                        Layout(measurePolicy = policy, content = {
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize().testTag("pane")) {
+                                check(constraints.hasBoundedWidth && constraints.hasBoundedHeight)
+                            }
+                        })
+                    },
+                    modifier = Modifier.width(260.dp).height(IntrinsicSize.Min).testTag("picker"),
+                    dismiss = RisoPickerAction("Cancel", {}),
+                    confirm = RisoPickerAction("Done", {}),
+                )
+            }
+        }
+
+        val cancel = composeRule.onNodeWithText("Cancel").assertIsDisplayed().getBoundsInRoot()
+        val done = composeRule.onNodeWithText("Done").assertIsDisplayed().getBoundsInRoot()
+        assertEquals("side-by-side tops", cancel.top.value, done.top.value, PIXEL)
+        composeRule.onNodeWithTag("pane").assertHeightIsEqualTo(RisoThemeDefaults.layout.minimumTouchTarget)
+        assertEquals("pane must not receive intrinsic queries", 0, policy.queries)
+    }
+
+    // When the dialog width forces two actions to stack, intrinsic height includes both rows without probing the pane.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pickerDialogIntrinsicHeightStacksActionsWhenNarrowWithoutProbingPane() {
+        val policy = NoIntrinsicSize()
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Choose item",
+                    primaryPane = {
+                        Layout(measurePolicy = policy, content = {
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize().testTag("pane")) {
+                                check(constraints.hasBoundedWidth && constraints.hasBoundedHeight)
+                            }
+                        })
+                    },
+                    modifier = Modifier.width(120.dp).height(IntrinsicSize.Max).testTag("picker"),
+                    dismiss = RisoPickerAction("Cancel", {}),
+                    confirm = RisoPickerAction("Done", {}),
+                )
+            }
+        }
+
+        val cancel = composeRule.onNodeWithText("Cancel").assertIsDisplayed().getBoundsInRoot()
+        val done = composeRule.onNodeWithText("Done").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("confirm below dismiss", done.top >= cancel.bottom)
+        composeRule.onNodeWithTag("pane").assertHeightIsEqualTo(RisoThemeDefaults.layout.minimumTouchTarget)
+        assertEquals("pane must not receive intrinsic queries", 0, policy.queries)
+    }
+
+    // Width intrinsic queries size the dialog from its title and actions without crashing Constraints or probing panes.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pickerDialogIntrinsicWidthsFitHeaderAndActionsWithoutProbingPane() {
+        val intrinsic = mutableStateOf(IntrinsicSize.Max)
+        val policy = NoIntrinsicSize()
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Choose item",
+                    primaryPane = {
+                        Layout(measurePolicy = policy, content = {
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                check(constraints.hasBoundedWidth && constraints.hasBoundedHeight)
+                            }
+                        })
+                    },
+                    modifier = Modifier.width(intrinsic.value).testTag("picker"),
+                    dismiss = RisoPickerAction("Cancel", {}),
+                    confirm = RisoPickerAction("Done", {}),
+                )
+            }
+        }
+
+        val maxWidth = composeRule.onNodeWithTag("picker").fetchSemanticsNode().size.width
+        val maxCancel = composeRule.onNodeWithText("Cancel").assertIsDisplayed().getBoundsInRoot()
+        val maxDone = composeRule.onNodeWithText("Done").assertIsDisplayed().getBoundsInRoot()
+        assertEquals("max width keeps actions on one line", maxCancel.top.value, maxDone.top.value, PIXEL)
+
+        composeRule.runOnIdle { intrinsic.value = IntrinsicSize.Min }
+        composeRule.waitForIdle()
+        val minWidth = composeRule.onNodeWithTag("picker").fetchSemanticsNode().size.width
+        assertTrue("min intrinsic width ($minWidth) should be narrower than max ($maxWidth)", minWidth < maxWidth)
+        composeRule.onNodeWithText("Cancel").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Done").performScrollTo().assertIsDisplayed()
+        assertEquals("pane must not receive intrinsic queries", 0, policy.queries)
     }
 
     // Sends a whole tap through the dialog, as the platform delivers it, so the dialog's outside-tap handling runs.

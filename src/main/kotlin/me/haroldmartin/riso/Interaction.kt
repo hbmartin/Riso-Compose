@@ -99,7 +99,7 @@ private class RingSpaceNode(initial: RingSpaceElement) :
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val (horizontalSpace, depth, verticalPadding) = space
         val horizontal = depth.roundToPx() * 2
-        val vertical = (depth + verticalPadding).roundToPx() * 2
+        val vertical = (depth + verticalPadding).roundToPx().coerceAtLeast(minimumValue = 0) * 2
         val insetWidth = (constraints.maxWidth - horizontal).coerceAtLeast(minimumValue = 0)
 
         fun textFits(): Boolean =
@@ -117,13 +117,25 @@ private class RingSpaceNode(initial: RingSpaceElement) :
                 minHeight = (constraints.minHeight - vertical).coerceAtLeast(minimumValue = 0),
             ),
         )
-        val width = constraints.constrainWidth(child.width + horizontal)
-        val height = constraints.constrainHeight(child.height + vertical)
+        val width = constraints.constrainWidth(
+            (child.width.toLong() + horizontal).coerceAtMost(maximumValue = maxIntrinsicDimension.toLong()).toInt(),
+        )
+        val height = constraints.constrainHeight(
+            (child.height.toLong() + vertical).coerceAtMost(maximumValue = maxIntrinsicDimension.toLong()).toInt(),
+        )
         return layout(width = width, height = height) {
             child.placeRelative(x = (width - child.width) / 2, y = (height - child.height) / 2)
         }
     }
 }
+
+// Largest finite dimension representable in Compose Constraints and IntrinsicsMeasureScope.layout.
+internal val maxIntrinsicDimension: Int = Constraints.fitPrioritizingWidth(
+    minWidth = 0,
+    maxWidth = Constraints.Infinity,
+    minHeight = 0,
+    maxHeight = Constraints.Infinity - 1,
+).maxHeight
 
 private val MINIMUM_RING_WIDTH = 2.dp
 private val MINIMUM_HALO_WIDTH = 1.dp
