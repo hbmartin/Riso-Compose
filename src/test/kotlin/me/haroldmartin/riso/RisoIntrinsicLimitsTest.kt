@@ -49,9 +49,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 
-// Rows, links and ringSpace near Compose's size limits. IntrinsicSize queries keep real sizes that Constraints can hold
-// and give unbounded content a size that leaves room for padding, spacing, siblings, weights or a second axis.
-// Measuring is limited only by the 2^24 - 1 px that a layout can report.
+// Rows, links and ringSpace near Compose's size limits. IntrinsicSize queries keep real sizes up to the cross-axis
+// tier cap and give unbounded content a size that leaves room for padding, spacing, siblings, weights or a second
+// axis. Measuring is limited only by the 2^24 - 1 px that a layout can report.
 @RunWith(AndroidJUnit4::class)
 class RisoIntrinsicLimitsTest {
     @get:Rule
@@ -199,7 +199,7 @@ class RisoIntrinsicLimitsTest {
         }
     }
 
-    // An 18-bit cross axis (> 65,534 px) drops the intrinsic cap into the 13-bit tier (4,095 px) so 18 + 13 <= 31.
+    // A wide cross axis (> 61,439 px) drops the intrinsic cap into the 13-bit tier (4,095 px) so 18 + 13 <= 31.
     @Test
     fun wideCrossAxisDropsIntrinsicCapInto13BitTier() {
         composeRule.setContent {
@@ -280,7 +280,7 @@ class RisoIntrinsicLimitsTest {
         assertEquals(MODERATE_FINITE + ringInsetsPx(), node("tallMax").size.height)
     }
 
-    // Constraints can hold these sizes, so a parent sized by IntrinsicSize.Min or Max must not cut the content off.
+    // Real content within the cross-axis tier cap must not be cut off by IntrinsicSize.Min or Max.
     @Test
     fun representableIntrinsicSizesAreNotCapped() {
         val sizes = listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max)
@@ -409,6 +409,50 @@ class RisoIntrinsicLimitsTest {
         assertEquals(MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS + padding, node("cliff_65540").size.height)
         assertEquals(MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS + padding, node("dualCliff13").size.width)
         assertEquals(MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS + padding, node("dualCliff15").size.width)
+    }
+
+    // Headroom bands cut an unpadded single child off a tier early so two cross-axis-padded siblings fit exactly.
+    @Test
+    fun headroomBandsCapSingleChildAndFitTwoCrossAxisPaddedSiblings() {
+        val bands = listOf(
+            Triple(5_000, 8_200, MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS),
+            Triple(30_000, 32_770, MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS),
+            Triple(63_000, 65_540, MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS),
+        )
+        composeRule.setContent {
+            RisoTheme {
+                val density = LocalDensity.current
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        bands.forEach { (singleWidth, cliffWidth, _) ->
+                            Box(modifier = Modifier.requiredWidth(with(density) { singleWidth.toDp() })) {
+                                Column(
+                                    modifier = Modifier.height(IntrinsicSize.Max).testTag("single_$singleWidth"),
+                                ) {
+                                    RisoCheckboxRow(false, {}) { FixedPixels(width = 10, height = LARGE_SIDE) }
+                                }
+                            }
+                            Box(modifier = Modifier.requiredWidth(with(density) { cliffWidth.toDp() })) {
+                                Column(
+                                    modifier = Modifier.height(IntrinsicSize.Max).testTag("twoPadded_$cliffWidth"),
+                                ) {
+                                    repeat(2) {
+                                        RisoCheckboxRow(false, {}, Modifier.padding(horizontal = 8.dp)) {
+                                            FixedPixels(width = 10, height = LARGE_SIDE)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        bands.forEach { (singleWidth, cliffWidth, expectedLimit) ->
+            assertEquals(expectedLimit, node("single_$singleWidth").size.height)
+            assertEquals(expectedLimit * 2, node("twoPadded_$cliffWidth").size.height)
+        }
     }
 
     // The accepted exception: real content keeps its large minimum, while an unbounded maximum stays small enough for

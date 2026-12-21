@@ -16,20 +16,19 @@ private const val MAX_13_BIT_CONSTRAINTS_DIMENSION = (1 shl 13) - 2
 private const val MAX_15_BIT_CONSTRAINTS_DIMENSION = (1 shl 15) - 2
 private const val MAX_16_BIT_CONSTRAINTS_DIMENSION = (1 shl 16) - 2
 
-// The largest intrinsic answers for real content: half of what Constraints can hold beside the other axis, which leaves
-// the other half for the padding, spacing and siblings a parent adds. An unbounded other axis uses the 13-bit slot
+// The largest intrinsic answers for real content: half of what Constraints can hold in each tier, which leaves the
+// other half for the padding, spacing and siblings a parent adds. An unbounded other axis uses the 13-bit slot
 // (when its minimum fits), leaving 18 bits for this axis.
 internal const val MAX_INTRINSIC_SIZE = (1 shl 17) - 1
 internal const val MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS = (1 shl 15) - 1
 internal const val MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS = (1 shl 14) - 1
 internal const val MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS = (1 shl 12) - 1
 
-// Reserve the same 4,095 px headroom on the cross axis as the smallest tier leaves on the queried axis, so outer
-// Modifier.padding inside an IntrinsicSize parent cannot drop the child across a bit-tier cliff.
-// The cost is that a single child is cut off just below each cliff, even where Constraints could hold it: over
-// 32,767 px beside 4,096 to 8,190, over 16,383 px beside 28,672 to 32,766, and over 4,095 px beside 61,440 to
-// 65,534. Higher limits would keep more of it in the first two bands, but two such children with cross-axis padding
-// could then overflow Constraints and crash.
+// Reserve 4,095 px of cross-axis headroom (matching the smallest tier's queried-axis headroom) so outer
+// Modifier.padding inside an IntrinsicSize parent cannot narrow a child's cross axis into a looser tier than its
+// parent's Constraints allow. Unpadded content therefore steps down a tier early: capped at 32,767 px beside
+// 4,096 to 8,190 px, 16,383 px beside 28,672 to 32,766 px, and 4,095 px beside 61,440 to 65,534 px. Raising any
+// cap above half of the stricter tier would let two children with cross-axis padding overflow Constraints and crash.
 internal const val CROSS_AXIS_PADDING_HEADROOM = MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS
 internal const val MAX_13_BIT_CROSS_AXIS = MAX_13_BIT_CONSTRAINTS_DIMENSION - CROSS_AXIS_PADDING_HEADROOM
 internal const val MAX_15_BIT_CROSS_AXIS = MAX_15_BIT_CONSTRAINTS_DIMENSION - CROSS_AXIS_PADDING_HEADROOM
