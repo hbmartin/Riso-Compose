@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 
 /**
  * A text title, one or two bounded panes and up to two end-aligned actions in a [RisoDialog].
@@ -114,10 +115,22 @@ private class PickerContentMeasurePolicy(
         // buttons measure at natural height. Caller content always receives finite constraints.
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val gapPx = actionGap.roundToPx().coerceAtLeast(minimumValue = 0)
-        val width = (constraints.maxWidth - insetPx * 2).coerceAtLeast(minimumValue = 0)
-        val natural = Constraints(maxWidth = width)
+        val boundedContentWidth = if (constraints.hasBoundedWidth) {
+            (constraints.maxWidth - insetPx * 2).coerceAtLeast(minimumValue = 0)
+        } else {
+            Constraints.Infinity
+        }
+        val natural = Constraints(maxWidth = boundedContentWidth)
         val heading = checkNotNull(titleNodes.singleOrNull()).measure(natural)
         val buttons = actionNodes.map { it.measure(natural) }
+        val width = if (constraints.hasBoundedWidth) {
+            boundedContentWidth
+        } else {
+            val actionsWidth = actionLineWidth(widths = buttons.map { it.width }, gap = gapPx)
+            maxOf(a = heading.width.toLong(), b = actionsWidth)
+                .coerceIn(minimumValue = 0L, maximumValue = MAX_CONSTRAINTS_DIMENSION.toLong())
+                .toInt()
+        }
         val body = pickerLayout(
             contentWidth = width,
             viewportHeight = constraints.minHeight,
@@ -127,9 +140,19 @@ private class PickerContentMeasurePolicy(
             actionGap = gapPx,
             minimumPaneHeight = minimumPaneHeight.roundToPx().coerceAtLeast(minimumValue = 0),
         )
-        val paneSize = Constraints.fixed(width = width, height = body.paneHeight)
+        val paneSize = Constraints.fitPrioritizingWidth(
+            minWidth = width,
+            maxWidth = width,
+            minHeight = body.paneHeight,
+            maxHeight = body.paneHeight,
+        )
         val pane = checkNotNull(paneNodes.singleOrNull()).measure(paneSize)
-        return layout(width = constraints.maxWidth, height = body.height) {
+        val layoutWidth = if (constraints.hasBoundedWidth) {
+            constraints.maxWidth
+        } else {
+            constraints.constrainWidth(layoutSize(total = width.toLong() + insetPx.toLong() * 2))
+        }
+        return layout(width = layoutWidth, height = body.height) {
             heading.placeRelative(x = insetPx, y = insetPx)
             pane.placeRelative(x = insetPx, y = body.paneTop)
             buttons.forEachIndexed { index, button ->
@@ -148,7 +171,11 @@ private class PickerContentMeasurePolicy(
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val titleWidth = checkNotNull(titleNodes.singleOrNull()).minIntrinsicWidth(height)
         val actionsWidth = actionNodes.maxOfOrNull { it.minIntrinsicWidth(height) } ?: 0
-        return pickerWidth(contentWidth = maxOf(a = titleWidth, b = actionsWidth), inset = insetPx)
+        return pickerWidth(
+            contentWidth = maxOf(a = titleWidth, b = actionsWidth).toLong(),
+            inset = insetPx,
+            height = height,
+        )
     }
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(
@@ -158,9 +185,9 @@ private class PickerContentMeasurePolicy(
         val (titleNodes, _, actionNodes) = measurables
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val gapPx = actionGap.roundToPx().coerceAtLeast(minimumValue = 0)
-        val titleWidth = checkNotNull(titleNodes.singleOrNull()).maxIntrinsicWidth(height)
+        val titleWidth = checkNotNull(titleNodes.singleOrNull()).maxIntrinsicWidth(height).toLong()
         val actionsWidth = actionLineWidth(widths = actionNodes.map { it.maxIntrinsicWidth(height) }, gap = gapPx)
-        return pickerWidth(contentWidth = maxOf(a = titleWidth, b = actionsWidth), inset = insetPx)
+        return pickerWidth(contentWidth = maxOf(a = titleWidth, b = actionsWidth), inset = insetPx, height = height)
     }
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(
@@ -190,34 +217,29 @@ private class PickerContentMeasurePolicy(
         } else {
             (width - insetPx * 2).coerceAtLeast(minimumValue = 0)
         }
-        val titleHeight = checkNotNull(titleNodes.singleOrNull()).measureHeight(contentWidth)
+        val titleHeight = checkNotNull(titleNodes.singleOrNull()).measureHeight(intrinsicCrossAxis(contentWidth))
         val buttons = actionNodes.map { action ->
             val buttonWidth = action.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = contentWidth)
-            PickerLayout.Button(width = buttonWidth, height = action.measureHeight(buttonWidth))
+            PickerLayout.Button(width = buttonWidth, height = action.measureHeight(intrinsicCrossAxis(buttonWidth)))
         }
-        val layoutWidth = if (contentWidth == Constraints.Infinity) {
-            actionLineWidth(widths = buttons.map { it.width }, gap = gapPx)
-        } else {
-            contentWidth
-        }
-        return pickerLayout(
-            contentWidth = layoutWidth,
-            viewportHeight = 0,
+        val totalHeight = pickerMinimumHeight(
+            contentWidth = contentWidth,
             titleHeight = titleHeight,
             buttons = buttons,
             inset = insetPx,
             actionGap = gapPx,
             minimumPaneHeight = minimumPaneHeight.roundToPx().coerceAtLeast(minimumValue = 0),
-        ).height
+        )
+        return intrinsicSize(total = totalHeight, otherAxis = width)
     }
 }
 
-private fun pickerWidth(contentWidth: Int, inset: Int): Int =
-    intrinsicSize(total = contentWidth.toLong() + inset.toLong() * 2)
+private fun pickerWidth(contentWidth: Long, inset: Int, height: Int): Int =
+    intrinsicSize(total = contentWidth + inset.toLong() * 2, otherAxis = height)
 
-private fun actionLineWidth(widths: List<Int>, gap: Int): Int {
+private fun actionLineWidth(widths: List<Int>, gap: Int): Long {
     val gaps = (widths.size - 1).coerceAtLeast(minimumValue = 0).toLong() * gap
-    return intrinsicSize(total = widths.fold(initial = gaps) { sum, width -> sum + width })
+    return widths.fold(initial = gaps) { sum, width -> sum + width }
 }
 
 @Composable

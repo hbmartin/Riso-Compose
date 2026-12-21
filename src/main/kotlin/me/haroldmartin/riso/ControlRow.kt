@@ -110,7 +110,9 @@ private class ControlRowMeasurePolicy(
             gap = minimum,
         )
         val contentPlaceable = content.measure(loose.copy(maxWidth = contentMaxWidth))
-        val width = constraints.constrainWidth(markPlaceable.width + preferred + contentPlaceable.width)
+        val width = constraints.constrainWidth(
+            layoutSize(total = markPlaceable.width.toLong() + preferred + contentPlaceable.width),
+        )
         val height = constraints.constrainHeight(maxOf(a = markPlaceable.height, b = contentPlaceable.height))
         return layout(width = width, height = height) {
             val markY = Alignment.CenterVertically.align(size = markPlaceable.height, space = height)
@@ -139,6 +141,7 @@ private class ControlRowMeasurePolicy(
             markWidth = mark.minIntrinsicWidth(height),
             gap = preferredGap(),
             contentWidth = content.minIntrinsicWidth(height),
+            height = height,
         )
     }
 
@@ -151,6 +154,7 @@ private class ControlRowMeasurePolicy(
             markWidth = mark.maxIntrinsicWidth(height),
             gap = preferredGap(),
             contentWidth = content.maxIntrinsicWidth(height),
+            height = height,
         )
     }
 
@@ -162,7 +166,11 @@ private class ControlRowMeasurePolicy(
         val (mark, content) = slots(measurables)
         val markWidth = mark.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = width)
         val contentWidth = contentWidth(available = width, markWidth = markWidth, gap = preferredGap())
-        return maxOf(a = mark.minIntrinsicHeight(markWidth), b = content.minIntrinsicHeight(contentWidth))
+        return intrinsicSize(
+            total = maxOf(a = mark.minIntrinsicHeight(markWidth), b = content.minIntrinsicHeight(contentWidth))
+                .toLong(),
+            otherAxis = width,
+        )
     }
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(
@@ -172,7 +180,11 @@ private class ControlRowMeasurePolicy(
         val (mark, content) = slots(measurables)
         val markWidth = mark.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = width)
         val contentWidth = contentWidth(available = width, markWidth = markWidth, gap = preferredGap())
-        return maxOf(a = mark.maxIntrinsicHeight(markWidth), b = content.maxIntrinsicHeight(contentWidth))
+        return intrinsicSize(
+            total = maxOf(a = mark.maxIntrinsicHeight(markWidth), b = content.maxIntrinsicHeight(contentWidth))
+                .toLong(),
+            otherAxis = width,
+        )
     }
 
     private fun Density.preferredGap(): Int = spacing.roundToPx().coerceAtLeast(minimumValue = 0)
@@ -190,5 +202,5 @@ private fun contentWidth(available: Int, markWidth: Int, gap: Int): Int = if (av
     (available - markWidth - gap).coerceAtLeast(minimumValue = 0)
 }
 
-private fun totalWidth(markWidth: Int, gap: Int, contentWidth: Int): Int =
-    intrinsicSize(total = markWidth.toLong() + gap + contentWidth)
+private fun totalWidth(markWidth: Int, gap: Int, contentWidth: Int, height: Int): Int =
+    intrinsicSize(total = markWidth.toLong() + gap + contentWidth, otherAxis = height)

@@ -47,4 +47,72 @@ class PickerLayoutTest {
     fun viewportCanBeShorterThanATouchTarget() {
         assertEquals(PickerLayout(60, 48, emptyList(), 124), layout(height = 24))
     }
+
+    @Test
+    fun unboundedWidthNeverStacksHugeActionPair() {
+        val hugeButtons = listOf(Button(width = 150_000, height = 48), Button(width = 150_000, height = 56))
+        val infiniteButtons = listOf(
+            Button(width = Int.MAX_VALUE, height = 48),
+            Button(width = Int.MAX_VALUE, height = 56),
+        )
+        // Side-by-side: 16 (top) + 28 (title) + 16 (gap) + 48 (pane) + 16 (footer gap) + 56 (max button) + 16 (bottom).
+        val expected = 196L
+        assertEquals(
+            expected,
+            pickerMinimumHeight(
+                contentWidth = Int.MAX_VALUE,
+                titleHeight = 28,
+                buttons = hugeButtons,
+                inset = 16,
+                actionGap = 8,
+                minimumPaneHeight = 48,
+            ),
+        )
+        assertEquals(
+            expected,
+            pickerMinimumHeight(
+                contentWidth = Int.MAX_VALUE,
+                titleHeight = 28,
+                buttons = infiniteButtons,
+                inset = 16,
+                actionGap = 8,
+                minimumPaneHeight = 48,
+            ),
+        )
+    }
+
+    @Test
+    fun pickerMinimumHeightAccumulatesOverflowingHeightsInLong() {
+        val total = pickerMinimumHeight(
+            contentWidth = 200,
+            titleHeight = Int.MAX_VALUE,
+            buttons = listOf(Button(width = 150, height = Int.MAX_VALUE), Button(width = 150, height = Int.MAX_VALUE)),
+            inset = 16,
+            actionGap = 8,
+            minimumPaneHeight = 48,
+        )
+        val expected = 16L * 4 + 48L + Int.MAX_VALUE.toLong() * 3 + 8L
+        assertEquals(expected, total)
+    }
+
+    @Test
+    fun hugeButtonWidthsStackAgainstFiniteContentWidthWithoutIntOverflow() {
+        val result = layout(Button(Int.MAX_VALUE, 48), Button(Int.MAX_VALUE, 56), width = 500, height = 300)
+        assertEquals(2, result.actions.size)
+        assertEquals(result.actions[0].top + 48 + 8, result.actions[1].top)
+    }
+
+    @Test
+    fun layoutHeightClampsAtComposeLayoutLimit() {
+        val result = pickerLayout(
+            contentWidth = 200,
+            viewportHeight = 300,
+            titleHeight = MAX_LAYOUT_DIMENSION,
+            buttons = emptyList(),
+            inset = 16,
+            actionGap = 8,
+            minimumPaneHeight = 48,
+        )
+        assertEquals(MAX_LAYOUT_DIMENSION, result.height)
+    }
 }

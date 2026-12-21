@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -616,6 +618,105 @@ class RisoPickerDialogTest {
         assertTrue("min intrinsic width ($minWidth) should be narrower than max ($maxWidth)", minWidth < maxWidth)
         composeRule.onNodeWithText("Cancel").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Done").performScrollTo().assertIsDisplayed()
+        assertEquals("pane must not receive intrinsic queries", 0, policy.queries)
+    }
+
+    // At unbounded width, intrinsic height keeps actions side-by-side without probing the pane.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pickerDialogIntrinsicHeightAtUnboundedWidthKeepsActionsSideBySide() {
+        val intrinsic = mutableStateOf(IntrinsicSize.Min)
+        val policy = NoIntrinsicSize()
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Choose item",
+                    primaryPane = {
+                        Layout(measurePolicy = policy, content = {
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize().testTag("pane")) {
+                                check(constraints.hasBoundedWidth && constraints.hasBoundedHeight)
+                            }
+                        })
+                    },
+                    modifier = Modifier
+                        .wrapContentWidth(unbounded = true)
+                        .height(intrinsic.value)
+                        .testTag("picker"),
+                    dismiss = RisoPickerAction("Cancel", {}),
+                    confirm = RisoPickerAction("Done", {}),
+                )
+            }
+        }
+
+        listOf(IntrinsicSize.Min, IntrinsicSize.Max).forEach { size ->
+            composeRule.runOnIdle { intrinsic.value = size }
+            composeRule.waitForIdle()
+            val cancel = composeRule.onNodeWithText("Cancel").getBoundsInRoot()
+            val done = composeRule.onNodeWithText("Done").getBoundsInRoot()
+            assertEquals("side-by-side at unbounded width ($size)", cancel.top.value, done.top.value, PIXEL)
+        }
+        assertEquals("pane must not receive intrinsic queries", 0, policy.queries)
+    }
+
+    // Zero actions and extreme title/action sizes stay monotonic, bounded, and leave room for padding.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pickerDialogIntrinsicsHandleZeroActionsHugeLabelsAndPadding() {
+        val hugeLine = "Longword ".repeat(2_000)
+        val hugeAction = "Action ".repeat(1_000)
+        val policy = NoIntrinsicSize()
+        val mode = mutableStateOf("zeroMin")
+        composeRule.setContent {
+            RisoTheme {
+                val pickerModifier = when (mode.value) {
+                    "zeroMin" -> Modifier.width(IntrinsicSize.Min)
+                    "zeroMax" -> Modifier.width(IntrinsicSize.Max)
+                    "hugeWidthMin" -> Modifier.width(IntrinsicSize.Min).padding(8.dp)
+                    "hugeWidthMax" -> Modifier.width(IntrinsicSize.Max).padding(8.dp)
+                    "hugeHeight" -> Modifier.width(200.dp).height(IntrinsicSize.Min).padding(8.dp)
+                    else -> Modifier.width(IntrinsicSize.Max).height(IntrinsicSize.Max).padding(8.dp)
+                }
+                val isZero = mode.value.startsWith("zero")
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = if (isZero) "Choose" else hugeLine,
+                    primaryPane = {
+                        Layout(measurePolicy = policy, content = {
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                check(constraints.hasBoundedWidth && constraints.hasBoundedHeight)
+                            }
+                        })
+                    },
+                    modifier = pickerModifier.testTag("picker"),
+                    dismiss = if (isZero) null else RisoPickerAction(hugeAction, {}),
+                    confirm = if (isZero) null else RisoPickerAction(hugeAction, {}),
+                )
+            }
+        }
+
+        val zeroMin = composeRule.onNodeWithTag("picker").fetchSemanticsNode().size.width
+        composeRule.runOnIdle { mode.value = "zeroMax" }
+        composeRule.waitForIdle()
+        val zeroMax = composeRule.onNodeWithTag("picker").fetchSemanticsNode().size.width
+        assertTrue("zero-action min ($zeroMin) <= max ($zeroMax)", zeroMin <= zeroMax)
+
+        composeRule.runOnIdle { mode.value = "hugeWidthMin" }
+        composeRule.waitForIdle()
+        val hugeMin = composeRule.onNodeWithTag("picker").fetchSemanticsNode().size.width
+        composeRule.runOnIdle { mode.value = "hugeWidthMax" }
+        composeRule.waitForIdle()
+        val hugeMax = composeRule.onNodeWithTag("picker").fetchSemanticsNode().size.width
+        assertTrue("huge min ($hugeMin) <= max ($hugeMax)", hugeMin <= hugeMax)
+
+        composeRule.runOnIdle { mode.value = "hugeHeight" }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onNodeWithTag("picker").fetchSemanticsNode().size.height > 0)
+
+        composeRule.runOnIdle { mode.value = "dualAxis" }
+        composeRule.waitForIdle()
+        val dualSize = composeRule.onNodeWithTag("picker").fetchSemanticsNode().size
+        assertTrue("dual-axis picker size must be positive", dualSize.width > 0 && dualSize.height > 0)
         assertEquals("pane must not receive intrinsic queries", 0, policy.queries)
     }
 
