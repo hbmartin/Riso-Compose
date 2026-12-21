@@ -103,6 +103,27 @@ class PickerLayoutTest {
     }
 
     @Test
+    fun unboundedWidthLayoutNeverStacksHugeActionPair() {
+        val hugeButtons = listOf(Button(width = 150_000, height = 48), Button(width = 150_000, height = 56))
+        val lineWidth = 150_000 + 8 + 150_000
+        val result = pickerLayout(
+            contentWidth = lineWidth,
+            viewportHeight = 0,
+            titleHeight = 28,
+            buttons = hugeButtons,
+            inset = 16,
+            actionGap = 8,
+            minimumPaneHeight = 48,
+            isWidthBounded = false,
+        )
+        assertEquals(196, result.height)
+        assertEquals(2, result.actions.size)
+        assertEquals(result.actions[0].top, result.actions[1].top)
+        assertEquals(16, result.actions[0].start)
+        assertEquals(16 + 150_000 + 8, result.actions[1].start)
+    }
+
+    @Test
     fun layoutHeightClampsAtComposeLayoutLimit() {
         val result = pickerLayout(
             contentWidth = 200,

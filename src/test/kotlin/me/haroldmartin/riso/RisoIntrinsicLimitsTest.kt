@@ -104,7 +104,7 @@ class RisoIntrinsicLimitsTest {
             composeRule.onNodeWithTag("padded_$tag").assertWidthIsEqualTo(200.dp)
             composeRule.onNodeWithTag("weighted_$tag").assertWidthIsEqualTo(200.dp)
             composeRule.onNodeWithTag("unweighted_$tag").assertWidthIsEqualTo(200.dp)
-            assertEquals(UNBOUNDED_INTRINSIC_SIZE + ringInsetsPx(), node("unbounded_$tag").size.width)
+            assertEquals(UNBOUNDED_INTRINSIC_SIZE, node("unbounded_$tag").size.width)
         }
     }
 
@@ -129,6 +129,9 @@ class RisoIntrinsicLimitsTest {
                             Column(modifier = Modifier.height(size).testTag("unbounded_$tag")) {
                                 RisoCheckboxRow(false, {}) { InfiniteIntrinsics() }
                             }
+                            Column(modifier = Modifier.height(size).testTag("unboundedAction_$tag")) {
+                                RisoActionRow({}) { InfiniteIntrinsics() }
+                            }
                         }
                     }
                 }
@@ -137,7 +140,8 @@ class RisoIntrinsicLimitsTest {
 
         sizes.forEach { (tag, _) ->
             composeRule.onNodeWithTag("column_$tag").assertHeightIsEqualTo(100.dp)
-            assertEquals(UNBOUNDED_INTRINSIC_SIZE + ringInsetsPx(), node("unbounded_$tag").size.height)
+            assertEquals(UNBOUNDED_INTRINSIC_SIZE, node("unbounded_$tag").size.height)
+            assertEquals(UNBOUNDED_INTRINSIC_SIZE, node("unboundedAction_$tag").size.height)
         }
     }
 
@@ -166,13 +170,19 @@ class RisoIntrinsicLimitsTest {
                             ) {
                                 RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) { InfiniteIntrinsics() }
                             }
+                            Column(modifier = Modifier.height(size).width(size).testTag("fourRowsCol_$tag")) {
+                                repeat(4) { RisoCheckboxRow(false, {}) { InfiniteIntrinsics() } }
+                            }
+                            Row(modifier = Modifier.width(size).height(size).testTag("fourRowsRow_$tag")) {
+                                repeat(4) { RisoCheckboxRow(false, {}) { InfiniteIntrinsics() } }
+                            }
                         }
                     }
                 }
             }
         }
 
-        val expected = UNBOUNDED_INTRINSIC_SIZE + ringInsetsPx() + toPx(8.dp) * 2
+        val expected = UNBOUNDED_INTRINSIC_SIZE + toPx(8.dp) * 2
         sizes.forEach { (tag, _) ->
             val widthFirst = node("wh_$tag").size
             assertEquals(expected, widthFirst.width)
@@ -180,6 +190,12 @@ class RisoIntrinsicLimitsTest {
             val heightFirst = node("hw_$tag").size
             assertEquals(expected, heightFirst.width)
             assertEquals(expected, heightFirst.height)
+            val fourCol = node("fourRowsCol_$tag").size
+            assertEquals(UNBOUNDED_INTRINSIC_SIZE, fourCol.width)
+            assertEquals(UNBOUNDED_INTRINSIC_SIZE * 4, fourCol.height)
+            val fourRow = node("fourRowsRow_$tag").size
+            assertEquals(UNBOUNDED_INTRINSIC_SIZE * 4, fourRow.width)
+            assertEquals(UNBOUNDED_INTRINSIC_SIZE, fourRow.height)
         }
     }
 
@@ -214,34 +230,34 @@ class RisoIntrinsicLimitsTest {
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         Column(modifier = Modifier.width(IntrinsicSize.Min).testTag("wideMin")) {
                             RisoCheckboxRow(false, {}) {
-                                FixedPixels(width = WIDE_WITHIN_CAP, height = 10, tag = "minC")
+                                FixedPixels(width = MODERATE_FINITE, height = 10, tag = "minC")
                             }
                         }
                         Column(modifier = Modifier.width(IntrinsicSize.Max).testTag("wideMax")) {
                             RisoCheckboxRow(false, {}) {
-                                FixedPixels(width = WIDE_WITHIN_CAP, height = 10, tag = "maxC")
+                                FixedPixels(width = MODERATE_FINITE, height = 10, tag = "maxC")
                             }
                         }
                         Column(modifier = Modifier.width(IntrinsicSize.Min).testTag("asymmetricMin")) {
                             RisoCheckboxRow(false, {}) {
-                                AsymmetricWidthIntrinsics(min = WIDE_WITHIN_CAP, max = BEYOND_CONSTRAINTS)
+                                AsymmetricWidthIntrinsics(min = MODERATE_FINITE, max = BEYOND_CONSTRAINTS)
                             }
                         }
                         Column(modifier = Modifier.width(IntrinsicSize.Max).testTag("asymmetricMax")) {
                             RisoCheckboxRow(false, {}) {
-                                AsymmetricWidthIntrinsics(min = WIDE_WITHIN_CAP, max = BEYOND_CONSTRAINTS)
+                                AsymmetricWidthIntrinsics(min = MODERATE_FINITE, max = BEYOND_CONSTRAINTS)
                             }
                         }
                     }
                     Column(modifier = Modifier.height(100.dp).verticalScroll(rememberScrollState())) {
                         Column(modifier = Modifier.height(IntrinsicSize.Min).testTag("tallMin")) {
                             RisoCheckboxRow(false, {}) {
-                                FixedPixels(width = 10, height = WIDE_WITHIN_CAP, tag = "tallMinC")
+                                FixedPixels(width = 10, height = MODERATE_FINITE)
                             }
                         }
                         Column(modifier = Modifier.height(IntrinsicSize.Max).testTag("tallMax")) {
                             RisoCheckboxRow(false, {}) {
-                                FixedPixels(width = 10, height = WIDE_WITHIN_CAP, tag = "tallMaxC")
+                                FixedPixels(width = 10, height = MODERATE_FINITE)
                             }
                         }
                     }
@@ -249,57 +265,42 @@ class RisoIntrinsicLimitsTest {
             }
         }
 
-        val ring = toPx(RisoThemeDefaults.borders.ringDepth())
-        assertEquals(WIDE_WITHIN_CAP + rowInsetsPx(), node("wideMin").size.width)
-        assertEquals(WIDE_WITHIN_CAP, node("minC").size.width)
-        assertEquals(WIDE_WITHIN_CAP + rowInsetsPx(), node("wideMax").size.width)
-        assertEquals(WIDE_WITHIN_CAP, node("maxC").size.width)
+        assertEquals(MODERATE_FINITE + rowInsetsPx(), node("wideMin").size.width)
+        assertEquals(MODERATE_FINITE, node("minC").size.width)
+        assertEquals(MODERATE_FINITE + rowInsetsPx(), node("wideMax").size.width)
+        assertEquals(MODERATE_FINITE, node("maxC").size.width)
 
         val asymmetricMin = node("asymmetricMin").size.width
         val asymmetricMax = node("asymmetricMax").size.width
-        assertEquals(WIDE_WITHIN_CAP + rowInsetsPx(), asymmetricMin)
+        assertEquals(MODERATE_FINITE + rowInsetsPx(), asymmetricMin)
         assertEquals(MAX_INTRINSIC_SIZE, asymmetricMax)
         assertTrue("min ($asymmetricMin) must not exceed max ($asymmetricMax)", asymmetricMin <= asymmetricMax)
 
-        assertEquals(WIDE_WITHIN_CAP + ring * 2, node("tallMin").size.height)
-        assertEquals(WIDE_WITHIN_CAP + ring * 2, node("tallMax").size.height)
+        assertEquals(MODERATE_FINITE + ringInsetsPx(), node("tallMin").size.height)
+        assertEquals(MODERATE_FINITE + ringInsetsPx(), node("tallMax").size.height)
     }
 
-    // Constraints can hold this width, so a parent that sizes itself to the row must not cut the content off.
+    // Constraints can hold these sizes, so a parent sized by IntrinsicSize.Min or Max must not cut the content off.
     @Test
-    fun representableIntrinsicWidthIsNotCapped() {
-        composeRule.setContent {
-            RisoTheme {
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    Column(modifier = Modifier.width(IntrinsicSize.Max).testTag("parent")) {
-                        RisoCheckboxRow(false, {}) { FixedPixels(width = WIDE, height = 10, tag = "content") }
-                    }
-                }
-            }
-        }
-
-        assertEquals(WIDE + rowInsetsPx(), node("parent").size.width)
-        assertEquals(WIDE, node("content").size.width)
-    }
-
-    // Constraints can hold either side of this content but not both, so the second axis has to give way.
-    @Test
-    fun dualAxisIntrinsicSizeWithLargeRealContentDoesNotCrash() {
+    fun representableIntrinsicSizesAreNotCapped() {
         val sizes = listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max)
         composeRule.setContent {
             RisoTheme {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         sizes.forEach { (tag, size) ->
-                            Column(modifier = Modifier.width(size).height(size).testTag("wh_$tag")) {
-                                RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) {
-                                    FixedPixels(width = LARGE_SIDE, height = LARGE_SIDE, tag = "whContent_$tag")
+                            Column(modifier = Modifier.width(size).testTag("wide_$tag")) {
+                                RisoCheckboxRow(false, {}) {
+                                    FixedPixels(width = WIDE, height = 10, tag = "wideC_$tag")
                                 }
                             }
-                            Column(modifier = Modifier.height(size).width(size).testTag("hw_$tag")) {
-                                RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) {
-                                    FixedPixels(width = LARGE_SIDE, height = LARGE_SIDE, tag = "hwContent_$tag")
+                            Column(modifier = Modifier.height(size).testTag("tall_$tag")) {
+                                RisoCheckboxRow(false, {}) {
+                                    FixedPixels(width = 10, height = WIDE, tag = "tallC_$tag")
                                 }
+                            }
+                            Column(modifier = Modifier.height(size).testTag("actionTall_$tag")) {
+                                RisoActionRow({}) { FixedPixels(width = 10, height = WIDE) }
                             }
                         }
                     }
@@ -307,12 +308,107 @@ class RisoIntrinsicLimitsTest {
             }
         }
 
+        val actionVerticalInsets = toPx(RisoThemeDefaults.borders.ringDepth() + RisoThemeDefaults.spacing.small) * 2
         sizes.forEach { (tag, _) ->
-            listOf("wh_$tag", "hw_$tag").forEach { parent ->
-                val size = node(parent).size
-                assertTrue("$parent is empty: $size", size.width > 0 && size.height > 0)
+            assertEquals(WIDE + rowInsetsPx(), node("wide_$tag").size.width)
+            assertEquals(WIDE, node("wideC_$tag").size.width)
+            assertEquals(WIDE + ringInsetsPx(), node("tall_$tag").size.height)
+            assertEquals(WIDE, node("tallC_$tag").size.height)
+            assertEquals(WIDE + actionVerticalInsets, node("actionTall_$tag").size.height)
+        }
+    }
+
+    // Constraints can hold either side of this content but not both, so the second axis gives way, even with padding
+    // near Compose's 13/15/16-bit tier boundaries.
+    @Test
+    fun dualAxisAndPaddedBoundaryIntrinsicSizesWithLargeRealContentDoNotCrash() {
+        val sizes = listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max)
+        composeRule.setContent {
+            RisoTheme {
+                val density = LocalDensity.current
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        sizes.forEach { (tag, size) ->
+                            Column(modifier = Modifier.width(size).height(size).testTag("wh_$tag")) {
+                                RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) {
+                                    FixedPixels(width = LARGE_SIDE, height = LARGE_SIDE)
+                                }
+                            }
+                            Column(modifier = Modifier.height(size).width(size).testTag("hw_$tag")) {
+                                RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) {
+                                    FixedPixels(width = LARGE_SIDE, height = LARGE_SIDE)
+                                }
+                            }
+                        }
+                        // 18-bit content in both dual-axis orders drops the paired axis into the 13-bit tier.
+                        Column(
+                            modifier = Modifier.width(IntrinsicSize.Max).height(IntrinsicSize.Max).testTag("whWide"),
+                        ) {
+                            RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) {
+                                FixedPixels(width = WIDE, height = WIDE)
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.height(IntrinsicSize.Max).width(IntrinsicSize.Max).testTag("hwWide"),
+                        ) {
+                            RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) {
+                                FixedPixels(width = WIDE, height = WIDE)
+                            }
+                        }
+                        // Outer padding just above each raw Constraints bit cliff (8,190 / 32,766 / 65,534) stays safe.
+                        listOf(8_200, 32_770, 65_540).forEach { outerWidth ->
+                            Box(modifier = Modifier.requiredWidth(with(density) { outerWidth.toDp() })) {
+                                Column(modifier = Modifier.height(IntrinsicSize.Max).testTag("cliff_$outerWidth")) {
+                                    RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) {
+                                        FixedPixels(width = 10, height = WIDE)
+                                    }
+                                }
+                            }
+                        }
+                        // Dual-axis height-first near the 13-bit and 15-bit cliffs with inner padding stays safe.
+                        Column(
+                            modifier = Modifier
+                                .height(IntrinsicSize.Max)
+                                .width(IntrinsicSize.Max)
+                                .testTag("dualCliff13"),
+                        ) {
+                            RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) {
+                                FixedPixels(width = MAX_INTRINSIC_SIZE, height = 8_174)
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .height(IntrinsicSize.Max)
+                                .width(IntrinsicSize.Max)
+                                .testTag("dualCliff15"),
+                        ) {
+                            RisoCheckboxRow(false, {}, Modifier.padding(8.dp)) {
+                                FixedPixels(width = MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS, height = 32_754)
+                            }
+                        }
+                    }
+                }
             }
         }
+
+        val padding = toPx(8.dp) * 2
+        sizes.forEach { (tag, _) ->
+            val widthFirst = node("wh_$tag").size
+            assertEquals(MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS + padding, widthFirst.width)
+            assertEquals(MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS + padding, widthFirst.height)
+            val heightFirst = node("hw_$tag").size
+            assertEquals(MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS + padding, heightFirst.width)
+            assertEquals(LARGE_SIDE + ringInsetsPx() + padding, heightFirst.height)
+        }
+        assertEquals(MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS + padding, node("whWide").size.width)
+        assertEquals(WIDE + ringInsetsPx() + padding, node("whWide").size.height)
+        assertEquals(MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS + padding, node("hwWide").size.width)
+        assertEquals(WIDE + ringInsetsPx() + padding, node("hwWide").size.height)
+        assertEquals(MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS + padding, node("cliff_8200").size.height)
+        assertEquals(MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS + padding, node("cliff_32770").size.height)
+        assertEquals(MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS + padding, node("cliff_65540").size.height)
+        assertEquals(MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS + padding, node("dualCliff13").size.width)
+        assertEquals(MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS + padding, node("dualCliff15").size.width)
     }
 
     // The accepted exception: real content keeps its large minimum, while an unbounded maximum stays small enough for
@@ -334,7 +430,7 @@ class RisoIntrinsicLimitsTest {
         }
 
         assertEquals(WIDE + rowInsetsPx(), node("min").size.width)
-        assertEquals(UNBOUNDED_INTRINSIC_SIZE + ringInsetsPx(), node("max").size.width)
+        assertEquals(UNBOUNDED_INTRINSIC_SIZE, node("max").size.width)
     }
 
     // Direct ringSpace tests cover RingSpaceNode's own width cap, Flexible mode, narrow widths and negative padding.
@@ -582,11 +678,11 @@ class RisoIntrinsicLimitsTest {
     private fun rowInsetsPx(): Int =
         ringInsetsPx() + toPx(RisoThemeDefaults.layout.checkboxSize) + toPx(RisoThemeDefaults.spacing.small)
 
-    // The ring space on both sides. A row adds it to the size it reports for unbounded content.
+    // The ring space on both sides.
     private fun ringInsetsPx(): Int = toPx(RisoThemeDefaults.borders.ringDepth()) * 2
 }
 
-private const val WIDE_WITHIN_CAP = 10_000
+private const val MODERATE_FINITE = 10_000
 private const val WIDE = 100_000
 private const val LARGE_SIDE = 40_000
 private const val WIDE_CROSS_AXIS = 100_000
@@ -633,8 +729,11 @@ private fun AsymmetricWidthIntrinsics(min: Int, max: Int) {
 
 // Reports the same size to intrinsic queries and to measuring, whatever the constraints.
 @Composable
-private fun FixedPixels(width: Int, height: Int, tag: String) {
-    Layout(content = {}, modifier = Modifier.testTag(tag)) { _, _ -> layout(width = width, height = height) {} }
+private fun FixedPixels(width: Int, height: Int, tag: String? = null) {
+    Layout(
+        content = {},
+        modifier = if (tag == null) Modifier else Modifier.testTag(tag),
+    ) { _, _ -> layout(width = width, height = height) {} }
 }
 
 private object InfiniteIntrinsicsMeasurePolicy : MeasurePolicy {

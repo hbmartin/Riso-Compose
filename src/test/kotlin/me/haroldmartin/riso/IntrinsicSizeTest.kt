@@ -32,6 +32,16 @@ class IntrinsicSizeTest {
             assertTrue("stepped down at $total: $actual < $previous", actual >= previous)
             previous = actual
         }
+
+        // Explicit finite sums that overflow Int.MAX_VALUE after adding insets must stay at the finite limit.
+        assertEquals(
+            MAX_INTRINSIC_SIZE,
+            intrinsicSize(total = Constraints.Infinity.toLong() + 100L, isUnbounded = false),
+        )
+        assertEquals(
+            MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS,
+            intrinsicSize(total = Long.MAX_VALUE, otherAxis = MAX_15_BIT_CROSS_AXIS, isUnbounded = false),
+        )
     }
 
     // A total that includes Constraints.Infinity has no real size. It stays small enough for a parent to add siblings
@@ -49,46 +59,71 @@ class IntrinsicSizeTest {
 
         val siblings = UNBOUNDED_INTRINSIC_SIZE * 15 + 4_000
         assertEquals(siblings, Constraints.fixedWidth(siblings).maxWidth)
+        assertEquals(siblings, Constraints.fixedHeight(siblings).maxHeight)
+        val sixteenSiblings = UNBOUNDED_INTRINSIC_SIZE * 16
+        assertEquals(sixteenSiblings, Constraints.fixedWidth(sixteenSiblings).maxWidth)
         val weighted = (UNBOUNDED_INTRINSIC_SIZE / 0.063f).toInt()
         assertEquals(weighted, Constraints.fixedWidth(weighted).maxWidth)
+        assertEquals(weighted, Constraints.fixedHeight(weighted).maxHeight)
         assertTrue(intrinsicSize(total = 100_000L) > intrinsicSize(total = Constraints.Infinity.toLong()))
     }
 
     @Test
-    fun limitsLeaveRoomForPaddingBesideEveryCrossAxis() {
+    fun limitsLeaveRoomForPaddingOnBothAxesBesideEveryCrossAxis() {
         val crossAxes = listOf(
+            -1 to MAX_INTRINSIC_SIZE,
             0 to MAX_INTRINSIC_SIZE,
-            8_190 to MAX_INTRINSIC_SIZE,
-            8_191 to MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS,
-            32_766 to MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS,
-            32_767 to MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS,
-            65_534 to MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS,
-            65_535 to MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS,
+            MAX_13_BIT_CROSS_AXIS to MAX_INTRINSIC_SIZE,
+            MAX_13_BIT_CROSS_AXIS + 1 to MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS,
+            MAX_15_BIT_CROSS_AXIS to MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS,
+            MAX_15_BIT_CROSS_AXIS + 1 to MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS,
+            MAX_16_BIT_CROSS_AXIS to MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS,
+            MAX_16_BIT_CROSS_AXIS + 1 to MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS,
+            MAX_CONSTRAINTS_DIMENSION - CROSS_AXIS_PADDING_HEADROOM to MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS,
             MAX_CONSTRAINTS_DIMENSION to MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS,
+            MAX_CONSTRAINTS_DIMENSION + 1 to MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS,
+            Constraints.Infinity - 1 to MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS,
             Constraints.Infinity to MAX_INTRINSIC_SIZE,
         )
 
+        var previousFiniteLimit = Int.MAX_VALUE
         crossAxes.forEach { (otherAxis, limit) ->
             val finite = intrinsicSize(total = Constraints.Infinity - 1L, otherAxis = otherAxis)
             assertEquals("finite limit beside $otherAxis", limit, finite)
+            val belowLimit = (limit - 1).toLong()
+            assertEquals("below limit beside $otherAxis", limit - 1, intrinsicSize(belowLimit, otherAxis = otherAxis))
             val unbounded = intrinsicSize(total = Constraints.Infinity.toLong(), otherAxis = otherAxis)
             assertEquals("unbounded beside $otherAxis", minOf(UNBOUNDED_INTRINSIC_SIZE, limit), unbounded)
 
-            // Constraints throws when the two sizes together need more bits than it has.
-            val withPadding = limit + 4_000
-            val constraints = if (otherAxis == Constraints.Infinity) {
-                Constraints.fixedWidth(withPadding)
-            } else {
-                Constraints.fixed(width = withPadding, height = otherAxis)
+            if (otherAxis != Constraints.Infinity) {
+                assertTrue(
+                    "limit increased at crossAxis=$otherAxis: $limit > $previousFiniteLimit",
+                    limit <= previousFiniteLimit,
+                )
+                previousFiniteLimit = limit
             }
-            assertEquals(withPadding, constraints.maxWidth)
+
+            // Constraints throws when the two sizes together need more bits than it has.
+            val withPadding = limit + CROSS_AXIS_PADDING_HEADROOM
+            assertEquals(withPadding, Constraints.fixedWidth(withPadding).maxWidth)
+            assertEquals(withPadding, Constraints.fixedHeight(withPadding).maxHeight)
+            if (otherAxis in 0..MAX_CONSTRAINTS_DIMENSION) {
+                val paired = Constraints.fixed(width = withPadding, height = otherAxis)
+                assertEquals(withPadding, paired.maxWidth)
+                assertEquals(otherAxis, paired.maxHeight)
+            }
+            if (otherAxis in 0..(MAX_CONSTRAINTS_DIMENSION - CROSS_AXIS_PADDING_HEADROOM)) {
+                val paddedOtherAxis = otherAxis + CROSS_AXIS_PADDING_HEADROOM
+                val paddedBoth = Constraints.fixed(width = withPadding, height = paddedOtherAxis)
+                assertEquals(withPadding, paddedBoth.maxWidth)
+                assertEquals(paddedOtherAxis, paddedBoth.maxHeight)
+            }
         }
 
-        val square = Constraints.fixed(
-            width = UNBOUNDED_INTRINSIC_SIZE + 4_000,
-            height = UNBOUNDED_INTRINSIC_SIZE + 4_000,
-        )
-        assertEquals(square.maxWidth, square.maxHeight)
+        val squareSide = UNBOUNDED_INTRINSIC_SIZE + CROSS_AXIS_PADDING_HEADROOM
+        val square = Constraints.fixed(width = squareSide, height = squareSide)
+        assertEquals(squareSide, square.maxWidth)
+        assertEquals(squareSide, square.maxHeight)
     }
 
     @Test

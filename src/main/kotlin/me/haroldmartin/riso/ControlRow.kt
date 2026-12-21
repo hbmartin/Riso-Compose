@@ -137,10 +137,11 @@ private class ControlRowMeasurePolicy(
         height: Int,
     ): Int {
         val (mark, content) = slots(measurables)
+        val safeHeight = intrinsicCrossAxis(height)
         return totalWidth(
-            markWidth = mark.minIntrinsicWidth(height),
+            markWidth = mark.minIntrinsicWidth(safeHeight),
             gap = preferredGap(),
-            contentWidth = content.minIntrinsicWidth(height),
+            contentWidth = content.minIntrinsicWidth(safeHeight),
             height = height,
         )
     }
@@ -150,10 +151,11 @@ private class ControlRowMeasurePolicy(
         height: Int,
     ): Int {
         val (mark, content) = slots(measurables)
+        val safeHeight = intrinsicCrossAxis(height)
         return totalWidth(
-            markWidth = mark.maxIntrinsicWidth(height),
+            markWidth = mark.maxIntrinsicWidth(safeHeight),
             gap = preferredGap(),
-            contentWidth = content.maxIntrinsicWidth(height),
+            contentWidth = content.maxIntrinsicWidth(safeHeight),
             height = height,
         )
     }
@@ -164,12 +166,13 @@ private class ControlRowMeasurePolicy(
         width: Int,
     ): Int {
         val (mark, content) = slots(measurables)
-        val markWidth = mark.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = width)
-        val contentWidth = contentWidth(available = width, markWidth = markWidth, gap = preferredGap())
-        return intrinsicSize(
-            total = maxOf(a = mark.minIntrinsicHeight(markWidth), b = content.minIntrinsicHeight(contentWidth))
-                .toLong(),
-            otherAxis = width,
+        val safeWidth = intrinsicCrossAxis(width)
+        val markWidth = mark.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = safeWidth)
+        val contentWidth = contentWidth(available = safeWidth, markWidth = markWidth, gap = preferredGap())
+        return totalHeight(
+            markHeight = mark.minIntrinsicHeight(markWidth),
+            contentHeight = content.minIntrinsicHeight(contentWidth),
+            width = width,
         )
     }
 
@@ -178,12 +181,13 @@ private class ControlRowMeasurePolicy(
         width: Int,
     ): Int {
         val (mark, content) = slots(measurables)
-        val markWidth = mark.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = width)
-        val contentWidth = contentWidth(available = width, markWidth = markWidth, gap = preferredGap())
-        return intrinsicSize(
-            total = maxOf(a = mark.maxIntrinsicHeight(markWidth), b = content.maxIntrinsicHeight(contentWidth))
-                .toLong(),
-            otherAxis = width,
+        val safeWidth = intrinsicCrossAxis(width)
+        val markWidth = mark.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = safeWidth)
+        val contentWidth = contentWidth(available = safeWidth, markWidth = markWidth, gap = preferredGap())
+        return totalHeight(
+            markHeight = mark.maxIntrinsicHeight(markWidth),
+            contentHeight = content.maxIntrinsicHeight(contentWidth),
+            width = width,
         )
     }
 
@@ -202,5 +206,20 @@ private fun contentWidth(available: Int, markWidth: Int, gap: Int): Int = if (av
     (available - markWidth - gap).coerceAtLeast(minimumValue = 0)
 }
 
+// ControlRow always sits directly inside RingSpaceNode, so propagating Constraints.Infinity lets RingSpaceNode apply
+// UNBOUNDED_INTRINSIC_SIZE once without adding ring insets or vertical padding onto the sentinel.
 private fun totalWidth(markWidth: Int, gap: Int, contentWidth: Int, height: Int): Int =
-    intrinsicSize(total = markWidth.toLong() + gap + contentWidth, otherAxis = height)
+    if (maxOf(a = markWidth, b = contentWidth) == Constraints.Infinity) {
+        Constraints.Infinity
+    } else {
+        intrinsicSize(total = markWidth.toLong() + gap + contentWidth, otherAxis = height, isUnbounded = false)
+    }
+
+private fun totalHeight(markHeight: Int, contentHeight: Int, width: Int): Int {
+    val height = maxOf(a = markHeight, b = contentHeight)
+    return if (height == Constraints.Infinity) {
+        Constraints.Infinity
+    } else {
+        intrinsicSize(total = height.toLong(), otherAxis = width, isUnbounded = false)
+    }
+}
