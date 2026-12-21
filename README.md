@@ -111,11 +111,12 @@ error either way.
 - Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`
 - Selection: `RisoCheckbox`, `RisoCheckboxRow`, `RisoSwitch`, `RisoSwitchRow`, `RisoRadioButton`, `RisoRadioRow`,
   `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`
-- Forms: `RisoTextField` (backed by `TextFieldState`), `RisoStepper`, `RisoColorChooser`
+- Forms: `RisoTextField` (backed by `TextFieldState`, with a steady caret), `RisoStepper`, `RisoColorChooser`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
 - Glyphs: `RisoGlyph` with `RisoGlyphs.ArrowUp`, `ArrowDown`, `Close`, `Check`, `DisclosureCollapsed`,
   `DisclosureExpanded`, `Error`, `Ellipsis`
 - Templates: `RisoScaffold`, `RisoDialog`, `RisoPickerDialog`, `RisoAdaptivePaneLayout`
+- Lists: `RisoPagedColumn` with caller-owned `RisoPageState`
 - Utilities: `Modifier.risoVerticalScroll` for paging content you scroll yourself, `RisoHideSystemBars()` for
   full-screen dialogs, `RisoPaletteColor.random(except)` for resolving a `RisoColorChoice.Random`
 
@@ -206,6 +207,11 @@ RisoPickerDialog(
 To migrate, pass the title string directly and replace `dismissButton` and `confirmButton` lambdas with
 `dismiss` and `confirm` values. Omit an action to hide it. Use `RisoDialog` for arbitrary footer content.
 
+The picker overload with `auxiliary` places it before dismiss and confirm. To give a temporary action a fixed
+home, keep supplying it with `enabled = false` when unavailable. For a picker pane that includes its own page
+buttons, set `minimumPaneHeight` to reserve space for the controls and some list content. The dialog body can
+scroll to make the footer reachable on a short screen.
+
 `RisoColorChooser` scrolls when it gets less height than its rows need, so every choice stays reachable at large text
 sizes. `RisoOptionGroup` does the same. The chooser needs a color display: several palette colors look alike in
 grayscale, so on a monochrome e-ink display only the spoken names tell them apart.
@@ -251,6 +257,42 @@ Column(Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState())) {
 
 The vocabulary used throughout the API is defined in [GLOSSARY.md](GLOSSARY.md). API docs for the latest release
 are published at <https://hbmartin.github.io/Riso-Compose/>.
+
+### Whole-row paging
+
+Use `RisoPagedColumn` in a bounded pane for long lists. A settled page leaves blank space if the next row
+would be cut off. Oversized rows span pages. On reflow, a stable item key keeps the first visible item in view.
+Supply a new list when items change, and use a saveable key to keep the reading position across recreation.
+
+```kotlin
+val pageState = remember { RisoPageState() }
+RisoPagedColumn(
+    items = calendars,
+    itemKey = { it.id },
+    state = pageState,
+    onPageTurn = { turn -> onPageTurned(turn.currentPage) },
+) { calendar ->
+    RisoCheckboxRow(
+        checked = calendar.id in draft,
+        onCheckedChange = { checked -> setSelected(calendar.id, checked) },
+    ) { Text(calendar.name) }
+}
+```
+
+List swipes turn one page on release by default. Set `swipeMode` to `FollowFinger` for direct dragging and an
+instant snap, or `PassThrough` to let an enclosing scroll handle swipes. The focused list handles Page Up
+and Page Down. Enable `volumeKeyPaging` to use the volume keys while the list can move in that direction.
+
+Read `pageState.page` for a one-based page number, an optional total, and available directions. Localize
+the indicator in the app. For example, show “Page 1” while the total is unknown, then “Page 1 of 8” when the
+last page has been found. Keep the indicator's space stable as the label changes so it cannot repaginate the
+list. App code can use `nextPage()` and `previousPage()`. Completed-turn events describe successful navigation
+to a different logical page, including movement between slices of an oversized row. State can also update as
+the layout changes or the total becomes known.
+
+Pass a remembered `RisoScaffoldPagingState` to the scaffold overload to read or control its primary and
+secondary panes. The callback identifies the pane that turned. An off-boundary scroll position uses the
+preceding page number. A self-scrolling or hidden pane has no scaffold page state.
 
 ## License
 

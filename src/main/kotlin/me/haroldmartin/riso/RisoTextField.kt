@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
@@ -28,6 +29,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
@@ -39,7 +41,7 @@ import androidx.compose.ui.unit.dp
  * strong outline and, unless turned off, [RisoGlyphs.Error] at the end of the input box. It is announced on the
  * editable field with [supportingText], or with a generic localized message when there is none, which is also shown
  * below the box unless turned off. The label is announced with the editable field whenever any part of the field is
- * on screen, whether or not the field has text.
+ * on screen, whether or not the field has text. The caret stays steady while visible.
  *
  * @param state Holds the text and selection. Create it with `rememberTextFieldState()`.
  * @param modifier The modifier applied to the whole field, including its label and supporting text.
@@ -85,32 +87,34 @@ public fun RisoTextField(
     val isGlyphWanted = showErrorGlyph ?: fields.showErrorGlyph
     val isGlyphShown = isError && isGlyphWanted
 
-    BasicTextField(
-        state = state,
-        // The decorated field is one semantics node, so the editable text, label and error are announced together.
-        modifier = modifier
-            .onFocusChanged { isFocused = it.isFocused }
-            .semantics { if (errorMessage != null) error(errorMessage) },
-        enabled = enabled,
-        inputTransformation = inputTransformation,
-        textStyle = RisoTheme.typography.body.copy(color = contentColor),
-        keyboardOptions = keyboardOptions,
-        onKeyboardAction = onKeyboardAction,
-        lineLimits = lineLimits,
-        cursorBrush = SolidColor(contentColor),
-        outputTransformation = outputTransformation,
-        decorator = { innerTextField ->
-            TextFieldDecoration(
-                label = label,
-                supportingText = shownSupportingText,
-                isError = isError,
-                showErrorGlyph = isGlyphShown,
-                enabled = enabled,
-                isFocused = { isFocused },
-                innerTextField = innerTextField,
-            )
-        },
-    )
+    CompositionLocalProvider(LocalCursorBlinkEnabled provides false) {
+        BasicTextField(
+            state = state,
+            // The decorated field is one semantics node, so the editable text, label and error are announced together.
+            modifier = modifier
+                .onFocusChanged { isFocused = it.isFocused }
+                .semantics { if (errorMessage != null) error(errorMessage) },
+            enabled = enabled,
+            inputTransformation = inputTransformation,
+            textStyle = RisoTheme.typography.body.copy(color = contentColor),
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
+            lineLimits = lineLimits,
+            cursorBrush = SolidColor(contentColor),
+            outputTransformation = outputTransformation,
+            decorator = { innerTextField ->
+                TextFieldDecoration(
+                    label = label,
+                    supportingText = shownSupportingText,
+                    isError = isError,
+                    showErrorGlyph = isGlyphShown,
+                    enabled = enabled,
+                    isFocused = { isFocused },
+                    innerTextField = innerTextField,
+                )
+            },
+        )
+    }
 }
 
 @Composable

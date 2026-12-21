@@ -21,12 +21,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.roundToIntRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -75,6 +78,26 @@ private const val TALLEST_BESIDE_A_NARROW_WIDTH = 262_142
 class RisoTextFieldTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun focusedCaretStaysSteadyAcrossABlinkInterval() {
+        val state = TextFieldState(initialText = "Riso", initialSelection = TextRange(2))
+        composeRule.setContent {
+            RisoTheme { RisoTextField(state = state, modifier = Modifier.testTag("steadyField")) }
+        }
+        val field = composeRule.onNodeWithTag("steadyField")
+        field.requestFocus().assertIsFocused()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.mainClock.advanceTimeBy(100)
+            val first = field.captureToImage().toPixelMap().buffer
+            composeRule.mainClock.advanceTimeBy(500)
+            assertArrayEquals(first, field.captureToImage().toPixelMap().buffer)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
 
     @Test
     fun focusedEditReplacesTheSelectionAfterTheLabelChanges() {

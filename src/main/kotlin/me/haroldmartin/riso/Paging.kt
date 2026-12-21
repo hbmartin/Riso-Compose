@@ -248,7 +248,11 @@ private class PageKeysNode(initial: PageKeysElement) :
 }
 
 // Remembers the keys whose press moved the content, so their releases are consumed too.
-internal class PageKeyHandler(private val state: ScrollState, private val scope: CoroutineScope) {
+internal class PageKeyHandler(
+    private val state: ScrollState,
+    private val scope: CoroutineScope,
+    private val observation: ScaffoldPageObservation? = null,
+) {
     private var movingKeys by mutableStateOf(emptySet<Key>())
 
     fun onKey(event: KeyEvent, overlap: Int, snap: Boolean): Boolean {
@@ -274,7 +278,9 @@ internal class PageKeyHandler(private val state: ScrollState, private val scope:
         if (isMovable) {
             movingKeys = movingKeys + event.key
             // Read the position when the move runs, so presses queued before it each move a page.
-            scope.launch { state.scrollTo(state.pageTarget(overlap = overlap, snap = snap, isForward = isForward)) }
+            scope.launch {
+                state.movePage(isForward = isForward, overlap = overlap, snap = snap, observation = observation)
+            }
         } else {
             // Clear any earlier repeat of this key so its release isn't swallowed after passing KeyDown through.
             movingKeys = movingKeys - event.key
