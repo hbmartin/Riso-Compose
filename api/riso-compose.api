@@ -334,11 +334,13 @@ public final class me/haroldmartin/riso/RisoThemeDefaults {
 	public static final field INSTANCE Lme/haroldmartin/riso/RisoThemeDefaults;
 	public final fun getBorders ()Lme/haroldmartin/riso/RisoBorders;
 	public final fun getColors ()Lme/haroldmartin/riso/RisoColors;
+	public final fun getDarkColors ()Lme/haroldmartin/riso/RisoColors;
 	public final fun getFields ()Lme/haroldmartin/riso/RisoFieldTokens;
 	public final fun getLayout ()Lme/haroldmartin/riso/RisoLayoutTokens;
 	public final fun getShapes ()Lme/haroldmartin/riso/RisoShapes;
 	public final fun getSpacing ()Lme/haroldmartin/riso/RisoSpacing;
 	public final fun getTypography ()Lme/haroldmartin/riso/RisoTypography;
+	public final fun systemThemeColors (Landroidx/compose/runtime/Composer;I)Lme/haroldmartin/riso/RisoColors;
 }
 
 public final class me/haroldmartin/riso/RisoThemeKt {
@@ -380,6 +382,7 @@ public final class me/haroldmartin/riso/SelectionsKt {
 }
 
 public final class me/haroldmartin/riso/SurfacesKt {
+	public static final fun RisoCard-hGBTI10 (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZFLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 	public static final fun RisoCard-uFdPcIQ (Landroidx/compose/ui/Modifier;FLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 	public static final fun RisoSurface-fZTg4ik (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/graphics/Shape;JJJFLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }

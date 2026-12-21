@@ -3,6 +3,7 @@
 
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
@@ -16,6 +17,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -182,6 +184,16 @@ public object RisoThemeDefaults {
     /** The default black-on-white colors. */
     public val colors: RisoColors = RisoColors()
 
+    /** A black background, charcoal surfaces, white content and outlines, and light gray disabled controls. */
+    @Suppress("MagicNumber")
+    public val darkColors: RisoColors = RisoColors(
+        background = Color.Black,
+        surface = Color(0xFF1A1A1A),
+        content = Color.White,
+        outline = Color.White,
+        disabled = Color(0xFF999999),
+    )
+
     /** The default text styles. */
     public val typography: RisoTypography = RisoTypography()
 
@@ -199,6 +211,11 @@ public object RisoThemeDefaults {
 
     /** The default text field error display. */
     public val fields: RisoFieldTokens = RisoFieldTokens()
+
+    /** Selects [colors] or [darkColors] from Android's current light or dark theme. */
+    @Composable
+    @ReadOnlyComposable
+    public fun systemThemeColors(): RisoColors = if (isSystemInDarkTheme()) darkColors else colors
 }
 
 private val LocalRisoColors = staticCompositionLocalOf { RisoThemeDefaults.colors }
@@ -248,13 +265,15 @@ public object RisoTheme {
 }
 
 /**
- * Provides Riso tokens to [content] and maps them onto a light [MaterialTheme], so Material text and containers match.
+ * Provides Riso tokens to [content] and maps them onto [MaterialTheme], so Material text and containers match.
  * Every Material color role takes a Riso color: `background` uses [RisoColors.background], containers and surfaces use
- * [RisoColors.surface], outlines use [RisoColors.outline], primary/secondary/tertiary/error/inverseSurface/scrim roles
+ * [RisoColors.surface], outlines use [RisoColors.outline], primary/secondary/tertiary/error/inverseSurface roles
  * use [RisoColors.content] (with their `on*` and inverse content roles using [RisoColors.surface]), and other content
- * uses [RisoColors.content]. It also provides [RisoColors.content] as the default content color.
+ * uses [RisoColors.content]. The scrim uses the darker of [RisoColors.content] and [RisoColors.background].
+ * It also provides [RisoColors.content] as the default content color.
  *
- * Each token group can be replaced independently. The theme is light-only.
+ * Each token group can be replaced independently. Pass [RisoThemeDefaults.darkColors] for a dark theme or
+ * [RisoThemeDefaults.systemThemeColors] to follow Android's theme.
  *
  * @param colors The colors to provide.
  * @param typography The text styles to provide.
@@ -308,7 +327,7 @@ public fun RisoTheme(
 }
 
 // Material draws tonal elevation by tinting the surface, so the tint is the surface itself and elevation changes
-// nothing. The scrim is the content color, as dark as anything Riso draws.
+// nothing.
 private fun RisoColors.toMaterialColors() = lightColorScheme(
     primary = content,
     onPrimary = surface,
@@ -338,7 +357,7 @@ private fun RisoColors.toMaterialColors() = lightColorScheme(
     onErrorContainer = content,
     outline = outline,
     outlineVariant = outline,
-    scrim = content,
+    scrim = scrimColor(),
     surfaceBright = surface,
     surfaceContainer = surface,
     surfaceContainerHigh = surface,
@@ -359,3 +378,10 @@ private fun RisoColors.toMaterialColors() = lightColorScheme(
     onTertiaryFixed = content,
     onTertiaryFixedVariant = content,
 )
+
+private fun RisoColors.scrimColor(): Color =
+    if (background.isSpecified && content.isSpecified && background.relativeLuminance() < content.relativeLuminance()) {
+        background
+    } else {
+        content
+    }

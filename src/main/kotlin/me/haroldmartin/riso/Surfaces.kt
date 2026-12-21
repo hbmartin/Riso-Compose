@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 
 /**
@@ -37,16 +40,16 @@ public fun RisoSurface(
     borderWidth: Dp = RisoTheme.borders.standard,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(backgroundColor)
-            .border(borderWidth, borderColor, shape),
-    ) {
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
-            content()
-        }
-    }
+    SurfaceContent(
+        modifier = modifier.surfaceStyle(
+            shape = shape,
+            fill = backgroundColor,
+            outline = borderColor,
+            borderWidth = borderWidth,
+        ),
+        contentColor = contentColor,
+        content = content,
+    )
 }
 
 /**
@@ -68,4 +71,61 @@ public fun RisoCard(
         borderWidth = borderWidth,
         content = content,
     )
+}
+
+/**
+ * An outlined card that can be clicked across its surface. Keyboard and D-pad focus draw a static ring
+ * inside the card. Interactive children keep their own actions.
+ *
+ * @param onClick Called when the card is clicked.
+ * @param modifier The modifier applied to the card.
+ * @param enabled Whether the card itself can be clicked.
+ * @param borderWidth The outline width.
+ * @param content The card's content, with room around it for the focus ring.
+ */
+@Composable
+public fun RisoCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    borderWidth: Dp = RisoTheme.borders.standard,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val colors = RisoTheme.colors
+    val shape = RisoTheme.shapes.surface
+    val borders = RisoTheme.borders
+    val touchTarget = RisoTheme.layout.minimumTouchTarget
+    val padding = maxOf(a = RisoTheme.spacing.medium, b = borders.outlineRingInset(borderWidth) + borders.ringDepth())
+    val outlineColor = if (enabled) colors.outline else colors.disabled
+    SurfaceContent(
+        modifier = modifier
+            .defaultMinSize(minWidth = touchTarget, minHeight = touchTarget)
+            .risoClickable(
+                enabled = enabled,
+                role = Role.Button,
+                outline = shape,
+                outlineWidth = borderWidth,
+                onClick = onClick,
+            )
+            .surfaceStyle(shape = shape, fill = colors.surface, outline = outlineColor, borderWidth = borderWidth)
+            .padding(padding),
+        contentColor = if (enabled) colors.content else colors.disabled,
+        content = content,
+    )
+}
+
+private fun Modifier.surfaceStyle(shape: Shape, fill: Color, outline: Color, borderWidth: Dp): Modifier =
+    clip(shape).background(fill).border(borderWidth, outline, shape)
+
+@Composable
+private fun SurfaceContent(
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(modifier = modifier) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            content()
+        }
+    }
 }

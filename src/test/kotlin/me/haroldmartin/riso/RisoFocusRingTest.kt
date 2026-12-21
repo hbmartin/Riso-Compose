@@ -277,6 +277,16 @@ class RisoFocusRingTest {
         }
     }
 
+    @Test
+    fun clickableCardRingClearsItsThickOutlineInDarkMode() {
+        colors.value = RisoThemeDefaults.darkColors
+        assertRingFollowsFocus(ring = Ring(inset = 9.dp), host = Color.Black) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.width(140.dp), borderWidth = 8.dp) {
+                Text("Details")
+            }
+        }
+    }
+
     // The host paints black inside a white card, which Riso can't know about.
     @Test
     fun ringStandsOutOnAHostBackgroundInsideACard() {

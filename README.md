@@ -31,6 +31,24 @@ android {
 Riso is built with AGP 9.5.3, Kotlin 2.5.0 (with the matching Compose compiler plugin), and JVM 21 bytecode (so
 consumers build with JDK 21 or later). If your build fails on a version conflict, compare against those.
 
+## Try the component showcase
+
+With Android SDK 37.1 installed, run this command from the checkout to build the showcase.
+
+```sh
+./gradlew :showcase:assembleDebug
+```
+
+Copy `showcase/build/outputs/apk/debug/showcase-debug.apk` to your BOOX or other Android device and open it to install.
+ADB can install the same APK when the device is connected with USB debugging enabled.
+
+```sh
+adb install -r showcase/build/outputs/apk/debug/showcase-debug.apk
+```
+
+Open **Riso Compose Showcase** and select a component to try it and see its common states. Use Android's Back action to
+return to the same spot in the catalog. Change Android's theme to see the showcase in light or dark.
+
 ## Principles
 
 - Every state is understandable in black and white. Components draw state with shape, fill and weight, never with an
@@ -69,10 +87,19 @@ RisoTheme(layout = RisoLayoutTokens(checkboxSize = 32.dp, radioButtonSize = 32.d
 
 `RisoColors`, `RisoTypography`, `RisoSpacing`, `RisoBorders`, `RisoShapes`, `RisoLayoutTokens` and `RisoFieldTokens` can
 each be replaced independently. `RisoLayoutTokens` sets the size of every control mark: the checkbox, radio button,
-switch track and thumb, glyph, disclosure triangle and choice check. The default theme is light-only. `RisoTheme` also
+switch track and thumb, glyph, disclosure triangle and choice check. The default theme is light. `RisoTheme` also
 maps every Material 3 color role onto its colors, so a Material component inside it draws in Riso's colors, and
 provides `RisoColors.content` as the content color. `RisoSurface` and `RisoCard` provide their own content color, so
 Material 3 `Text` inside them stays legible with custom colors.
+
+Use `RisoTheme(colors = RisoThemeDefaults.darkColors)` for a black background with charcoal surfaces and white text.
+Pass `RisoThemeDefaults.systemThemeColors()` as the colors to follow Android's theme.
+
+```kotlin
+RisoTheme(colors = RisoThemeDefaults.systemThemeColors()) {
+    Text("Uses Android's light or dark theme")
+}
+```
 
 A `RisoTextField` in error draws a heavier outline and an error glyph, and shows "Invalid input" below the field when
 you give no supporting text. `RisoFieldTokens` turns the glyph and that fallback text off for the whole theme, and each
@@ -82,14 +109,18 @@ error either way.
 ## Components
 
 - Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`
-- Selection: `RisoCheckboxRow`, `RisoSwitchRow`, `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`
+- Selection: `RisoCheckbox`, `RisoCheckboxRow`, `RisoSwitch`, `RisoSwitchRow`, `RisoRadioButton`, `RisoRadioRow`,
+  `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`
 - Forms: `RisoTextField` (backed by `TextFieldState`), `RisoStepper`, `RisoColorChooser`
-- Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosureRow`
+- Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
 - Glyphs: `RisoGlyph` with `RisoGlyphs.ArrowUp`, `ArrowDown`, `Close`, `Check`, `DisclosureCollapsed`,
   `DisclosureExpanded`, `Error`, `Ellipsis`
 - Templates: `RisoScaffold`, `RisoDialog`, `RisoPickerDialog`, `RisoAdaptivePaneLayout`
 - Utilities: `Modifier.risoVerticalScroll` for paging content you scroll yourself, `RisoHideSystemBars()` for
   full-screen dialogs, `RisoPaletteColor.random(except)` for resolving a `RisoColorChoice.Random`
+
+Pass `onClick` to `RisoCard` to make the whole card actionable. It takes the same composable content slot, adds
+the standard touch target and static focus ring, and lets the caller own the action and any resulting state change.
 
 Adaptive templates default to `RisoLayoutMode.Auto` and can be forced to `SinglePane` or `TwoPane`. Callers own the
 active pane and all navigation state. A pane hidden in single-pane mode keeps only its `rememberSaveable` state, such as
