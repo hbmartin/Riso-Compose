@@ -191,4 +191,4 @@ private fun contentWidth(available: Int, markWidth: Int, gap: Int): Int = if (av
 }
 
 private fun totalWidth(markWidth: Int, gap: Int, contentWidth: Int): Int =
-    (markWidth.toLong() + gap + contentWidth).coerceAtMost(maximumValue = maxIntrinsicDimension.toLong()).toInt()
+    intrinsicSize(total = markWidth.toLong() + gap + contentWidth)

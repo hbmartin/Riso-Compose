@@ -148,7 +148,7 @@ private class PickerContentMeasurePolicy(
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val titleWidth = checkNotNull(titleNodes.singleOrNull()).minIntrinsicWidth(height)
         val actionsWidth = actionNodes.maxOfOrNull { it.minIntrinsicWidth(height) } ?: 0
-        return clampedPickerWidth(contentWidth = maxOf(a = titleWidth, b = actionsWidth), inset = insetPx)
+        return pickerWidth(contentWidth = maxOf(a = titleWidth, b = actionsWidth), inset = insetPx)
     }
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(
@@ -160,7 +160,7 @@ private class PickerContentMeasurePolicy(
         val gapPx = actionGap.roundToPx().coerceAtLeast(minimumValue = 0)
         val titleWidth = checkNotNull(titleNodes.singleOrNull()).maxIntrinsicWidth(height)
         val actionsWidth = actionLineWidth(widths = actionNodes.map { it.maxIntrinsicWidth(height) }, gap = gapPx)
-        return clampedPickerWidth(contentWidth = maxOf(a = titleWidth, b = actionsWidth), inset = insetPx)
+        return pickerWidth(contentWidth = maxOf(a = titleWidth, b = actionsWidth), inset = insetPx)
     }
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(
@@ -212,13 +212,12 @@ private class PickerContentMeasurePolicy(
     }
 }
 
-private fun clampedPickerWidth(contentWidth: Int, inset: Int): Int =
-    (contentWidth.toLong() + inset.toLong() * 2).coerceAtMost(maximumValue = maxIntrinsicDimension.toLong()).toInt()
+private fun pickerWidth(contentWidth: Int, inset: Int): Int =
+    intrinsicSize(total = contentWidth.toLong() + inset.toLong() * 2)
 
 private fun actionLineWidth(widths: List<Int>, gap: Int): Int {
     val gaps = (widths.size - 1).coerceAtLeast(minimumValue = 0).toLong() * gap
-    val total = widths.fold(initial = gaps) { sum, width -> sum + width }
-    return total.coerceAtMost(maximumValue = maxIntrinsicDimension.toLong()).toInt()
+    return intrinsicSize(total = widths.fold(initial = gaps) { sum, width -> sum + width })
 }
 
 @Composable

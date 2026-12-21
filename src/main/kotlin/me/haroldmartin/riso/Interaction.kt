@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
@@ -27,6 +29,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -63,7 +66,7 @@ internal enum class HorizontalRingSpace {
 }
 
 // Rows reserve both bands. Only the link owns its text and can safely check how tall it would be
-// at the narrower width. A row's caller-supplied content must never receive an intrinsic query here.
+// at the narrower width. Measuring a row must never send its caller-supplied content an intrinsic query.
 @Composable
 internal fun Modifier.ringSpace(
     horizontalSpace: HorizontalRingSpace = HorizontalRingSpace.Flexible,
@@ -97,15 +100,14 @@ private class RingSpaceNode(initial: RingSpaceElement) :
     var space by mutableStateOf(initial)
 
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
-        val (horizontalSpace, depth, verticalPadding) = space
-        val horizontal = depth.roundToPx() * 2
-        val vertical = (depth + verticalPadding).roundToPx().coerceAtLeast(minimumValue = 0) * 2
+        val horizontal = horizontalInsets()
+        val vertical = verticalInsets()
         val insetWidth = (constraints.maxWidth - horizontal).coerceAtLeast(minimumValue = 0)
 
         fun textFits(): Boolean =
             !constraints.hasBoundedHeight || measurable.minIntrinsicHeight(insetWidth) <= constraints.maxHeight
 
-        val isWidthReserved = constraints.hasBoundedWidth && when (horizontalSpace) {
+        val isWidthReserved = constraints.hasBoundedWidth && when (space.horizontalSpace) {
             HorizontalRingSpace.Flexible -> false
             HorizontalRingSpace.Reserved -> true
             HorizontalRingSpace.WrappingText -> textFits()
@@ -117,25 +119,57 @@ private class RingSpaceNode(initial: RingSpaceElement) :
                 minHeight = (constraints.minHeight - vertical).coerceAtLeast(minimumValue = 0),
             ),
         )
-        val width = constraints.constrainWidth(
-            (child.width.toLong() + horizontal).coerceAtMost(maximumValue = maxIntrinsicDimension.toLong()).toInt(),
-        )
-        val height = constraints.constrainHeight(
-            (child.height.toLong() + vertical).coerceAtMost(maximumValue = maxIntrinsicDimension.toLong()).toInt(),
-        )
+        // Never cap these: a child larger than the node is centered at a negative offset, where no scroll reaches it.
+        val width = constraints.constrainWidth(child.width + horizontal)
+        val height = constraints.constrainHeight(child.height + vertical)
         return layout(width = width, height = height) {
             child.placeRelative(x = (width - child.width) / 2, y = (height - child.height) / 2)
         }
     }
+
+    // The default intrinsics run measure, which can't add the insets to a child that reports Constraints.Infinity.
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
+        intrinsicSize(total = measurable.minIntrinsicWidth(height).toLong() + horizontalInsets())
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
+        intrinsicSize(total = measurable.maxIntrinsicWidth(height).toLong() + horizontalInsets())
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        intrinsicSize(total = measurable.minIntrinsicHeight(childWidth(width)).toLong() + verticalInsets())
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        intrinsicSize(total = measurable.maxIntrinsicHeight(childWidth(width)).toLong() + verticalInsets())
+
+    // The width measure gives the child. A height query has no height bound, so a link's text always fits.
+    private fun Density.childWidth(width: Int): Int =
+        if (width == Constraints.Infinity || space.horizontalSpace == HorizontalRingSpace.Flexible) {
+            width
+        } else {
+            (width - horizontalInsets()).coerceAtLeast(minimumValue = 0)
+        }
+
+    private fun Density.horizontalInsets(): Int = space.depth.roundToPx() * 2
+
+    private fun Density.verticalInsets(): Int =
+        (space.depth + space.verticalPadding).roundToPx().coerceAtLeast(minimumValue = 0) * 2
 }
 
-// Largest finite dimension representable in Compose Constraints and IntrinsicsMeasureScope.layout.
-internal val maxIntrinsicDimension: Int = Constraints.fitPrioritizingWidth(
+// The largest finite dimension Constraints can hold.
+private val MAX_CONSTRAINTS_DIMENSION = Constraints.fitPrioritizingWidth(
     minWidth = 0,
     maxWidth = Constraints.Infinity,
     minHeight = 0,
     maxHeight = Constraints.Infinity - 1,
 ).maxHeight
+
+// The size Compose's own intrinsics use for a dimension that has no real answer.
+private const val UNBOUNDED_INTRINSIC_SIZE = (1 shl 15) - 1
+
+// Turns the sum of an intrinsic query into a size a parent can use. A sum Constraints can't hold, such as one that
+// includes a child reporting Constraints.Infinity, becomes a large size that leaves the parent room to add padding,
+// spacing and siblings. Capping it at the largest size Constraints can hold would make any such addition crash.
+internal fun intrinsicSize(total: Long): Int =
+    if (total > MAX_CONSTRAINTS_DIMENSION) UNBOUNDED_INTRINSIC_SIZE else total.coerceAtLeast(minimumValue = 0).toInt()
 
 private val MINIMUM_RING_WIDTH = 2.dp
 private val MINIMUM_HALO_WIDTH = 1.dp
