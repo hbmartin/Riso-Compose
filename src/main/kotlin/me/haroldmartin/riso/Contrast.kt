@@ -17,9 +17,11 @@ internal fun checkColorFor(swatch: Color): Color =
 // The WCAG contrast ratio between two opaque colors, from 1 to 21. luminance() only accepts RGB colors, so both are
 // converted to linear extended sRGB, which holds any color without clipping it.
 internal fun contrastRatio(first: Color, second: Color): Float {
-    val firstLuminance = first.convert(ColorSpaces.LinearExtendedSrgb).luminance()
-    val secondLuminance = second.convert(ColorSpaces.LinearExtendedSrgb).luminance()
+    val firstLuminance = first.relativeLuminance()
+    val secondLuminance = second.relativeLuminance()
     val lighter = maxOf(a = firstLuminance, b = secondLuminance)
     val darker = minOf(a = firstLuminance, b = secondLuminance)
     return (lighter + LUMINANCE_OFFSET) / (darker + LUMINANCE_OFFSET)
 }
+
+internal fun Color.relativeLuminance(): Float = convert(ColorSpaces.LinearExtendedSrgb).luminance()

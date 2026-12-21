@@ -19,6 +19,17 @@ class RisoThemeTest {
     }
 
     @Test
+    fun darkContentAndDisabledColorsContrastWithBackgroundAndSurface() {
+        val colors = RisoThemeDefaults.darkColors
+
+        listOf(colors.background, colors.surface).forEach { background ->
+            listOf(colors.content, colors.disabled, colors.outline).forEach { foreground ->
+                assertTrue(contrastRatio(foreground, background) >= MINIMUM_TEXT_CONTRAST)
+            }
+        }
+    }
+
+    @Test
     fun `default palette is the nine fixed colors in order`() {
         assertEquals(
             listOf(

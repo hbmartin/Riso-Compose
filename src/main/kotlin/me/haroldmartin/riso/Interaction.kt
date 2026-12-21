@@ -44,12 +44,13 @@ internal fun Modifier.risoClickable(
     enabled: Boolean = true,
     role: Role? = null,
     outline: Shape? = null,
+    outlineWidth: Dp = RisoTheme.borders.strong,
     onClick: () -> Unit,
 ): Modifier {
     // A parent can request focus before an interaction collector starts. Observe the target directly.
     var isFocused by remember { mutableStateOf(false) }
     return onFocusChanged { isFocused = it.isFocused }
-        .risoFocusRing(outline) { isFocused }
+        .risoFocusRing(outline = outline, outlineWidth = outlineWidth) { isFocused }
         .clickable(
             interactionSource = null,
             indication = null,
@@ -186,6 +187,8 @@ private val MINIMUM_HALO_WIDTH = 1.dp
 
 internal fun RisoBorders.ringDepth(): Dp = ringWidth() + haloWidth()
 
+internal fun RisoBorders.outlineRingInset(outlineWidth: Dp): Dp = maxOf(a = outlineWidth, b = strong) + standard
+
 // The widths of the ring's black band and of the white band inside it.
 private fun RisoBorders.ringWidth(): Dp = maxOf(a = strong, b = MINIMUM_RING_WIDTH)
 
@@ -193,10 +196,14 @@ private fun RisoBorders.haloWidth(): Dp = maxOf(a = standard, b = MINIMUM_HALO_W
 
 // The ring reads focus while drawing. The control keeps the state across changes to its decoration.
 @Composable
-internal fun Modifier.risoFocusRing(outline: Shape?, isFocused: () -> Boolean): Modifier {
+internal fun Modifier.risoFocusRing(
+    outline: Shape?,
+    outlineWidth: Dp = RisoTheme.borders.strong,
+    isFocused: () -> Boolean,
+): Modifier {
     val borders = RisoTheme.borders
     val shape = outline ?: RectangleShape
-    val ringInset = if (outline != null) borders.strong + borders.standard else 0.dp
+    val ringInset = if (outline != null) borders.outlineRingInset(outlineWidth) else 0.dp
     return drawWithContent {
         drawContent()
         if (isFocused()) {
