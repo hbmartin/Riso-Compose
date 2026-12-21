@@ -1,5 +1,6 @@
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -421,6 +422,42 @@ class RisoTextFieldTest {
         }
 
         assertTrue(composeRule.onNodeWithTag("wideField").fetchSemanticsNode().size.width > 0)
+    }
+
+    // A wide single-line field above the unbounded sentinel keeps its natural width under IntrinsicSize.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxhdpi")
+    fun intrinsicRowKeepsAWideSingleLineFieldWhole() {
+        val wideLine = "W".repeat(LONG_LINE_LENGTH)
+        val forms = listOf(
+            "natural" to Modifier,
+            "min" to Modifier.width(IntrinsicSize.Min),
+            "max" to Modifier.width(IntrinsicSize.Max),
+        )
+        composeRule.setContent {
+            RisoTheme {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    forms.forEach { (tag, modifier) ->
+                        Column(modifier = modifier) {
+                            RisoTextField(
+                                state = rememberTextFieldState(initialText = wideLine),
+                                lineLimits = TextFieldLineLimits.SingleLine,
+                                modifier = Modifier.testTag("wide_$tag"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        fun size(tag: String) = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
+        val natural = size("wide_natural")
+        assertTrue("wide line is only ${natural.width}px wide", natural.width > UNBOUNDED_INTRINSIC_SIZE)
+        assertTrue("wide line exceeds finite limit (${natural.width}px)", natural.width < MAX_INTRINSIC_SIZE)
+        listOf("min", "max").forEach { tag ->
+            assertEquals("field ($tag)", natural, size("wide_$tag"))
+        }
     }
 
     private fun checkTallField(

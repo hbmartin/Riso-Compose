@@ -17,26 +17,39 @@ private const val MAX_15_BIT_CONSTRAINTS_DIMENSION = (1 shl 15) - 2
 private const val MAX_16_BIT_CONSTRAINTS_DIMENSION = (1 shl 16) - 2
 
 // The largest intrinsic answers for real content: half of what Constraints can hold beside the other axis, which leaves
-// the other half for the padding, spacing and siblings a parent adds. An unbounded other axis takes no bits.
+// the other half for the padding, spacing and siblings a parent adds. An unbounded other axis uses the 13-bit slot
+// (when its minimum fits), leaving 18 bits for this axis.
 internal const val MAX_INTRINSIC_SIZE = (1 shl 17) - 1
 internal const val MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS = (1 shl 15) - 1
 internal const val MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS = (1 shl 14) - 1
 internal const val MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS = (1 shl 12) - 1
 
+// Reserve the same 4,095 px headroom on the cross axis as the smallest tier leaves on the queried axis, so outer
+// Modifier.padding inside an IntrinsicSize parent cannot drop the child across a bit-tier cliff.
+internal const val CROSS_AXIS_PADDING_HEADROOM = MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS
+internal const val MAX_13_BIT_CROSS_AXIS = MAX_13_BIT_CONSTRAINTS_DIMENSION - CROSS_AXIS_PADDING_HEADROOM
+internal const val MAX_15_BIT_CROSS_AXIS = MAX_15_BIT_CONSTRAINTS_DIMENSION - CROSS_AXIS_PADDING_HEADROOM
+internal const val MAX_16_BIT_CROSS_AXIS = MAX_16_BIT_CONSTRAINTS_DIMENSION - CROSS_AXIS_PADDING_HEADROOM
+
 // The answer for content that reports Constraints.Infinity because it has no intrinsic size. It cuts nothing real off,
-// so it's small enough to fit 15 of them side by side, weights down to about 0.063, or both axes at once.
+// so it's small enough to fit 15 of them side by side with headroom, weights down to about 0.063, or both axes at once.
 internal const val UNBOUNDED_INTRINSIC_SIZE = (1 shl 14) - 1
 
 // Compose's MeasureScope.layout rejects dimensions outside 0..(2^24 - 1).
 internal const val MAX_LAYOUT_DIMENSION = (1 shl 24) - 1
 
 // Turns the sum of an intrinsic query into a size a parent can use in Constraints. A finite sum is kept up to the limit
-// beside the other axis, so a larger one never reports less. A sum that includes Constraints.Infinity gets the smaller
-// unbounded size, because a larger one would overflow Constraints once a parent adds siblings or weights. The one
-// exception to min <= max follows from that: a child with a large finite minimum and an unbounded maximum.
-internal fun intrinsicSize(total: Long, otherAxis: Int = Constraints.Infinity): Int {
+// beside the other axis, so a larger one never reports less. Callers that add insets pass isUnbounded explicitly so
+// huge finite sums near Int.MAX_VALUE never step down to the unbounded sentinel. An unbounded total gets the smaller
+// sentinel, because a larger one would overflow Constraints once a parent adds siblings or weights. The one exception
+// to min <= max follows from that: a child with a large finite minimum and an unbounded maximum.
+internal fun intrinsicSize(
+    total: Long,
+    otherAxis: Int = Constraints.Infinity,
+    isUnbounded: Boolean = total >= Constraints.Infinity,
+): Int {
     val limit = intrinsicSizeLimit(otherAxis)
-    return if (total >= Constraints.Infinity) {
+    return if (isUnbounded) {
         minOf(a = UNBOUNDED_INTRINSIC_SIZE, b = limit)
     } else {
         total.coerceIn(minimumValue = 0L, maximumValue = limit.toLong()).toInt()
@@ -44,9 +57,9 @@ internal fun intrinsicSize(total: Long, otherAxis: Int = Constraints.Infinity): 
 }
 
 private fun intrinsicSizeLimit(otherAxis: Int): Int = when {
-    otherAxis == Constraints.Infinity || otherAxis <= MAX_13_BIT_CONSTRAINTS_DIMENSION -> MAX_INTRINSIC_SIZE
-    otherAxis <= MAX_15_BIT_CONSTRAINTS_DIMENSION -> MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS
-    otherAxis <= MAX_16_BIT_CONSTRAINTS_DIMENSION -> MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS
+    otherAxis == Constraints.Infinity || otherAxis <= MAX_13_BIT_CROSS_AXIS -> MAX_INTRINSIC_SIZE
+    otherAxis <= MAX_15_BIT_CROSS_AXIS -> MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS
+    otherAxis <= MAX_16_BIT_CROSS_AXIS -> MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS
     else -> MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS
 }
 

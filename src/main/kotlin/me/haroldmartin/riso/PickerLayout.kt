@@ -17,10 +17,12 @@ internal fun pickerLayout(
     inset: Int,
     actionGap: Int,
     minimumPaneHeight: Int,
+    isWidthBounded: Boolean = true,
 ): PickerLayout {
     require(buttons.size <= 2)
     val lineWidth = actionLineWidth(buttons = buttons, actionGap = actionGap)
-    val isStacked = isActionPairStacked(contentWidth = contentWidth, buttons = buttons, lineWidth = lineWidth)
+    val stackingWidth = if (isWidthBounded) contentWidth else Int.MAX_VALUE
+    val isStacked = isActionPairStacked(contentWidth = stackingWidth, buttons = buttons, lineWidth = lineWidth)
     val footerHeight = pickerFooterHeight(buttons = buttons, actionGap = actionGap, isStacked = isStacked)
     val paneTop = inset.toLong() + titleHeight + inset
     val footerGap = if (buttons.isEmpty()) 0L else inset.toLong()

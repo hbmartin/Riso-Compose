@@ -129,31 +129,51 @@ private class RingSpaceNode(initial: RingSpaceElement) :
     }
 
     // The default intrinsics run measure, which can't add the insets to a child that reports Constraints.Infinity.
-    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        intrinsicSize(total = measurable.minIntrinsicWidth(height).toLong() + horizontalInsets(), otherAxis = height)
-
-    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        intrinsicSize(total = measurable.maxIntrinsicWidth(height).toLong() + horizontalInsets(), otherAxis = height)
-
-    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        intrinsicSize(
-            total = measurable.minIntrinsicHeight(childWidth(width)).toLong() + verticalInsets(),
-            otherAxis = width,
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int {
+        val childWidth = measurable.minIntrinsicWidth(intrinsicCrossAxis(height))
+        return intrinsicSize(
+            total = childWidth.toLong() + horizontalInsets(),
+            otherAxis = height,
+            isUnbounded = childWidth == Constraints.Infinity,
         )
+    }
 
-    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        intrinsicSize(
-            total = measurable.maxIntrinsicHeight(childWidth(width)).toLong() + verticalInsets(),
-            otherAxis = width,
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int {
+        val childWidth = measurable.maxIntrinsicWidth(intrinsicCrossAxis(height))
+        return intrinsicSize(
+            total = childWidth.toLong() + horizontalInsets(),
+            otherAxis = height,
+            isUnbounded = childWidth == Constraints.Infinity,
         )
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int {
+        val childHeight = measurable.minIntrinsicHeight(childWidth(width))
+        return intrinsicSize(
+            total = childHeight.toLong() + verticalInsets(),
+            otherAxis = width,
+            isUnbounded = childHeight == Constraints.Infinity,
+        )
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int {
+        val childHeight = measurable.maxIntrinsicHeight(childWidth(width))
+        return intrinsicSize(
+            total = childHeight.toLong() + verticalInsets(),
+            otherAxis = width,
+            isUnbounded = childHeight == Constraints.Infinity,
+        )
+    }
 
     // The width measure gives the child. A height query has no height bound, so a link's text always fits.
-    private fun Density.childWidth(width: Int): Int =
-        if (width == Constraints.Infinity || space.horizontalSpace == HorizontalRingSpace.Flexible) {
-            width
+    private fun Density.childWidth(width: Int): Int {
+        val safeWidth = intrinsicCrossAxis(width)
+        return if (safeWidth == Constraints.Infinity || space.horizontalSpace == HorizontalRingSpace.Flexible) {
+            safeWidth
         } else {
-            (width - horizontalInsets()).coerceAtLeast(minimumValue = 0)
+            (safeWidth - horizontalInsets()).coerceAtLeast(minimumValue = 0)
         }
+    }
 
     private fun Density.horizontalInsets(): Int = space.depth.roundToPx().coerceAtLeast(minimumValue = 0) * 2
 

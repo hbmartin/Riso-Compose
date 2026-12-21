@@ -97,6 +97,7 @@ private fun PickerContent(
         modifier = Modifier
             .fillMaxSize()
             .semantics { paneTitle = title }
+            .intrinsicLimits()
             .pagedVerticalScroll(state = rememberScrollState(), paging = paging),
         measurePolicy = measurePolicy,
     )
@@ -127,9 +128,7 @@ private class PickerContentMeasurePolicy(
             boundedContentWidth
         } else {
             val actionsWidth = actionLineWidth(widths = buttons.map { it.width }, gap = gapPx)
-            maxOf(a = heading.width.toLong(), b = actionsWidth)
-                .coerceIn(minimumValue = 0L, maximumValue = MAX_CONSTRAINTS_DIMENSION.toLong())
-                .toInt()
+            layoutSize(total = maxOf(a = heading.width.toLong(), b = actionsWidth))
         }
         val body = pickerLayout(
             contentWidth = width,
@@ -139,10 +138,12 @@ private class PickerContentMeasurePolicy(
             inset = insetPx,
             actionGap = gapPx,
             minimumPaneHeight = minimumPaneHeight.roundToPx().coerceAtLeast(minimumValue = 0),
+            isWidthBounded = constraints.hasBoundedWidth,
         )
+        val paneWidth = width.coerceAtMost(maximumValue = MAX_CONSTRAINTS_DIMENSION)
         val paneSize = Constraints.fitPrioritizingWidth(
-            minWidth = width,
-            maxWidth = width,
+            minWidth = paneWidth,
+            maxWidth = paneWidth,
             minHeight = body.paneHeight,
             maxHeight = body.paneHeight,
         )
@@ -169,8 +170,9 @@ private class PickerContentMeasurePolicy(
     ): Int {
         val (titleNodes, _, actionNodes) = measurables
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
-        val titleWidth = checkNotNull(titleNodes.singleOrNull()).minIntrinsicWidth(height)
-        val actionsWidth = actionNodes.maxOfOrNull { it.minIntrinsicWidth(height) } ?: 0
+        val safeHeight = intrinsicCrossAxis(height)
+        val titleWidth = checkNotNull(titleNodes.singleOrNull()).minIntrinsicWidth(safeHeight)
+        val actionsWidth = actionNodes.maxOfOrNull { it.minIntrinsicWidth(safeHeight) } ?: 0
         return pickerWidth(
             contentWidth = maxOf(a = titleWidth, b = actionsWidth).toLong(),
             inset = insetPx,
@@ -185,8 +187,9 @@ private class PickerContentMeasurePolicy(
         val (titleNodes, _, actionNodes) = measurables
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val gapPx = actionGap.roundToPx().coerceAtLeast(minimumValue = 0)
-        val titleWidth = checkNotNull(titleNodes.singleOrNull()).maxIntrinsicWidth(height).toLong()
-        val actionsWidth = actionLineWidth(widths = actionNodes.map { it.maxIntrinsicWidth(height) }, gap = gapPx)
+        val safeHeight = intrinsicCrossAxis(height)
+        val titleWidth = checkNotNull(titleNodes.singleOrNull()).maxIntrinsicWidth(safeHeight).toLong()
+        val actionsWidth = actionLineWidth(widths = actionNodes.map { it.maxIntrinsicWidth(safeHeight) }, gap = gapPx)
         return pickerWidth(contentWidth = maxOf(a = titleWidth, b = actionsWidth), inset = insetPx, height = height)
     }
 
@@ -230,12 +233,12 @@ private class PickerContentMeasurePolicy(
             actionGap = gapPx,
             minimumPaneHeight = minimumPaneHeight.roundToPx().coerceAtLeast(minimumValue = 0),
         )
-        return intrinsicSize(total = totalHeight, otherAxis = width)
+        return intrinsicSize(total = totalHeight, otherAxis = width, isUnbounded = false)
     }
 }
 
 private fun pickerWidth(contentWidth: Long, inset: Int, height: Int): Int =
-    intrinsicSize(total = contentWidth + inset.toLong() * 2, otherAxis = height)
+    intrinsicSize(total = contentWidth + inset.toLong() * 2, otherAxis = height, isUnbounded = false)
 
 private fun actionLineWidth(widths: List<Int>, gap: Int): Long {
     val gaps = (widths.size - 1).coerceAtLeast(minimumValue = 0).toLong() * gap

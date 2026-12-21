@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -717,6 +718,42 @@ class RisoPickerDialogTest {
         composeRule.waitForIdle()
         val dualSize = composeRule.onNodeWithTag("picker").fetchSemanticsNode().size
         assertTrue("dual-axis picker size must be positive", dualSize.width > 0 && dualSize.height > 0)
+        assertEquals("pane must not receive intrinsic queries", 0, policy.queries)
+    }
+
+    // Height-first dual-axis IntrinsicSize passes a bounded height through pagedVerticalScroll; intrinsicLimits keeps
+    // the width in the cross-axis tier instead of letting verticalScroll erase height to Infinity.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pickerDialogHeightFirstDualAxisIntrinsicSizeRespectsCrossAxisHeight() {
+        val tallAndWideTitle = "W".repeat(8_000) + "\n" + List(400) { line -> "Line $line" }.joinToString("\n")
+        val policy = NoIntrinsicSize()
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = tallAndWideTitle,
+                    primaryPane = {
+                        Layout(measurePolicy = policy, content = {
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                check(constraints.hasBoundedWidth && constraints.hasBoundedHeight)
+                            }
+                        })
+                    },
+                    modifier = Modifier
+                        .wrapContentSize(unbounded = true)
+                        .height(IntrinsicSize.Max)
+                        .width(IntrinsicSize.Max)
+                        .testTag("picker"),
+                    dismiss = RisoPickerAction("Cancel", {}),
+                    confirm = RisoPickerAction("Done", {}),
+                )
+            }
+        }
+
+        val size = composeRule.onNodeWithTag("picker").fetchSemanticsNode().size
+        assertTrue("title height (${size.height}) must exceed 13-bit tier", size.height > 8_190)
+        assertEquals(MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS, size.width)
         assertEquals("pane must not receive intrinsic queries", 0, policy.queries)
     }
 
