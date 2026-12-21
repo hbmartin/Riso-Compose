@@ -2,6 +2,7 @@ package me.haroldmartin.riso
 
 import androidx.compose.ui.unit.Constraints
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -75,10 +76,13 @@ class IntrinsicSizeTest {
             0 to MAX_INTRINSIC_SIZE,
             MAX_13_BIT_CROSS_AXIS to MAX_INTRINSIC_SIZE,
             MAX_13_BIT_CROSS_AXIS + 1 to MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS,
+            MAX_13_BIT_CROSS_AXIS + CROSS_AXIS_PADDING_HEADROOM to MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS,
             MAX_15_BIT_CROSS_AXIS to MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS,
             MAX_15_BIT_CROSS_AXIS + 1 to MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS,
+            MAX_15_BIT_CROSS_AXIS + CROSS_AXIS_PADDING_HEADROOM to MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS,
             MAX_16_BIT_CROSS_AXIS to MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS,
             MAX_16_BIT_CROSS_AXIS + 1 to MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS,
+            MAX_16_BIT_CROSS_AXIS + CROSS_AXIS_PADDING_HEADROOM to MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS,
             MAX_CONSTRAINTS_DIMENSION - CROSS_AXIS_PADDING_HEADROOM to MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS,
             MAX_CONSTRAINTS_DIMENSION to MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS,
             MAX_CONSTRAINTS_DIMENSION + 1 to MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS,
@@ -117,6 +121,13 @@ class IntrinsicSizeTest {
                 val paddedBoth = Constraints.fixed(width = withPadding, height = paddedOtherAxis)
                 assertEquals(withPadding, paddedBoth.maxWidth)
                 assertEquals(paddedOtherAxis, paddedBoth.maxHeight)
+                // Two children with cross-axis padding fit exactly, while raising any tier cap by 1 px overflows.
+                val twoChildren = Constraints.fixed(width = limit * 2, height = paddedOtherAxis)
+                assertEquals(limit * 2, twoChildren.maxWidth)
+                assertEquals(paddedOtherAxis, twoChildren.maxHeight)
+                assertThrows(IllegalArgumentException::class.java) {
+                    Constraints.fixed(width = (limit + 1) * 2, height = paddedOtherAxis)
+                }
             }
         }
 
