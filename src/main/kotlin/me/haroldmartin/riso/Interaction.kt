@@ -119,9 +119,10 @@ private class RingSpaceNode(initial: RingSpaceElement) :
                 minHeight = (constraints.minHeight - vertical).coerceAtLeast(minimumValue = 0),
             ),
         )
-        // Never cap these: a child larger than the node is centered at a negative offset, where no scroll reaches it.
-        val width = constraints.constrainWidth(child.width + horizontal)
-        val height = constraints.constrainHeight(child.height + vertical)
+        // Clamp only to Compose's 24-bit Placeable limit (never to Constraints): a valid child is at most
+        // MAX_LAYOUT_DIMENSION, so the node is never smaller than the child and centering never goes negative.
+        val width = constraints.constrainWidth(layoutSize(total = child.width.toLong() + horizontal))
+        val height = constraints.constrainHeight(layoutSize(total = child.height.toLong() + vertical))
         return layout(width = width, height = height) {
             child.placeRelative(x = (width - child.width) / 2, y = (height - child.height) / 2)
         }
@@ -129,16 +130,22 @@ private class RingSpaceNode(initial: RingSpaceElement) :
 
     // The default intrinsics run measure, which can't add the insets to a child that reports Constraints.Infinity.
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        intrinsicSize(total = measurable.minIntrinsicWidth(height).toLong() + horizontalInsets())
+        intrinsicSize(total = measurable.minIntrinsicWidth(height).toLong() + horizontalInsets(), otherAxis = height)
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        intrinsicSize(total = measurable.maxIntrinsicWidth(height).toLong() + horizontalInsets())
+        intrinsicSize(total = measurable.maxIntrinsicWidth(height).toLong() + horizontalInsets(), otherAxis = height)
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        intrinsicSize(total = measurable.minIntrinsicHeight(childWidth(width)).toLong() + verticalInsets())
+        intrinsicSize(
+            total = measurable.minIntrinsicHeight(childWidth(width)).toLong() + verticalInsets(),
+            otherAxis = width,
+        )
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        intrinsicSize(total = measurable.maxIntrinsicHeight(childWidth(width)).toLong() + verticalInsets())
+        intrinsicSize(
+            total = measurable.maxIntrinsicHeight(childWidth(width)).toLong() + verticalInsets(),
+            otherAxis = width,
+        )
 
     // The width measure gives the child. A height query has no height bound, so a link's text always fits.
     private fun Density.childWidth(width: Int): Int =
@@ -148,28 +155,11 @@ private class RingSpaceNode(initial: RingSpaceElement) :
             (width - horizontalInsets()).coerceAtLeast(minimumValue = 0)
         }
 
-    private fun Density.horizontalInsets(): Int = space.depth.roundToPx() * 2
+    private fun Density.horizontalInsets(): Int = space.depth.roundToPx().coerceAtLeast(minimumValue = 0) * 2
 
     private fun Density.verticalInsets(): Int =
         (space.depth + space.verticalPadding).roundToPx().coerceAtLeast(minimumValue = 0) * 2
 }
-
-// The largest finite dimension Constraints can hold.
-private val MAX_CONSTRAINTS_DIMENSION = Constraints.fitPrioritizingWidth(
-    minWidth = 0,
-    maxWidth = Constraints.Infinity,
-    minHeight = 0,
-    maxHeight = Constraints.Infinity - 1,
-).maxHeight
-
-// The size Compose's own intrinsics use for a dimension that has no real answer.
-private const val UNBOUNDED_INTRINSIC_SIZE = (1 shl 15) - 1
-
-// Turns the sum of an intrinsic query into a size a parent can use. A sum Constraints can't hold, such as one that
-// includes a child reporting Constraints.Infinity, becomes a large size that leaves the parent room to add padding,
-// spacing and siblings. Capping it at the largest size Constraints can hold would make any such addition crash.
-internal fun intrinsicSize(total: Long): Int =
-    if (total > MAX_CONSTRAINTS_DIMENSION) UNBOUNDED_INTRINSIC_SIZE else total.coerceAtLeast(minimumValue = 0).toInt()
 
 private val MINIMUM_RING_WIDTH = 2.dp
 private val MINIMUM_HALO_WIDTH = 1.dp

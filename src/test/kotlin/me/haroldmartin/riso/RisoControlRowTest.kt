@@ -20,13 +20,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.layout.IntrinsicMeasurable
-import androidx.compose.ui.layout.IntrinsicMeasureScope
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.MeasurePolicy
-import androidx.compose.ui.layout.MeasureResult
-import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -57,7 +50,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -350,10 +342,10 @@ class RisoControlRowTest {
     }
 
     // Edge cases for ControlRowMeasurePolicy intrinsics: unbounded width (horizontalScroll), narrow width below the
-    // mark width, weighted multi-child RowScope content, a tall mark, infinite-width child saturation, and RTL.
+    // mark width, weighted multi-child RowScope content, a tall mark, and RTL.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun intrinsicQueriesHandleUnboundedNarrowTallWeightedOverflowAndRtlEdgeCases() {
+    fun intrinsicQueriesHandleUnboundedNarrowTallWeightedAndRtlEdgeCases() {
         val wrapping = "A considerably longer action row label that wraps onto another line"
         composeRule.setContent {
             RisoTheme {
@@ -406,20 +398,6 @@ class RisoControlRowTest {
                             }
                         }
                     }
-                    Box(modifier = Modifier.width(200.dp)) {
-                        Column(modifier = Modifier.width(IntrinsicSize.Min).testTag("infWidthMin")) {
-                            RisoCheckboxRow(false, {}) {
-                                Layout(content = {}, measurePolicy = InfiniteWidthMeasurePolicy)
-                            }
-                        }
-                    }
-                    Box(modifier = Modifier.width(200.dp)) {
-                        Column(modifier = Modifier.width(IntrinsicSize.Max).testTag("infWidthMax")) {
-                            RisoCheckboxRow(false, {}) {
-                                Layout(content = {}, measurePolicy = InfiniteWidthMeasurePolicy)
-                            }
-                        }
-                    }
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         Column(modifier = Modifier.width(220.dp)) {
                             RisoActionRow({}, Modifier.testTag("rtlPlain"), markPosition = RisoMarkPosition.End) {
@@ -458,9 +436,6 @@ class RisoControlRowTest {
         composeRule.onNodeWithTag("tallMarkMin").assertHeightIsEqualTo(expectedTallMark)
         composeRule.onNodeWithTag("tallMarkMax").assertHeightIsEqualTo(expectedTallMark)
 
-        composeRule.onNodeWithTag("infWidthMin").assertWidthIsEqualTo(200.dp)
-        composeRule.onNodeWithTag("infWidthMax").assertWidthIsEqualTo(200.dp)
-
         assertEquals("RTL min height", heightPxOf("rtlPlain"), heightPxOf("rtlMin"))
         val rtlPlainLayout = textLayout("rtlPlainLabel")
         val rtlMinLayout = textLayout("rtlMinLabel")
@@ -483,15 +458,4 @@ class RisoControlRowTest {
             }
         return layouts.single()
     }
-}
-
-private object InfiniteWidthMeasurePolicy : MeasurePolicy {
-    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult =
-        layout(width = constraints.minWidth, height = constraints.minHeight) {}
-
-    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
-        Constraints.Infinity
-
-    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
-        Constraints.Infinity
 }

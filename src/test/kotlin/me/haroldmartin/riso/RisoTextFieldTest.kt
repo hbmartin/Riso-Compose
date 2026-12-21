@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -325,6 +328,59 @@ class RisoTextFieldTest {
     @Config(qualifiers = "xxxhdpi")
     fun intrinsicRowWithTallHelper() = checkTallField(isHelper = true, rowHeight = IntrinsicSize.Max)
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun intrinsicColumnWithTallFieldPaddingAndSiblingDoesNotCrash() {
+        val longText = List(LONG_SUPPORTING_LINES) { line -> "Line $line" }.joinToString(separator = "\n")
+        val sizes = listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max)
+        composeRule.setContent {
+            RisoTheme {
+                Column {
+                    sizes.forEach { (tag, size) ->
+                        Box(modifier = Modifier.height(200.dp)) {
+                            Column(modifier = Modifier.height(size).testTag("paddedField_$tag")) {
+                                RisoTextField(
+                                    state = rememberTextFieldState(initialText = longText),
+                                    label = "Notes",
+                                    modifier = Modifier.padding(8.dp),
+                                )
+                                Text("Submit")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        sizes.forEach { (tag, _) ->
+            val height = composeRule.onNodeWithTag("paddedField_$tag").fetchSemanticsNode().size.height
+            assertTrue("expected non-empty padded column ($tag)", height > 0)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun intrinsicWidthWithVeryWideSingleLineFieldAndPaddingDoesNotCrash() {
+        val veryWideLine = "W".repeat(LONG_LINE_LENGTH * 20)
+        composeRule.setContent {
+            RisoTheme {
+                Box(modifier = Modifier.width(200.dp)) {
+                    Column(modifier = Modifier.width(IntrinsicSize.Max).testTag("wideField")) {
+                        RisoTextField(
+                            state = rememberTextFieldState(initialText = veryWideLine),
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        assertTrue(composeRule.onNodeWithTag("wideField").fetchSemanticsNode().size.width > 0)
+    }
+
     private fun checkTallField(
         isHelper: Boolean,
         width: IntrinsicSize = IntrinsicSize.Max,
@@ -357,7 +413,7 @@ class RisoTextFieldTest {
             // An intrinsic width query must not cap the field's actual height in a scrolling form.
             assertTrue("field was clipped", size.height > TALLEST_BESIDE_A_NARROW_WIDTH)
         } else {
-            assertEquals("height available to the row", TALLEST_BESIDE_A_NARROW_WIDTH, size.height)
+            assertEquals("height capped for IntrinsicSize headroom", MAX_INTRINSIC_SIZE, size.height)
         }
     }
 

@@ -245,15 +245,6 @@ private data object FieldIntrinsicLimits : ModifierNodeElement<FieldIntrinsicLim
     }
 }
 
-private val tallestFieldHeight = fieldHeightLimit(Constraints.Infinity)
-
-private fun fieldHeightLimit(width: Int): Int = Constraints.fitPrioritizingWidth(
-    minWidth = 0,
-    maxWidth = width,
-    minHeight = 0,
-    maxHeight = Constraints.Infinity - 1,
-).maxHeight
-
 private class FieldIntrinsicLimitsNode :
     Modifier.Node(),
     LayoutModifierNode {
@@ -262,16 +253,28 @@ private class FieldIntrinsicLimitsNode :
         return layout(width = child.width, height = child.height) { child.place(x = 0, y = 0) }
     }
 
+    // Clamp the incoming height so the inner Column doesn't pass an unrepresentable child height to InputBox's padding.
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        measurable.minIntrinsicWidth(height.coerceAtMost(tallestFieldHeight))
+        intrinsicSize(
+            total = measurable.minIntrinsicWidth(
+                height.coerceIn(minimumValue = 0, maximumValue = MAX_CONSTRAINTS_DIMENSION),
+            ).toLong(),
+            otherAxis = height,
+        )
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        measurable.maxIntrinsicWidth(height.coerceAtMost(tallestFieldHeight))
+        intrinsicSize(
+            total = measurable.maxIntrinsicWidth(
+                height.coerceIn(minimumValue = 0, maximumValue = MAX_CONSTRAINTS_DIMENSION),
+            ).toLong(),
+            otherAxis = height,
+        )
 
-    // A parent using IntrinsicSize turns the reported height back into a finite constraint.
+    // A parent using IntrinsicSize turns the reported height back into a finite constraint and may add padding or
+    // siblings around the field.
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        measurable.minIntrinsicHeight(width).coerceAtMost(fieldHeightLimit(width))
+        intrinsicSize(total = measurable.minIntrinsicHeight(width).toLong(), otherAxis = width)
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        measurable.maxIntrinsicHeight(width).coerceAtMost(fieldHeightLimit(width))
+        intrinsicSize(total = measurable.maxIntrinsicHeight(width).toLong(), otherAxis = width)
 }
