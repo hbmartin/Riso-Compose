@@ -64,7 +64,8 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   horizontal room for the square ring. Shrink the gap between the mark and the content only when the row's height is
   bounded below the touch target plus both ring depths, so start-marked labels in an ordinary column start together.
   Measure caller content once without probing its intrinsics. A multi-slot layout still answers a parent's intrinsic
-  queries with the same split it measures with: the defaults report each slot as wide as the query. Only links check
+  queries with the same split it measures with: the defaults report each slot's cross-axis size as the query bound,
+  so height queries see each slot as wide as the whole query. Only links check
   the intrinsic height of their own text at the inset width. Give them the full width when wrapping
   would overflow. Use spare height for the ring and disclosure padding.
   The ring can overlap the content edge when space runs out. Focus must never change measurement.

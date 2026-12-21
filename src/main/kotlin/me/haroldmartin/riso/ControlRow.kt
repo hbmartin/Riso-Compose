@@ -97,9 +97,9 @@ private class ControlRowMeasurePolicy(
     private val tightHeight: Dp,
 ) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
-        val (markNodes, contentNodes) = measurables
+        val (mark, content) = slots(measurables)
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val markPlaceable = checkNotNull(markNodes.singleOrNull()).measure(loose)
+        val markPlaceable = mark.measure(loose)
         val preferred = preferredGap()
         val isTight = constraints.hasBoundedHeight && constraints.maxHeight < tightHeight.roundToPx()
         val insets = if (isTight) depth.roundToPx() * 2 else 0
@@ -109,8 +109,7 @@ private class ControlRowMeasurePolicy(
             markWidth = markPlaceable.width,
             gap = minimum,
         )
-        val contentPlaceable = checkNotNull(contentNodes.singleOrNull())
-            .measure(loose.copy(maxWidth = contentMaxWidth))
+        val contentPlaceable = content.measure(loose.copy(maxWidth = contentMaxWidth))
         val width = constraints.constrainWidth(markPlaceable.width + preferred + contentPlaceable.width)
         val height = constraints.constrainHeight(maxOf(a = markPlaceable.height, b = contentPlaceable.height))
         return layout(width = width, height = height) {
@@ -130,12 +129,17 @@ private class ControlRowMeasurePolicy(
         }
     }
 
+    // Width intrinsic queries keep the preferred gap to match measure's preferred width and keep labels aligned.
     override fun IntrinsicMeasureScope.minIntrinsicWidth(
         measurables: List<List<IntrinsicMeasurable>>,
         height: Int,
     ): Int {
         val (mark, content) = slots(measurables)
-        return mark.minIntrinsicWidth(height) + preferredGap() + content.minIntrinsicWidth(height)
+        return totalWidth(
+            markWidth = mark.minIntrinsicWidth(height),
+            gap = preferredGap(),
+            contentWidth = content.minIntrinsicWidth(height),
+        )
     }
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(
@@ -143,10 +147,14 @@ private class ControlRowMeasurePolicy(
         height: Int,
     ): Int {
         val (mark, content) = slots(measurables)
-        return mark.maxIntrinsicWidth(height) + preferredGap() + content.maxIntrinsicWidth(height)
+        return totalWidth(
+            markWidth = mark.maxIntrinsicWidth(height),
+            gap = preferredGap(),
+            contentWidth = content.maxIntrinsicWidth(height),
+        )
     }
 
-    // No height bound reaches an intrinsic query, so the row isn't tight and keeps the preferred gap.
+    // Height intrinsic queries carry no height bound, so the row isn't tight and keeps the preferred gap.
     override fun IntrinsicMeasureScope.minIntrinsicHeight(
         measurables: List<List<IntrinsicMeasurable>>,
         width: Int,
@@ -170,7 +178,7 @@ private class ControlRowMeasurePolicy(
     private fun Density.preferredGap(): Int = spacing.roundToPx().coerceAtLeast(minimumValue = 0)
 }
 
-private fun slots(measurables: List<List<IntrinsicMeasurable>>): Pair<IntrinsicMeasurable, IntrinsicMeasurable> {
+private fun <T> slots(measurables: List<List<T>>): Pair<T, T> {
     val (markNodes, contentNodes) = measurables
     return checkNotNull(markNodes.singleOrNull()) to checkNotNull(contentNodes.singleOrNull())
 }
@@ -181,3 +189,6 @@ private fun contentWidth(available: Int, markWidth: Int, gap: Int): Int = if (av
 } else {
     (available - markWidth - gap).coerceAtLeast(minimumValue = 0)
 }
+
+private fun totalWidth(markWidth: Int, gap: Int, contentWidth: Int): Int =
+    (markWidth.toLong() + gap + contentWidth).coerceAtMost(maximumValue = maxIntrinsicDimension.toLong()).toInt()
