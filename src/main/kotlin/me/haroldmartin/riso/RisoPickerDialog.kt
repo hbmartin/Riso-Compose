@@ -4,8 +4,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
@@ -56,8 +63,69 @@ public fun RisoPickerDialog(
     confirm: RisoPickerAction? = null,
     paging: RisoPaging = RisoPaging(),
 ) {
+    RisoPickerDialog(
+        onDismissRequest = onDismissRequest,
+        title = title,
+        primaryPane = primaryPane,
+        auxiliary = null,
+        modifier = modifier,
+        layoutMode = layoutMode,
+        activePane = activePane,
+        secondaryPane = secondaryPane,
+        dismiss = dismiss,
+        confirm = confirm,
+        paging = paging,
+    )
+}
+
+/**
+ * A [RisoPickerDialog] with an optional auxiliary footer action. Keep supplying the auxiliary action when it
+ * is disabled to reserve its place. A paged pane may request extra minimum height for its page controls.
+ *
+ * @param onDismissRequest Requests dismissal on Back or a tap outside the surface.
+ * @param title The localized title.
+ * @param primaryPane The main choices or form.
+ * @param auxiliary Optional action placed before dismiss and confirm.
+ * @param modifier Applied to the dialog surface inside the window limits.
+ * @param layoutMode How to arrange the panes.
+ * @param activePane The pane shown when only one fits.
+ * @param secondaryPane Optional additional choices or details.
+ * @param dismiss Optional dismiss action.
+ * @param confirm Optional emphasized action, placed last.
+ * @param minimumPaneHeight The least height reserved for pane content and its controls, or [Dp.Unspecified]
+ * to use the theme's minimum touch target. The dialog body can scroll to fit this height and its footer.
+ * @param paging How the dialog body moves by pages when it overflows.
+ */
+@Composable
+@Suppress("LongParameterList")
+public fun RisoPickerDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    primaryPane: @Composable () -> Unit,
+    auxiliary: RisoPickerAction?,
+    modifier: Modifier = Modifier,
+    layoutMode: RisoLayoutMode = RisoLayoutMode.Auto,
+    activePane: RisoPane = RisoPane.Primary,
+    secondaryPane: (@Composable () -> Unit)? = null,
+    dismiss: RisoPickerAction? = null,
+    confirm: RisoPickerAction? = null,
+    minimumPaneHeight: Dp = Dp.Unspecified,
+    paging: RisoPaging = RisoPaging(),
+) {
+    val isThemeMinimum = minimumPaneHeight == Dp.Unspecified
+    val isValidMinimum = minimumPaneHeight.value.isFinite() && minimumPaneHeight.value >= 0f
+    require(isThemeMinimum || isValidMinimum)
+    val touchTarget = RisoTheme.layout.minimumTouchTarget
+    val paneMinimum = if (isThemeMinimum) touchTarget else maxOf(a = touchTarget, b = minimumPaneHeight)
     RisoDialog(onDismissRequest = onDismissRequest, modifier = modifier) {
-        PickerContent(title = title, dismiss = dismiss, confirm = confirm, paging = paging) {
+        PickerContent(
+            title = title,
+            auxiliary = auxiliary,
+            dismiss = dismiss,
+            confirm = confirm,
+            paging = paging,
+            minimumPaneHeight = paneMinimum,
+        ) {
             RisoAdaptivePaneLayout(
                 primaryPane = primaryPane,
                 layoutMode = layoutMode,
@@ -69,30 +137,29 @@ public fun RisoPickerDialog(
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun PickerContent(
     title: String,
+    auxiliary: RisoPickerAction?,
     dismiss: RisoPickerAction?,
     confirm: RisoPickerAction?,
     paging: RisoPaging,
+    minimumPaneHeight: Dp,
     panes: @Composable () -> Unit,
 ) {
     val spacing = RisoTheme.spacing
-    val minimum = RisoTheme.layout.minimumTouchTarget
-    val measurePolicy = remember(key1 = spacing.medium, key2 = spacing.small, key3 = minimum) {
+    val measurePolicy = remember(key1 = spacing.medium, key2 = spacing.small, key3 = minimumPaneHeight) {
         PickerContentMeasurePolicy(
             inset = spacing.medium,
             actionGap = spacing.small,
-            minimumPaneHeight = minimum,
+            minimumPaneHeight = minimumPaneHeight,
         )
     }
     Layout(
         contents = listOf(
             { Text(text = title, modifier = Modifier.semantics { heading() }, style = RisoTheme.typography.title) },
             panes,
-            {
-                if (dismiss != null) PickerButton(action = dismiss, emphasis = RisoButtonEmphasis.Standard)
-                if (confirm != null) PickerButton(action = confirm, emphasis = RisoButtonEmphasis.Strong)
-            },
+            { PickerActions(auxiliary = auxiliary, dismiss = dismiss, confirm = confirm) },
         ),
         modifier = Modifier
             .fillMaxSize()
@@ -246,8 +313,38 @@ private fun actionLineWidth(widths: List<Int>, gap: Int): Long {
 }
 
 @Composable
-private fun PickerButton(action: RisoPickerAction, emphasis: RisoButtonEmphasis) {
-    RisoButton(onClick = action.onClick, enabled = action.enabled, emphasis = emphasis) {
+@Suppress("MultipleEmitters")
+private fun PickerActions(auxiliary: RisoPickerAction?, dismiss: RisoPickerAction?, confirm: RisoPickerAction?) {
+    val dismissFocus = remember { FocusRequester() }
+    val confirmFocus = remember { FocusRequester() }
+    var isAuxiliaryFocused by remember { mutableStateOf(false) }
+    if (isAuxiliaryFocused && auxiliary?.enabled == false) {
+        SideEffect {
+            if (dismiss?.enabled == true) {
+                dismissFocus.requestFocus()
+            } else if (confirm?.enabled == true) {
+                confirmFocus.requestFocus()
+            }
+        }
+    }
+    if (auxiliary != null) {
+        PickerButton(
+            action = auxiliary,
+            emphasis = RisoButtonEmphasis.Standard,
+            modifier = Modifier.onFocusChanged { isAuxiliaryFocused = it.isFocused },
+        )
+    }
+    if (dismiss != null) {
+        PickerButton(dismiss, RisoButtonEmphasis.Standard, Modifier.focusRequester(dismissFocus))
+    }
+    if (confirm != null) {
+        PickerButton(confirm, RisoButtonEmphasis.Strong, Modifier.focusRequester(confirmFocus))
+    }
+}
+
+@Composable
+private fun PickerButton(action: RisoPickerAction, emphasis: RisoButtonEmphasis, modifier: Modifier = Modifier) {
+    RisoButton(onClick = action.onClick, modifier = modifier, enabled = action.enabled, emphasis = emphasis) {
         Text(text = action.label)
     }
 }

@@ -2,28 +2,34 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -92,6 +98,104 @@ class RisoPickerWorkflowTest {
         composeRule.onNodeWithText(if (confirm) "Done" else "Cancel").performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("calendars").assertDoesNotExist()
         assertEquals(if (confirm) setOf(49) else emptySet(), committed)
+    }
+
+    @Test
+    fun compactPagedCalendarClearCommitsTheEmptyDraft() = clearPagedCalendar(confirm = true)
+
+    @Test
+    fun cancellingPagedCalendarDiscardsTheClearedDraft() = clearPagedCalendar(confirm = false)
+
+    private fun clearPagedCalendar(confirm: Boolean) {
+        var committed = setOf(0)
+        val page = RisoPageState()
+        composeRule.setContent {
+            RisoTheme {
+                var open by remember { mutableStateOf(true) }
+                var draft by remember { mutableStateOf(committed) }
+                val cancel = { open = false }
+                if (open) {
+                    RisoPickerDialog(
+                        onDismissRequest = cancel,
+                        modifier = compact,
+                        title = "Calendars",
+                        primaryPane = {
+                            RisoPagedColumn(
+                                items = (0..49).toList(),
+                                itemKey = { it },
+                                state = page,
+                                modifier = Modifier.testTag("pagedCalendars"),
+                            ) { index ->
+                                RisoCheckboxRow(
+                                    checked = index in draft,
+                                    onCheckedChange = { checked ->
+                                        draft = if (checked) draft + index else draft - index
+                                    },
+                                    modifier = Modifier.height(60.dp),
+                                ) {
+                                    Column {
+                                        Text("Calendar $index")
+                                        Text("Account $index")
+                                    }
+                                }
+                            }
+                        },
+                        auxiliary = RisoPickerAction("Clear selection", { draft = emptySet() }, enabled = draft.isNotEmpty()),
+                        dismiss = RisoPickerAction("Cancel", cancel),
+                        confirm = RisoPickerAction("Done", {
+                            committed = draft
+                            open = false
+                        }),
+                        minimumPaneHeight = 124.dp,
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("Calendar 0").performScrollTo().assertIsOn()
+        composeRule.onNodeWithContentDescription("Next page").performScrollTo().performClick()
+        composeRule.onNodeWithText("Calendar 1").performScrollTo().performClick().assertIsOn()
+        val pageBeforeClear = page.page
+        val clear = composeRule.onNodeWithText("Clear selection").performScrollTo()
+        val clearBounds = clear.fetchSemanticsNode().boundsInRoot
+        clear.performClick().assertIsNotEnabled()
+        assertEquals(clearBounds, clear.fetchSemanticsNode().boundsInRoot)
+        assertEquals(pageBeforeClear, page.page)
+        composeRule.onNodeWithText(if (confirm) "Done" else "Cancel").performScrollTo().performClick()
+        composeRule.onNodeWithTag("pagedCalendars").assertDoesNotExist()
+        assertEquals(if (confirm) emptySet<Int>() else setOf(0), committed)
+    }
+
+    @Test
+    fun compactPagedPickerKeepsLocalizedFooterActionsReachableAtLargeTextSize() {
+        val page = RisoPageState()
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.6f)) {
+                RisoTheme {
+                    RisoPickerDialog(
+                        onDismissRequest = {},
+                        modifier = compact,
+                        title = "Kalender auswählen",
+                        primaryPane = {
+                            RisoPagedColumn(items = listOf(0, 1, 2), itemKey = { it }, state = page) { index ->
+                                Text("Kalender $index", Modifier.height(80.dp))
+                            }
+                        },
+                        auxiliary = RisoPickerAction("Auswahl zurücksetzen", {}, enabled = false),
+                        dismiss = RisoPickerAction("Abbrechen", {}),
+                        confirm = RisoPickerAction("Auswahl übernehmen", {}),
+                        minimumPaneHeight = 160.dp,
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("Kalender 0").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Next page").performScrollTo().performClick()
+        composeRule.onNodeWithText("Kalender 1").performScrollTo().assertIsDisplayed()
+        for (label in listOf("Auswahl zurücksetzen", "Abbrechen", "Auswahl übernehmen")) {
+            composeRule.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+        }
+        assertEquals(2, page.page?.number)
     }
 
     @Test
