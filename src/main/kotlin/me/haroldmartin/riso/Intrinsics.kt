@@ -11,30 +11,43 @@ internal val MAX_CONSTRAINTS_DIMENSION: Int = Constraints.fitPrioritizingWidth(
     maxHeight = Constraints.Infinity - 1,
 ).maxHeight
 
-// Largest finite size that fits in Compose's 16-bit Constraints tier (paired with a 15-bit cross axis).
+// The largest sizes that fit in 13, 15 and 16 bits. The other axis can then use 18, 16 or 15 bits.
+private const val MAX_13_BIT_CONSTRAINTS_DIMENSION = (1 shl 13) - 2
+private const val MAX_15_BIT_CONSTRAINTS_DIMENSION = (1 shl 15) - 2
 private const val MAX_16_BIT_CONSTRAINTS_DIMENSION = (1 shl 16) - 2
 
-// Half of Compose's 15-bit Constraints tier (32,766 / 2 = 16,383): monotonic ceiling for intrinsic answers when the
-// cross axis is unbounded or fits in at most 16 bits. Pairs safely with itself on dual-axis IntrinsicSize
-// (15 + 15 = 30 <= 31) while leaving room for padding, spacing, up to 16 siblings, and asymmetric weights (~0.063+).
-internal const val MAX_INTRINSIC_SIZE = (1 shl 14) - 1
+// The largest intrinsic answers for real content: half of what Constraints can hold beside the other axis, which leaves
+// the other half for the padding, spacing and siblings a parent adds. An unbounded other axis takes no bits.
+internal const val MAX_INTRINSIC_SIZE = (1 shl 17) - 1
+internal const val MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS = (1 shl 15) - 1
+internal const val MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS = (1 shl 14) - 1
+internal const val MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS = (1 shl 12) - 1
 
-// Half of Compose's 13-bit Constraints tier (8,190 / 2 = 4,095): monotonic ceiling when the cross axis already uses
-// 18 bits (> 65,534 px), keeping 13 + 18 = 31 bits with >4,000 px of headroom for padding and siblings.
-internal const val MAX_INTRINSIC_SIZE_BESIDE_WIDE_CROSS_AXIS = (1 shl 12) - 1
+// The answer for content that reports Constraints.Infinity because it has no intrinsic size. It cuts nothing real off,
+// so it's small enough to fit 15 of them side by side, weights down to about 0.063, or both axes at once.
+internal const val UNBOUNDED_INTRINSIC_SIZE = (1 shl 14) - 1
 
 // Compose's MeasureScope.layout rejects dimensions outside 0..(2^24 - 1).
 internal const val MAX_LAYOUT_DIMENSION = (1 shl 24) - 1
 
-// Caps an intrinsic query sum monotonically into a size parents can combine with padding, spacing, siblings, weights,
-// or a second IntrinsicSize axis without overflowing Constraints.
+// Turns the sum of an intrinsic query into a size a parent can use in Constraints. A finite sum is kept up to the limit
+// beside the other axis, so a larger one never reports less. A sum that includes Constraints.Infinity gets the smaller
+// unbounded size, because a larger one would overflow Constraints once a parent adds siblings or weights. The one
+// exception to min <= max follows from that: a child with a large finite minimum and an unbounded maximum.
 internal fun intrinsicSize(total: Long, otherAxis: Int = Constraints.Infinity): Int {
-    val limit = if (otherAxis != Constraints.Infinity && otherAxis > MAX_16_BIT_CONSTRAINTS_DIMENSION) {
-        MAX_INTRINSIC_SIZE_BESIDE_WIDE_CROSS_AXIS
+    val limit = intrinsicSizeLimit(otherAxis)
+    return if (total >= Constraints.Infinity) {
+        minOf(a = UNBOUNDED_INTRINSIC_SIZE, b = limit)
     } else {
-        MAX_INTRINSIC_SIZE
+        total.coerceIn(minimumValue = 0L, maximumValue = limit.toLong()).toInt()
     }
-    return total.coerceIn(minimumValue = 0L, maximumValue = limit.toLong()).toInt()
+}
+
+private fun intrinsicSizeLimit(otherAxis: Int): Int = when {
+    otherAxis == Constraints.Infinity || otherAxis <= MAX_13_BIT_CONSTRAINTS_DIMENSION -> MAX_INTRINSIC_SIZE
+    otherAxis <= MAX_15_BIT_CONSTRAINTS_DIMENSION -> MAX_INTRINSIC_SIZE_BESIDE_15_BIT_CROSS_AXIS
+    otherAxis <= MAX_16_BIT_CONSTRAINTS_DIMENSION -> MAX_INTRINSIC_SIZE_BESIDE_16_BIT_CROSS_AXIS
+    else -> MAX_INTRINSIC_SIZE_BESIDE_18_BIT_CROSS_AXIS
 }
 
 // Clamps a finite cross-axis query bound so child LayoutModifierNodes using NodeMeasuringIntrinsics don't fail
