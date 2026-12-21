@@ -6,11 +6,11 @@ package me.haroldmartin.riso
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -179,7 +179,7 @@ public data class RisoLayoutTokens(
 @Suppress("BooleanPropertyNaming")
 public data class RisoFieldTokens(val showErrorGlyph: Boolean = true, val showFallbackError: Boolean = true)
 
-/** The default token values [RisoTheme] uses when a caller does not supply its own. */
+/** Default token values and presets for [RisoTheme]. */
 public object RisoThemeDefaults {
     /** The default black-on-white colors. */
     public val colors: RisoColors = RisoColors()
@@ -188,7 +188,7 @@ public object RisoThemeDefaults {
     @Suppress("MagicNumber")
     public val darkColors: RisoColors = RisoColors(
         background = Color.Black,
-        surface = Color(0xFF1A1A1A),
+        surface = Color(0xFF111111),
         content = Color.White,
         outline = Color.White,
         disabled = Color(0xFF999999),
@@ -212,7 +212,11 @@ public object RisoThemeDefaults {
     /** The default text field error display. */
     public val fields: RisoFieldTokens = RisoFieldTokens()
 
-    /** Selects [colors] or [darkColors] from Android's current light or dark theme. */
+    /**
+     * Selects [colors] or [darkColors] from Android's current light or dark theme.
+     *
+     * @return [darkColors] when Android is in dark theme, or [colors] otherwise.
+     */
     @Composable
     @ReadOnlyComposable
     public fun systemThemeColors(): RisoColors = if (isSystemInDarkTheme()) darkColors else colors
@@ -327,8 +331,8 @@ public fun RisoTheme(
 }
 
 // Material draws tonal elevation by tinting the surface, so the tint is the surface itself and elevation changes
-// nothing.
-private fun RisoColors.toMaterialColors() = lightColorScheme(
+// nothing. Calling ColorScheme directly avoids inheriting light-only defaults if Material adds roles later.
+private fun RisoColors.toMaterialColors() = ColorScheme(
     primary = content,
     onPrimary = surface,
     primaryContainer = surface,
@@ -379,9 +383,15 @@ private fun RisoColors.toMaterialColors() = lightColorScheme(
     onTertiaryFixedVariant = content,
 )
 
-private fun RisoColors.scrimColor(): Color =
-    if (background.isSpecified && content.isSpecified && background.relativeLuminance() < content.relativeLuminance()) {
-        background
-    } else {
-        content
+private fun RisoColors.scrimColor(): Color {
+    val backgroundOpaque = background.opaqueOrNull()
+    val contentOpaque = content.opaqueOrNull()
+    return when {
+        backgroundOpaque == null -> contentOpaque ?: content
+        contentOpaque == null -> backgroundOpaque
+        backgroundOpaque.relativeLuminance() < contentOpaque.relativeLuminance() -> backgroundOpaque
+        else -> contentOpaque
     }
+}
+
+private fun Color.opaqueOrNull(): Color? = takeIf { isSpecified && alpha > 0f }?.copy(alpha = 1f)

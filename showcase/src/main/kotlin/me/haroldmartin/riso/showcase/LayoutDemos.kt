@@ -2,6 +2,7 @@ package me.haroldmartin.riso.showcase
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +17,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.haroldmartin.riso.RisoActionRow
@@ -35,14 +40,19 @@ import me.haroldmartin.riso.RisoSurface
 import me.haroldmartin.riso.RisoTheme
 import me.haroldmartin.riso.risoVerticalScroll
 
+private const val SAMPLE_ITEM_COUNT = 12
+private val ADAPTIVE_DEMO_BREAKPOINT = 480.dp
+private val ADAPTIVE_DEMO_MIN_HEIGHT = 140.dp
+private val ADAPTIVE_DEMO_HEIGHT = 200.dp
+
 @Composable
-internal fun ScaffoldDemo() {
+internal fun ColumnScope.ScaffoldDemo() {
     var notes by rememberSaveable { mutableIntStateOf(0) }
     RisoSurface(Modifier.fillMaxWidth().height(320.dp)) {
         RisoScaffold(
             primaryPane = {
-                Text("Notes added: $notes")
-                repeat(12) { Text("Notebook page " + (it + 1)) }
+                Text("Notes added: $notes", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                repeat(SAMPLE_ITEM_COUNT) { Text("Notebook item " + (it + 1)) }
             },
             floatingActionButton = {
                 RisoFloatingActionButton(onClick = { notes++ }) { Text("Add note") }
@@ -52,7 +62,7 @@ internal fun ScaffoldDemo() {
 }
 
 @Composable
-internal fun AdaptivePaneLayoutDemo() {
+internal fun ColumnScope.AdaptivePaneLayoutDemo() {
     var mode by rememberSaveable { mutableStateOf(RisoLayoutMode.Auto) }
     var pane by rememberSaveable { mutableStateOf(RisoPane.Primary) }
     RisoOptionGroup(
@@ -73,55 +83,86 @@ internal fun AdaptivePaneLayoutDemo() {
             label = "Active pane in single-pane mode",
         )
     }
-    RisoAdaptivePaneLayout(
-        modifier = Modifier.fillMaxWidth().height(160.dp),
-        layoutMode = mode,
-        activePane = pane,
-        primaryPane = { PaneSample("Primary pane") },
-        secondaryPane = { PaneSample("Secondary pane") },
-    )
-}
-
-@Composable
-private fun PaneSample(text: String) {
-    RisoSurface(Modifier.fillMaxWidth()) {
-        Text(text, Modifier.padding(RisoTheme.spacing.medium))
+    // Showcase hosts demos inside a single-pane scaffold, so scale the demo's Auto thresholds to fit its preview box.
+    RisoTheme(
+        colors = RisoTheme.colors,
+        typography = RisoTheme.typography,
+        spacing = RisoTheme.spacing,
+        borders = RisoTheme.borders,
+        shapes = RisoTheme.shapes,
+        layout = RisoTheme.layout.copy(
+            twoPaneBreakpoint = ADAPTIVE_DEMO_BREAKPOINT,
+            twoPaneMinimumHeight = ADAPTIVE_DEMO_MIN_HEIGHT,
+        ),
+        fields = RisoTheme.fields,
+    ) {
+        RisoAdaptivePaneLayout(
+            modifier = Modifier.fillMaxWidth().height(ADAPTIVE_DEMO_HEIGHT),
+            layoutMode = mode,
+            activePane = pane,
+            primaryPane = { PaneSample("Primary pane") },
+            secondaryPane = { PaneSample("Secondary pane") },
+        )
     }
 }
 
 @Composable
-internal fun DialogDemo() {
-    var open by rememberSaveable { mutableStateOf(false) }
-    RisoButton(onClick = { open = true }) { Text("Open dialog") }
-    if (open) {
-        RisoDialog(onDismissRequest = { open = false }) {
+private fun PaneSample(text: String) {
+    RisoSurface(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .risoVerticalScroll(rememberScrollState())
+                .padding(RisoTheme.spacing.medium),
+        ) {
+            Text(text)
+        }
+    }
+}
+
+@Composable
+internal fun ColumnScope.DialogDemo() {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    RisoButton(onClick = { isOpen = true }) { Text("Open dialog") }
+    if (isOpen) {
+        RisoDialog(onDismissRequest = { isOpen = false }) {
             Column(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
                     .risoVerticalScroll(rememberScrollState())
                     .padding(RisoTheme.spacing.medium),
                 verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
             ) {
-                Text("Notebook details", style = RisoTheme.typography.title)
+                Text(
+                    text = "Notebook details",
+                    style = RisoTheme.typography.title,
+                    modifier = Modifier.semantics { heading() },
+                )
                 Text("This outlined surface is a dialog. Use Back, tap outside it, or press Close to dismiss it.")
-                RisoButton(onClick = { open = false }) { Text("Close") }
+                RisoButton(onClick = { isOpen = false }) { Text("Close") }
             }
         }
     }
 }
 
 @Composable
-internal fun PickerDialogDemo() {
-    var open by rememberSaveable { mutableStateOf(false) }
+internal fun ColumnScope.PickerDialogDemo() {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
     var paper by rememberSaveable { mutableStateOf("") }
     var draft by rememberSaveable { mutableStateOf("") }
-    Text(paper.ifEmpty { "No paper size selected" })
-    RisoButton(onClick = {
-        draft = paper
-        open = true
-    }) { Text("Choose paper size") }
-    if (open) {
+    Text(
+        text = paper.ifEmpty { "No paper size selected" },
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    RisoActionRow(
+        onClick = {
+            draft = paper
+            isOpen = true
+        },
+    ) { Text("Choose paper size") }
+    if (isOpen) {
         RisoPickerDialog(
-            onDismissRequest = { open = false },
+            onDismissRequest = { isOpen = false },
             title = "Paper size",
             primaryPane = {
                 RisoRadioGroup(
@@ -131,13 +172,13 @@ internal fun PickerDialogDemo() {
                     modifier = Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState()),
                 ) { Text(it) }
             },
-            dismiss = RisoPickerAction("Cancel", onClick = { open = false }),
+            dismiss = RisoPickerAction("Cancel", onClick = { isOpen = false }),
             confirm = RisoPickerAction(
                 label = "Apply",
                 enabled = draft.isNotEmpty(),
                 onClick = {
                     paper = draft
-                    open = false
+                    isOpen = false
                 },
             ),
         )
@@ -145,39 +186,45 @@ internal fun PickerDialogDemo() {
 }
 
 @Composable
-internal fun VerticalScrollDemo() {
+internal fun ColumnScope.VerticalScrollDemo() {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    var selected by rememberSaveable { mutableStateOf("Choose a page") }
-    Text(selected)
+    var selected by rememberSaveable { mutableStateOf("Choose a chapter") }
+    Text(selected, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     RisoButton(onClick = { scope.launch { scroll.scrollTo(0) } }, enabled = scroll.canScrollBackward) {
         Text("Return to top")
     }
     RisoSurface(Modifier.fillMaxWidth().height(192.dp)) {
-        Column(Modifier.fillMaxSize().risoVerticalScroll(scroll)) {
-            repeat(12) {
-                val page = "Page " + (it + 1)
-                RisoActionRow(onClick = { selected = page }) { Text(page) }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(RisoTheme.borders.standard)
+                .risoVerticalScroll(scroll),
+        ) {
+            repeat(SAMPLE_ITEM_COUNT) { index ->
+                val chapter = "Chapter " + (index + 1)
+                RisoActionRow(onClick = { selected = chapter }) { Text(chapter) }
             }
         }
     }
 }
 
 @Composable
-internal fun HideSystemBarsDemo() {
-    var open by rememberSaveable { mutableStateOf(false) }
-    RisoButton(onClick = { open = true }) { Text("Open with hidden system bars") }
-    if (open) {
-        RisoDialog(onDismissRequest = { open = false }) {
+internal fun ColumnScope.HideSystemBarsDemo() {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    RisoButton(onClick = { isOpen = true }) { Text("Open with hidden system bars") }
+    if (isOpen) {
+        RisoDialog(onDismissRequest = { isOpen = false }) {
             RisoHideSystemBars()
             Column(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
                     .risoVerticalScroll(rememberScrollState())
                     .padding(RisoTheme.spacing.medium),
                 verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
             ) {
                 Text("The dialog hides the system bars.")
-                RisoButton(onClick = { open = false }) { Text("Restore system bars") }
+                RisoButton(onClick = { isOpen = false }) { Text("Restore system bars") }
             }
         }
     }

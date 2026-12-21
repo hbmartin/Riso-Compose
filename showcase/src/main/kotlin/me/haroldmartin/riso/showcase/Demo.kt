@@ -1,8 +1,9 @@
 package me.haroldmartin.riso.showcase
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 
-internal enum class Demo(val title: String, val content: @Composable () -> Unit) {
+internal enum class Demo(val title: String, val content: @Composable ColumnScope.() -> Unit) {
     Button("RisoButton", { ButtonDemo() }),
     IconButton("RisoIconButton", { IconButtonDemo() }),
     FloatingActionButton("RisoFloatingActionButton", { FloatingActionButtonDemo() }),

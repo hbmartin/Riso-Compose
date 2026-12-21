@@ -1,21 +1,35 @@
 package me.haroldmartin.riso
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RisoSystemThemeTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -51,20 +65,155 @@ class RisoSystemThemeTest {
             assertEquals(dark.surface, scheme.surface)
             assertEquals(dark.content, scheme.onSurface)
             assertEquals(Color.Black, scheme.scrim)
+            val palette = setOf(dark.background, dark.surface, dark.content, dark.outline)
+            allRolesOf(scheme).forEach { color ->
+                assertTrue("material role $color not in dark palette $palette", color in palette)
+            }
+            night.value = false
+        }
+        composeRule.runOnIdle {
+            assertEquals(RisoThemeDefaults.colors, optedIn)
+            assertEquals(Color.Black, scheme.scrim)
         }
     }
 
     @Test
-    fun darkPresetReachesDialogContent() {
+    fun darkPresetReachesDialogContentAndSurfaces() {
         var contentColor = Color.Unspecified
+        var dialogColors: RisoColors? = null
+        var dialogSurface = Color.Unspecified
         val dark = RisoThemeDefaults.darkColors
         composeRule.setContent {
             RisoTheme(colors = dark) {
-                RisoDialog(onDismissRequest = {}) {
+                RisoDialog(onDismissRequest = {}, modifier = Modifier.testTag("dialog")) {
                     contentColor = LocalContentColor.current
+                    dialogColors = RisoTheme.colors
+                    dialogSurface = MaterialTheme.colorScheme.surface
+                    Column(Modifier.fillMaxSize()) {}
                 }
             }
         }
-        composeRule.runOnIdle { assertEquals(dark.content, contentColor) }
+        composeRule.runOnIdle {
+            assertEquals(dark.content, contentColor)
+            assertEquals(dark, dialogColors)
+            assertEquals(dark.surface, dialogSurface)
+        }
+        val pixels = composeRule.onNodeWithTag("dialog").captureToImage().toPixelMap()
+        assertEquals(dark.outline, pixels[pixels.width / 2, 0])
+        assertEquals(dark.surface, pixels[pixels.width / 2, pixels.height / 2])
     }
+
+    @Test
+    fun scrimColorHandlesCustomTransparentAndUnspecifiedColors() {
+        val customDark = RisoColors(background = Color(0xFF102030), content = Color(0xFFF0F0F0))
+        val equalLuminance = RisoColors(background = Color(0xFF808080), content = Color(0xFF808080))
+        val transparentBg = RisoColors(background = Color.Transparent, content = Color(0xFF111111))
+        val translucentBg = RisoColors(background = Color.Black.copy(alpha = 0.2f), content = Color.White)
+        val unspecifiedBg = RisoColors(background = Color.Unspecified, content = Color(0xFF222222))
+        val unspecifiedContent = RisoColors(background = Color(0xFF222222), content = Color.Unspecified)
+        val bothUnspecified = RisoColors(background = Color.Unspecified, content = Color.Unspecified)
+        val cieLabDark = RisoColors(
+            background = Color(0xFF102030).convert(ColorSpaces.CieLab),
+            content = Color.White.convert(ColorSpaces.CieLab),
+        )
+        val current = mutableStateOf(customDark)
+        var scrim = Color.Unspecified
+        composeRule.setContent {
+            RisoTheme(colors = current.value) {
+                scrim = MaterialTheme.colorScheme.scrim
+            }
+        }
+
+        val cases = listOf(
+            customDark to customDark.background,
+            equalLuminance to equalLuminance.content,
+            transparentBg to transparentBg.content,
+            translucentBg to Color.Black,
+            unspecifiedBg to unspecifiedBg.content,
+            unspecifiedContent to unspecifiedContent.background,
+            bothUnspecified to Color.Unspecified,
+            cieLabDark to cieLabDark.background,
+        )
+        cases.forEach { (themeColors, expected) ->
+            composeRule.runOnIdle { current.value = themeColors }
+            composeRule.runOnIdle { assertEquals(expected, scrim) }
+        }
+    }
+
+    @Test
+    fun textFieldAndSwitchFillWithDarkSurface() {
+        val dark = RisoThemeDefaults.darkColors
+        composeRule.setContent {
+            RisoTheme(colors = dark) {
+                Column {
+                    RisoTextField(
+                        state = rememberTextFieldState(),
+                        modifier = Modifier.width(200.dp).testTag("field"),
+                    )
+                    RisoSwitch(
+                        checked = false,
+                        onCheckedChange = {},
+                        modifier = Modifier.testTag("switch"),
+                    )
+                }
+            }
+        }
+
+        val fieldPixels = composeRule.onNodeWithTag("field").captureToImage().toPixelMap()
+        assertEquals(dark.surface, fieldPixels[fieldPixels.width / 2, fieldPixels.height / 2])
+
+        val switchPixels = composeRule.onNodeWithTag("switch").captureToImage().toPixelMap()
+        assertEquals(dark.surface, switchPixels[switchPixels.width / 2, switchPixels.height / 2])
+    }
+
+    private fun allRolesOf(scheme: ColorScheme): List<Color> = listOf(
+        scheme.primary,
+        scheme.onPrimary,
+        scheme.primaryContainer,
+        scheme.onPrimaryContainer,
+        scheme.inversePrimary,
+        scheme.secondary,
+        scheme.onSecondary,
+        scheme.secondaryContainer,
+        scheme.onSecondaryContainer,
+        scheme.tertiary,
+        scheme.onTertiary,
+        scheme.tertiaryContainer,
+        scheme.onTertiaryContainer,
+        scheme.background,
+        scheme.onBackground,
+        scheme.surface,
+        scheme.onSurface,
+        scheme.surfaceVariant,
+        scheme.onSurfaceVariant,
+        scheme.surfaceTint,
+        scheme.inverseSurface,
+        scheme.inverseOnSurface,
+        scheme.error,
+        scheme.onError,
+        scheme.errorContainer,
+        scheme.onErrorContainer,
+        scheme.outline,
+        scheme.outlineVariant,
+        scheme.scrim,
+        scheme.surfaceBright,
+        scheme.surfaceContainer,
+        scheme.surfaceContainerHigh,
+        scheme.surfaceContainerHighest,
+        scheme.surfaceContainerLow,
+        scheme.surfaceContainerLowest,
+        scheme.surfaceDim,
+        scheme.primaryFixed,
+        scheme.primaryFixedDim,
+        scheme.onPrimaryFixed,
+        scheme.onPrimaryFixedVariant,
+        scheme.secondaryFixed,
+        scheme.secondaryFixedDim,
+        scheme.onSecondaryFixed,
+        scheme.onSecondaryFixedVariant,
+        scheme.tertiaryFixed,
+        scheme.tertiaryFixedDim,
+        scheme.onTertiaryFixed,
+        scheme.onTertiaryFixedVariant,
+    )
 }

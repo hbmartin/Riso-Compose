@@ -1,6 +1,7 @@
 package me.haroldmartin.riso.showcase
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,6 +14,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import me.haroldmartin.riso.RisoActionRow
 import me.haroldmartin.riso.RisoButton
 import me.haroldmartin.riso.RisoButtonEmphasis
@@ -31,9 +35,9 @@ import me.haroldmartin.riso.RisoSwitchRow
 import me.haroldmartin.riso.RisoTheme
 
 @Composable
-internal fun ButtonDemo() {
+internal fun ColumnScope.ButtonDemo() {
     var message by rememberSaveable { mutableStateOf("Choose an action") }
-    Text(message)
+    Text(message, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     RisoButton(onClick = { message = "Standard action used" }) { Text("Standard") }
     RisoButton(
         onClick = { message = "Strong action used" },
@@ -43,38 +47,41 @@ internal fun ButtonDemo() {
 }
 
 @Composable
-internal fun IconButtonDemo() {
-    var marked by rememberSaveable { mutableStateOf(false) }
-    Text(if (marked) "Marked" else "Unmarked")
+internal fun ColumnScope.IconButtonDemo() {
+    var isMarked by rememberSaveable { mutableStateOf(false) }
+    Text(
+        text = if (isMarked) "Marked" else "Unmarked",
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
-        RisoIconButton(onClick = { marked = true }, contentDescription = "Mark") {
+        RisoIconButton(onClick = { isMarked = true }, contentDescription = "Mark") {
             RisoGlyph(RisoGlyphs.Check)
         }
-        RisoIconButton(onClick = { marked = false }, contentDescription = "Clear mark", enabled = marked) {
+        RisoIconButton(onClick = { isMarked = false }, contentDescription = "Clear mark", enabled = isMarked) {
             RisoGlyph(RisoGlyphs.Close)
         }
     }
 }
 
 @Composable
-internal fun FloatingActionButtonDemo() {
+internal fun ColumnScope.FloatingActionButtonDemo() {
     var notes by rememberSaveable { mutableIntStateOf(0) }
-    Text("Notes added: $notes")
+    Text("Notes added: $notes", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     RisoFloatingActionButton(onClick = { notes++ }) { Text("Add note") }
 }
 
 @Composable
-internal fun LinkDemo() {
-    var shown by rememberSaveable { mutableStateOf(false) }
-    RisoLink(text = if (shown) "Hide details" else "Show details", onClick = { shown = !shown })
-    if (shown) Text("Details are visible.")
+internal fun ColumnScope.LinkDemo() {
+    var isShown by rememberSaveable { mutableStateOf(false) }
+    RisoLink(text = if (isShown) "Hide details" else "Show details", onClick = { isShown = !isShown })
+    if (isShown) Text("Details are visible.")
     RisoLink(text = "Disabled link", onClick = {}, enabled = false)
 }
 
 @Composable
-internal fun ActionRowDemo() {
+internal fun ColumnScope.ActionRowDemo() {
     var message by rememberSaveable { mutableStateOf("Choose a row") }
-    Text(message)
+    Text(message, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     RisoActionRow(onClick = { message = "Start-marked row activated" }) { Text("Mark at start") }
     RisoActionRow(
         onClick = { message = "End-marked row activated" },
@@ -84,22 +91,22 @@ internal fun ActionRowDemo() {
 }
 
 @Composable
-internal fun SurfaceDemo() {
-    var strong by rememberSaveable { mutableStateOf(false) }
-    RisoSwitchRow(checked = strong, onCheckedChange = { strong = it }) { Text("Strong outline") }
+internal fun ColumnScope.SurfaceDemo() {
+    var isStrong by rememberSaveable { mutableStateOf(false) }
+    RisoSwitchRow(checked = isStrong, onCheckedChange = { isStrong = it }) { Text("Strong outline") }
     RisoSurface(
         modifier = Modifier.fillMaxWidth(),
-        borderWidth = if (strong) RisoTheme.borders.strong else RisoTheme.borders.standard,
+        borderWidth = if (isStrong) RisoTheme.borders.strong else RisoTheme.borders.standard,
     ) {
         Text("Outlined surface", Modifier.padding(RisoTheme.spacing.medium))
     }
 }
 
 @Composable
-internal fun CardDemo() {
-    var tapped by rememberSaveable { mutableStateOf(false) }
-    RisoCard(onClick = { tapped = !tapped }, modifier = Modifier.fillMaxWidth()) {
-        Text(if (tapped) "Message changed. Tap to reset." else "Tap to change this message")
+internal fun ColumnScope.CardDemo() {
+    var isTapped by rememberSaveable { mutableStateOf(false) }
+    RisoCard(onClick = { isTapped = !isTapped }, modifier = Modifier.fillMaxWidth()) {
+        Text(if (isTapped) "Message changed. Tap to reset." else "Tap to change this message")
     }
     RisoCard(Modifier.fillMaxWidth()) {
         Text("Passive card", Modifier.padding(RisoTheme.spacing.medium))
@@ -110,32 +117,32 @@ internal fun CardDemo() {
 }
 
 @Composable
-internal fun DisclosureDemo() {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    RisoSwitchRow(checked = expanded, onCheckedChange = { expanded = it }) { Text("Expanded") }
+internal fun ColumnScope.DisclosureDemo() {
+    var isExpanded by rememberSaveable { mutableStateOf(false) }
+    RisoSwitchRow(checked = isExpanded, onCheckedChange = { isExpanded = it }) { Text("Expanded") }
     Row(
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RisoDisclosure(expanded = expanded)
-        Text(if (expanded) "Expanded mark" else "Collapsed mark")
+        RisoDisclosure(expanded = isExpanded)
+        Text(if (isExpanded) "Expanded mark" else "Collapsed mark")
     }
 }
 
 @Composable
-internal fun DisclosureRowDemo() {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    RisoDisclosureRow(expanded = expanded, onExpandedChange = { expanded = it }) { Text("Details") }
-    if (expanded) Text("The details are visible.")
+internal fun ColumnScope.DisclosureRowDemo() {
+    var isExpanded by rememberSaveable { mutableStateOf(false) }
+    RisoDisclosureRow(expanded = isExpanded, onExpandedChange = { isExpanded = it }) { Text("Details") }
+    if (isExpanded) Text("The details are visible.")
     RisoDisclosureRow(expanded = false, onExpandedChange = {}, enabled = false) { Text("Disabled disclosure") }
 }
 
 @Composable
-internal fun ExpandableSectionDemo() {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+internal fun ColumnScope.ExpandableSectionDemo() {
+    var isExpanded by rememberSaveable { mutableStateOf(false) }
     RisoExpandableSection(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
+        expanded = isExpanded,
+        onExpandedChange = { isExpanded = it },
         title = { Text("Notes") },
     ) {
         Text("This section starts collapsed.")
@@ -146,10 +153,10 @@ internal fun ExpandableSectionDemo() {
 }
 
 @Composable
-internal fun GlyphDemo() {
-    var strong by rememberSaveable { mutableStateOf(true) }
-    RisoSwitchRow(checked = strong, onCheckedChange = { strong = it }) { Text("Strong strokes") }
-    val stroke = if (strong) RisoTheme.borders.strong else RisoTheme.borders.standard
+internal fun ColumnScope.GlyphDemo() {
+    var isStrong by rememberSaveable { mutableStateOf(true) }
+    RisoSwitchRow(checked = isStrong, onCheckedChange = { isStrong = it }) { Text("Strong strokes") }
+    val stroke = if (isStrong) RisoTheme.borders.strong else RisoTheme.borders.standard
     RisoGlyphs.entries.forEach { glyph ->
         Row(
             horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),

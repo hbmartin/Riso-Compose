@@ -2,6 +2,7 @@
 
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -130,6 +131,37 @@ private fun ActionRows() = Gallery {
     RisoActionRow(onClick = {}) { Text("Pattern: Glider") }
     RisoActionRow(onClick = {}, markPosition = RisoMarkPosition.End) { Text("Rule: B3/S23") }
     RisoActionRow(onClick = {}, enabled = false) { Text("Calendars") }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Cards() = Gallery {
+    RisoCard(onClick = {}, modifier = Modifier.fillMaxWidth()) { Text("Clickable card") }
+    RisoCard(modifier = Modifier.fillMaxWidth()) {
+        Text("Passive card", modifier = Modifier.padding(RisoTheme.spacing.medium))
+    }
+    RisoCard(onClick = {}, modifier = Modifier.fillMaxWidth(), enabled = false) { Text("Disabled card") }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun DarkTheme() = RisoTheme(colors = RisoThemeDefaults.darkColors) {
+    Column(
+        modifier = Modifier
+            .background(RisoTheme.colors.background)
+            .padding(RisoTheme.spacing.medium),
+        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+    ) {
+        RisoButton(onClick = {}, emphasis = RisoButtonEmphasis.Strong) { Text("Strong action") }
+        RisoButton(onClick = {}, enabled = false) { Text("Disabled action") }
+        RisoCheckboxRow(checked = true, onCheckedChange = {}) { Text("Checked") }
+        RisoSwitchRow(checked = false, onCheckedChange = {}) { Text("Off") }
+        RisoTextField(state = rememberTextFieldState("B3/S23"), label = "Rule")
+        RisoCard(onClick = {}, modifier = Modifier.fillMaxWidth()) { Text("Clickable card") }
+        RisoCard(onClick = {}, modifier = Modifier.fillMaxWidth(), enabled = false) { Text("Disabled card") }
+    }
 }
 
 @PreviewTest

@@ -11,8 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
@@ -34,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 
 // Clickable without ripple, since e-ink panels cannot animate feedback. Keyboard and D-pad focus draws a static ring
 // inside the bounds, so rectangular clips can't hide it. A control that draws its own outline passes its shape, so
@@ -187,7 +191,10 @@ private val MINIMUM_HALO_WIDTH = 1.dp
 
 internal fun RisoBorders.ringDepth(): Dp = ringWidth() + haloWidth()
 
-internal fun RisoBorders.outlineRingInset(outlineWidth: Dp): Dp = maxOf(a = outlineWidth, b = strong) + standard
+internal fun RisoBorders.outlineRingInset(outlineWidth: Dp): Dp {
+    val resolvedOutline = if (outlineWidth.isSpecified) outlineWidth else 0.dp
+    return (maxOf(a = resolvedOutline, b = strong) + standard).coerceAtLeast(0.dp)
+}
 
 // The widths of the ring's black band and of the white band inside it.
 private fun RisoBorders.ringWidth(): Dp = maxOf(a = strong, b = MINIMUM_RING_WIDTH)
@@ -215,13 +222,37 @@ internal fun Modifier.risoFocusRing(
     }
 }
 
-// Strokes the shape in a band of the given width that starts inset inside the bounds.
+// Strokes the shape in a band of the given width that starts inset inside the bounds. Rounded corners shrink
+// concentrically with the inset, matching Compose's border geometry so the ring clears padded content.
 private fun DrawScope.drawBand(shape: Shape, color: Color, inset: Float, width: Float) {
     val offset = inset + width / 2
     val bandSize = Size(width = size.width - offset * 2, height = size.height - offset * 2)
     if (bandSize.minDimension <= 0f) return
-    val outline = shape.createOutline(size = bandSize, layoutDirection = layoutDirection, density = this)
-    translate(left = offset, top = offset) {
-        drawOutline(outline = outline, color = color, style = Stroke(width = width))
+    val stroke = Stroke(width = width)
+    val full = shape.createOutline(size = size, layoutDirection = layoutDirection, density = this)
+    if (full is Outline.Rounded) {
+        val shrunk = full.roundRect.shrink(offset)
+        if (shrunk.width > 0f && shrunk.height > 0f) {
+            drawOutline(outline = Outline.Rounded(shrunk), color = color, style = stroke)
+        }
+    } else {
+        val outline = shape.createOutline(size = bandSize, layoutDirection = layoutDirection, density = this)
+        translate(left = offset, top = offset) {
+            drawOutline(outline = outline, color = color, style = stroke)
+        }
     }
 }
+
+private fun RoundRect.shrink(by: Float): RoundRect = RoundRect(
+    left = left + by,
+    top = top + by,
+    right = right - by,
+    bottom = bottom - by,
+    topLeftCornerRadius = topLeftCornerRadius.shrink(by),
+    topRightCornerRadius = topRightCornerRadius.shrink(by),
+    bottomRightCornerRadius = bottomRightCornerRadius.shrink(by),
+    bottomLeftCornerRadius = bottomLeftCornerRadius.shrink(by),
+)
+
+private fun CornerRadius.shrink(by: Float): CornerRadius =
+    CornerRadius(x = (x - by).coerceAtLeast(0f), y = (y - by).coerceAtLeast(0f))

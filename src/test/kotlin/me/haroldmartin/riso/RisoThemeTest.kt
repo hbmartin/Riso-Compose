@@ -2,7 +2,9 @@ package me.haroldmartin.riso
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.compositeOver
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,14 +21,24 @@ class RisoThemeTest {
     }
 
     @Test
-    fun darkContentAndDisabledColorsContrastWithBackgroundAndSurface() {
+    fun `dark content, disabled, and selection colors contrast with background and surface`() {
         val colors = RisoThemeDefaults.darkColors
+        assertNotEquals(colors.background, colors.surface)
 
         listOf(colors.background, colors.surface).forEach { background ->
             listOf(colors.content, colors.disabled, colors.outline).forEach { foreground ->
                 assertTrue(contrastRatio(foreground, background) >= MINIMUM_TEXT_CONTRAST)
             }
+            val selectionHighlight = colors.content.copy(alpha = 0.4f).compositeOver(background)
+            assertTrue(contrastRatio(colors.content, selectionHighlight) >= MINIMUM_TEXT_CONTRAST)
         }
+    }
+
+    @Test
+    fun `relativeLuminance handles sRGB and non-RGB colors`() {
+        assertEquals(0f, Color.Black.relativeLuminance(), 0.001f)
+        assertEquals(1f, Color.White.relativeLuminance(), 0.001f)
+        assertEquals(1f, Color.White.convert(ColorSpaces.CieLab).relativeLuminance(), 0.01f)
     }
 
     @Test

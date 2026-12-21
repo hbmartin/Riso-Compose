@@ -1,14 +1,20 @@
 # Riso Compose
 
 An Android Jetpack Compose design system for e-ink displays, published to Maven Central as
-`me.haroldmartin:riso-compose`. The library is the root Gradle project. Use the terms in `GLOSSARY.md`.
+`me.haroldmartin:riso-compose`. The library is the root Gradle project, and `:showcase` is the installable component
+showcase app. Use the terms in `GLOSSARY.md`.
 
 ## Commands
 
-- `./gradlew testDebugUnitTest`: unit tests, including the Compose UI tests, which run on Robolectric.
-- `./gradlew detektMain`: detekt 2 with `allRules = true`, compose-rules and hbmartin-detekt-rules. Must report zero
-  issues. `./gradlew detektDebug --auto-correct` fixes formatting (the option isn't accepted on `detektMain`).
-- `./gradlew lintDebug`: Android Lint with `abortOnError` and `warningsAsErrors`, no baseline.
+- `./gradlew testDebugUnitTest`: unit tests, including the Compose UI tests for both `:` and `:showcase`, which run on
+  Robolectric.
+- `./gradlew :showcase:assembleDebug`: builds the sideloadable showcase APK at
+  `showcase/build/outputs/apk/debug/showcase-debug.apk`.
+- `./gradlew detektMain`: detekt 2 with `allRules = true`, compose-rules and hbmartin-detekt-rules across both `:` and
+  `:showcase`. Must report zero issues. `./gradlew detektDebug --auto-correct` fixes formatting (the option isn't
+  accepted on `detektMain`).
+- `./gradlew lintDebug`: Android Lint with `abortOnError` and `warningsAsErrors`, no baseline, across both `:` and
+  `:showcase`.
 - `./gradlew releaseApiCheck` / `releaseApiDump`: checks or updates the committed public API dump in
   `api/riso-compose.api`. Run `releaseApiDump` and commit the result whenever the public API changes on purpose.
 - `./gradlew validateDebugScreenshotTest` / `updateDebugScreenshotTest`: Compose Preview Screenshot Testing. The
@@ -78,5 +84,5 @@ An Android Jetpack Compose design system for e-ink displays, published to Maven 
   Dismiss and confirm invoke their own callbacks. The caller owns visibility, selection and scrolling within
   each pane. Only the title and the buttons can receive unbounded height. Keep placement in `PickerLayout.kt`
   in start-relative pixels. Use `placeRelative` once. Use `RisoDialog` for a custom title, footer or layout.
-- String resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
+- Library string resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.
