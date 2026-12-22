@@ -301,7 +301,7 @@ class RisoFocusRingTest {
     }
 
     @Test
-    fun clickableCardRingFollowsFocusInLightModeAndWithNoBorder() {
+    fun clickableCardRingFollowsFocusInLightMode() {
         assertRingFollowsFocus(ring = INSET_RING) { modifier ->
             RisoCard(onClick = {}, modifier = modifier.width(140.dp)) {
                 Text("Details")
@@ -310,9 +310,16 @@ class RisoFocusRingTest {
     }
 
     @Test
-    fun clickableCardRingFollowsFocusWithZeroBorderWidth() {
-        assertRingFollowsFocus(ring = INSET_RING) { modifier ->
-            RisoCard(onClick = {}, modifier = modifier.width(140.dp), borderWidth = 0.dp) {
+    fun clickableCardRingFollowsFocusWithHairlineBorderWidth() {
+        assertRingFollowsFocus(
+            ring = INSET_RING,
+            beforeFocus = {
+                val pixels = composeRule.onNodeWithTag("control").pixels()
+                assertEquals("hairline outline", RisoThemeDefaults.colors.outline, pixels[pixels.width / 2, 0])
+                assertEquals("surface inside hairline", RisoThemeDefaults.colors.surface, pixels[pixels.width / 2, 1])
+            },
+        ) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.width(140.dp), borderWidth = Dp.Hairline) {
                 Text("Details")
             }
         }
@@ -320,7 +327,13 @@ class RisoFocusRingTest {
 
     @Test
     fun clickableCardRingFollowsFocusWithUnspecifiedBorderWidth() {
-        assertRingFollowsFocus(ring = INSET_RING) { modifier ->
+        assertRingFollowsFocus(
+            ring = INSET_RING,
+            beforeFocus = {
+                val pixels = composeRule.onNodeWithTag("control").pixels()
+                assertEquals("no outline", RisoThemeDefaults.colors.surface, pixels[pixels.width / 2, 0])
+            },
+        ) { modifier ->
             RisoCard(onClick = {}, modifier = modifier.width(140.dp), borderWidth = Dp.Unspecified) {
                 Text("Details")
             }
@@ -334,12 +347,50 @@ class RisoFocusRingTest {
     @Test
     fun clickableCardRingClearsFillingContentInsideLargeCutCorners() = checkFilledCardRing(CutCornerShape(32.dp))
 
-    // The text fills the card, so its corners reach as far into the card's corners as the default padding lets them.
-    private fun checkFilledCardRing(shape: CornerBasedShape) {
-        shapes.value = RisoShapes(surface = shape)
-        assertRingFollowsFocus(ring = INSET_RING) { modifier ->
+    @Test
+    fun clickableCardRingClearsFillingContentInsideFixedCircleShape() = checkFilledCardRing(CircleShape)
+
+    @Test
+    fun clickableCardRingClearsFillingContentInsideClampedHugeCorners() =
+        checkFilledCardRing(RoundedCornerShape(1000.dp))
+
+    @Test
+    fun clickableCardRingClearsFillingContentInsideLargeCutCornersWithThickOutline() {
+        checkFilledCardRing(shape = CutCornerShape(32.dp), borderWidth = 8.dp, ring = Ring(inset = 9.dp))
+    }
+
+    @Test
+    fun clickableCardCutCornerBandsMeetFlushWithNoGap() {
+        shapes.value = RisoShapes(surface = CutCornerShape(32.dp))
+        val focus = showFocusable(host = Color.White) { modifier ->
             RisoCard(onClick = {}, modifier = modifier.size(160.dp)) {
-                Text("Details", modifier = Modifier.fillMaxSize())
+                Text("Details", modifier = Modifier.fillMaxSize().background(Color.Gray))
+            }
+        }
+        focus.focusControl()
+        val focused = composeRule.onNodeWithTag("control").pixels()
+        // Walk inward along the top-left 45-degree diagonal across the black band into the white halo.
+        val diagonal = (64..86).map { coord -> focused[coord, coord] }
+        val lastBlack = diagonal.indexOfLast { pixel -> contrastRatio(pixel, Color.Black) < BAND_COLOR_TOLERANCE }
+        val firstWhiteAfterBlack = diagonal.drop(lastBlack + 1)
+            .indexOfFirst { pixel -> contrastRatio(pixel, Color.White) < BAND_COLOR_TOLERANCE }
+        assertTrue("black band missing on cut diagonal", lastBlack >= 0)
+        assertTrue(
+            "expected flush transition from black to white on cut diagonal, gap=$firstWhiteAfterBlack",
+            firstWhiteAfterBlack in 0..1,
+        )
+    }
+
+    // The gray fill covers the whole padded box so either band (black or white halo) registers a diff if it encroaches.
+    private fun checkFilledCardRing(
+        shape: CornerBasedShape,
+        borderWidth: Dp = RisoThemeDefaults.borders.standard,
+        ring: Ring = INSET_RING,
+    ) {
+        shapes.value = RisoShapes(surface = shape)
+        assertRingFollowsFocus(ring = ring) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(160.dp), borderWidth = borderWidth) {
+                Text("Details", modifier = Modifier.fillMaxSize().background(Color.Gray))
             }
         }
     }
@@ -658,6 +709,7 @@ class RisoFocusRingTest {
             .filter { text -> text.config.contains(SemanticsProperties.Text) }
             .map { text -> text.boundsInRoot.translate(-origin).roundToIntRect() }
             .forEach { bounds ->
+                assertTrue("text bounds are empty at $bounds", bounds.width > 0 && bounds.height > 0)
                 val changed = (bounds.left until bounds.right).sumOf { x ->
                     (bounds.top until bounds.bottom).count { y -> focused[x, y] != unfocused[x, y] }
                 }

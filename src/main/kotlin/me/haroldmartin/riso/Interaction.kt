@@ -3,9 +3,8 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
-import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.AbsoluteCutCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,9 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
-import kotlin.math.ceil
-import kotlin.math.sqrt
+import androidx.compose.ui.unit.max
 
 // Clickable without ripple, since e-ink panels cannot animate feedback. Keyboard and D-pad focus draws a static ring
 // inside the bounds, so rectangular clips can't hide it. A control that draws its own outline passes its shape, so
@@ -193,36 +190,16 @@ private class RingSpaceNode(initial: RingSpaceElement) :
 
 private val MINIMUM_RING_WIDTH = 2.dp
 private val MINIMUM_HALO_WIDTH = 1.dp
-private const val HALF = 0.5f
-private val HALF_DIAGONAL = sqrt(HALF)
 
 internal fun RisoBorders.ringDepth(): Dp = ringWidth() + haloWidth()
 
-internal fun RisoBorders.outlineRingInset(outlineWidth: Dp): Dp {
-    val resolvedOutline = if (outlineWidth.isSpecified) outlineWidth else 0.dp
-    return (maxOf(a = resolvedOutline, b = strong) + standard).coerceAtLeast(0.dp)
-}
-
-// The padding that keeps the corners of rectangular content clear of the ring inside an outlined shape. The ring's
-// inner edge is an arc in a rounded corner and a diagonal in a cut one, so larger corners need more room. Percentage
-// corners resolve to zero here, because the control's size isn't known before layout.
-internal fun RisoBorders.ringClearance(shape: CornerBasedShape, outlineWidth: Dp, density: Density): Dp =
-    with(density) {
-        val corner = listOf(shape.topStart, shape.topEnd, shape.bottomEnd, shape.bottomStart)
-            .maxOf { size -> size.toPx(shapeSize = Size.Zero, density = density) }
-        val depth = (outlineRingInset(outlineWidth) + ringDepth()).toPx()
-        val halo = haloWidth().toPx()
-        val cornerClearance = when (shape) {
-            is RoundedCornerShape, is AbsoluteRoundedCornerShape -> corner - (corner - depth) * HALF_DIAGONAL
-            else -> corner * HALF + depth + halo * (HALF_DIAGONAL - HALF)
-        }
-        ceil(maxOf(a = depth, b = cornerClearance)).toDp()
-    }
+internal fun RisoBorders.outlineRingInset(outlineWidth: Dp): Dp =
+    max(a = outlineWidth.nonNegativeFinite(), b = strong.nonNegativeFinite()) + standard.nonNegativeFinite()
 
 // The widths of the ring's black band and of the white band inside it.
-private fun RisoBorders.ringWidth(): Dp = maxOf(a = strong, b = MINIMUM_RING_WIDTH)
+private fun RisoBorders.ringWidth(): Dp = max(a = strong.nonNegativeFinite(), b = MINIMUM_RING_WIDTH)
 
-private fun RisoBorders.haloWidth(): Dp = maxOf(a = standard, b = MINIMUM_HALO_WIDTH)
+internal fun RisoBorders.haloWidth(): Dp = max(a = standard.nonNegativeFinite(), b = MINIMUM_HALO_WIDTH)
 
 // The ring reads focus while drawing. The control keeps the state across changes to its decoration.
 @Composable
@@ -245,23 +222,32 @@ internal fun Modifier.risoFocusRing(
     }
 }
 
-// Strokes the shape in a band of the given width that starts inset inside the bounds. Rounded corners shrink
-// concentrically with the inset, matching Compose's border geometry so the ring clears padded content.
+// Strokes the shape in a band of the given width that starts inset inside the bounds. Rounded and cut corners shrink
+// concentrically with the inset so the black and white bands stay flush and clear padded content.
 private fun DrawScope.drawBand(shape: Shape, color: Color, inset: Float, width: Float) {
     val offset = inset + width / 2
     val bandSize = Size(width = size.width - offset * 2, height = size.height - offset * 2)
-    if (bandSize.minDimension <= 0f) return
+    val isDrawable = offset.isFinite() && width.isFinite() && width > 0f && bandSize.minDimension > 0f
+    if (!isDrawable) return
     val stroke = Stroke(width = width)
     val full = shape.createOutline(size = size, layoutDirection = layoutDirection, density = this)
-    if (full is Outline.Rounded) {
-        val shrunk = full.roundRect.shrink(offset)
-        if (shrunk.width > 0f && shrunk.height > 0f) {
-            drawOutline(outline = Outline.Rounded(shrunk), color = color, style = stroke)
+    when {
+        full is Outline.Rounded -> {
+            val shrunk = full.roundRect.shrink(offset)
+            if (shrunk.width > 0f && shrunk.height > 0f) {
+                drawOutline(outline = Outline.Rounded(shrunk), color = color, style = stroke)
+            }
         }
-    } else {
-        val outline = shape.createOutline(size = bandSize, layoutDirection = layoutDirection, density = this)
-        translate(left = offset, top = offset) {
-            drawOutline(outline = outline, color = color, style = stroke)
+
+        shape is CutCornerShape || shape is AbsoluteCutCornerShape -> {
+            drawCutBand(shape = shape, color = color, offset = offset, stroke = stroke)
+        }
+
+        else -> {
+            val outline = shape.createOutline(size = bandSize, layoutDirection = layoutDirection, density = this)
+            translate(left = offset, top = offset) {
+                drawOutline(outline = outline, color = color, style = stroke)
+            }
         }
     }
 }

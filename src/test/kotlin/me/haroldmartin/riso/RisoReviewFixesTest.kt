@@ -479,7 +479,7 @@ class RisoReviewFixesTest {
     fun disclosureRowInheritsInvertedSurfaceContentColor() {
         composeRule.setContent {
             RisoTheme {
-                RisoSurface(backgroundColor = Color.Black, contentColor = Color.White, borderWidth = 0.dp) {
+                RisoSurface(backgroundColor = Color.Black, contentColor = Color.White, borderWidth = Dp.Unspecified) {
                     RisoDisclosureRow(
                         expanded = false,
                         onExpandedChange = {},
