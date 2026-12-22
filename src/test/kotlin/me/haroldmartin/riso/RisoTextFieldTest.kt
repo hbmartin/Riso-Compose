@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -21,12 +24,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -531,5 +540,63 @@ class RisoTextFieldTest {
         val supportingTop = (supporting.positionInRoot - field.positionInRoot).y.roundToInt()
         assertTrue("supporting text starts at ${supportingTop}px, in the input", supportingTop >= inputHeight)
         assertEquals("field height", supportingTop + supporting.size.height, field.size.height)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun textFieldClearsFocusRingInsideLargeCutCorners() = checkLargeCornerClearance(CutCornerShape(12.dp))
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xxxhdpi")
+    fun textFieldClearsFocusRingInsideLargeRoundedCorners() = checkLargeCornerClearance(RoundedCornerShape(24.dp))
+
+    private fun checkLargeCornerClearance(shape: CornerBasedShape) {
+        lateinit var inputModeManager: InputModeManager
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            RisoTheme(shapes = RisoShapes(control = shape)) {
+                RisoTextField(
+                    state = rememberTextFieldState("First line\nSecond line\nThird line"),
+                    modifier = Modifier.width(200.dp).testTag("field"),
+                    isError = true,
+                    showFallbackError = false,
+                )
+            }
+        }
+
+        val field = composeRule.onNodeWithTag("field")
+        val clearancePx = RisoThemeDefaults.borders.ringClearancePx(
+            shape = shape,
+            outlineWidth = RisoThemeDefaults.borders.strong,
+            density = composeRule.density,
+            maxBoundPx = with(composeRule.density) { 200.dp.toPx() },
+        )
+        val smallPx = with(composeRule.density) { RisoThemeDefaults.spacing.small.roundToPx() }
+        assertTrue("expected corner clearance ($clearancePx) > spacing.small ($smallPx)", clearancePx > smallPx)
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+            assertTrue(getLayout(layouts))
+        }
+        val glyphSpacePx = with(composeRule.density) {
+            (RisoThemeDefaults.layout.glyphSize + RisoThemeDefaults.spacing.small).roundToPx()
+        }
+        val fieldWidth = field.fetchSemanticsNode().size.width
+        assertEquals("text width inside cleared input box", fieldWidth - clearancePx * 2 - glyphSpacePx, layouts.single().size.width)
+
+        composeRule.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
+        field.requestFocus().assertIsFocused()
+        val focused = field.captureToImage().toPixelMap()
+        // Focus ring black band (3dp..5dp) and white halo (5dp..6dp) draw cleanly at mid-edges, while interior
+        // corners stay surface-white.
+        val blackDepth = with(composeRule.density) { 4.dp.roundToPx() }
+        val whiteDepth = with(composeRule.density) { 5.dp.roundToPx() }
+        assertTrue(contrastRatio(focused[focused.width / 2, blackDepth], Color.Black) < 1.2f)
+        assertTrue(contrastRatio(focused[focused.width / 2, whiteDepth], Color.White) < 1.2f)
+        assertEquals(Color.White, focused[focused.width - 1 - clearancePx, clearancePx])
+        assertEquals(Color.White, focused[clearancePx, focused.height - 1 - clearancePx])
+        assertEquals(Color.White, focused[focused.width - 1 - clearancePx, focused.height - 1 - clearancePx])
     }
 }

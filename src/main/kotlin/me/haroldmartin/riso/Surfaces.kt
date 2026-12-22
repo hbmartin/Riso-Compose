@@ -15,10 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 
 /**
  * An opaque, outlined container with no elevation or shadow. Text and glyphs inside it default to [contentColor].
@@ -29,7 +29,8 @@ import androidx.compose.ui.unit.dp
  * @param contentColor The default color of text and glyphs inside the surface. Change it along with [backgroundColor]
  * so the content stays legible.
  * @param borderColor The outline color.
- * @param borderWidth The outline width.
+ * @param borderWidth The outline width. Pass [Dp.Hairline] (`0.dp`) for a 1px outline, or [Dp.Unspecified] to omit
+ * the outline.
  * @param content The surface's content.
  */
 @Composable
@@ -59,7 +60,8 @@ public fun RisoSurface(
  * A [RisoSurface] with the default surface colors and shape.
  *
  * @param modifier The modifier applied to the card.
- * @param borderWidth The outline width.
+ * @param borderWidth The outline width. Pass [Dp.Hairline] (`0.dp`) for a 1px outline, or [Dp.Unspecified] to omit
+ * the outline.
  * @param content The card's content.
  */
 @Composable
@@ -88,10 +90,12 @@ public fun RisoCard(
  * @param onClick Called when the card is clicked.
  * @param modifier The modifier applied to the card.
  * @param enabled Whether the card itself can be clicked.
- * @param borderWidth The outline width. Pass `0.dp` or [Dp.Unspecified] to omit the outline.
- * @param contentPadding The padding around [content]. Defaults to at least [RisoSpacing.medium] and enough room for
- * the outline and focus ring, including where [RisoShapes.surface] has large corners of a fixed size. Corners sized as
- * a percentage don't add to it, so pass more padding if the ring touches content near them.
+ * @param borderWidth The outline width. Pass [Dp.Hairline] (`0.dp`) for a 1px outline, or [Dp.Unspecified] to omit
+ * the outline. The focus ring stays inset from the card's shape even when the outline is omitted.
+ * @param contentPadding The padding around [content], or `null` for the default. Defaults to at least
+ * [RisoSpacing.medium] and enough room on all four sides for the outline and focus ring, clamped to the card's bounded
+ * size when [RisoShapes.surface] has large fixed corners. Percentage corners add clearance when both axes have fixed
+ * sizes; on wrap-content or unbounded cards, pass explicit padding if the ring touches content near them.
  * @param content The card's content.
  */
 @Composable
@@ -101,22 +105,22 @@ public fun RisoCard(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     borderWidth: Dp = RisoTheme.borders.standard,
-    contentPadding: PaddingValues = PaddingValues(
-        maxOf(
-            a = RisoTheme.spacing.medium,
-            b = RisoTheme.borders.ringClearance(
-                shape = RisoTheme.shapes.surface,
-                outlineWidth = borderWidth,
-                density = LocalDensity.current,
-            ),
-        ),
-    ),
+    contentPadding: PaddingValues? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = RisoTheme.colors
     val shape = RisoTheme.shapes.surface
     val touchTarget = RisoTheme.layout.minimumTouchTarget
     val outlineColor = if (enabled) colors.outline else colors.disabled
+    val paddingModifier = if (contentPadding != null) {
+        Modifier.padding(contentPadding)
+    } else {
+        Modifier.ringClearancePadding(
+            minimumPadding = RisoTheme.spacing.medium,
+            shape = shape,
+            outlineWidth = borderWidth,
+        )
+    }
     SurfaceContent(
         modifier = modifier
             .sizeIn(minWidth = touchTarget, minHeight = touchTarget)
@@ -131,17 +135,22 @@ public fun RisoCard(
                 shape = shape,
                 fill = colors.surface,
                 outline = outlineColor,
-                // Dp.Hairline equals 0.dp and would draw a 1px outline.
-                borderWidth = if (borderWidth > 0.dp) borderWidth else Dp.Unspecified,
+                borderWidth = borderWidth,
             )
-            .padding(contentPadding),
+            .then(paddingModifier),
         contentColor = if (enabled) colors.content else colors.disabled,
         content = content,
     )
 }
 
-private fun Modifier.surfaceStyle(shape: Shape, fill: Color, outline: Color, borderWidth: Dp): Modifier =
-    clip(shape).background(fill).border(borderWidth, outline, shape)
+private fun Modifier.surfaceStyle(shape: Shape, fill: Color, outline: Color, borderWidth: Dp): Modifier {
+    val outlined = if (borderWidth.isSpecified && borderWidth >= 0.dp) {
+        Modifier.border(borderWidth, outline, shape)
+    } else {
+        Modifier
+    }
+    return clip(shape).background(fill).then(outlined)
+}
 
 @Composable
 private fun SurfaceContent(

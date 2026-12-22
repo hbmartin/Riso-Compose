@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.AbsoluteCutCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
@@ -55,8 +57,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -301,7 +307,7 @@ class RisoFocusRingTest {
     }
 
     @Test
-    fun clickableCardRingFollowsFocusInLightModeAndWithNoBorder() {
+    fun clickableCardRingFollowsFocusInLightMode() {
         assertRingFollowsFocus(ring = INSET_RING) { modifier ->
             RisoCard(onClick = {}, modifier = modifier.width(140.dp)) {
                 Text("Details")
@@ -310,9 +316,16 @@ class RisoFocusRingTest {
     }
 
     @Test
-    fun clickableCardRingFollowsFocusWithZeroBorderWidth() {
-        assertRingFollowsFocus(ring = INSET_RING) { modifier ->
-            RisoCard(onClick = {}, modifier = modifier.width(140.dp), borderWidth = 0.dp) {
+    fun clickableCardRingFollowsFocusWithHairlineBorderWidth() {
+        assertRingFollowsFocus(
+            ring = INSET_RING,
+            beforeFocus = {
+                val pixels = composeRule.onNodeWithTag("control").pixels()
+                assertEquals("hairline outline", RisoThemeDefaults.colors.outline, pixels[pixels.width / 2, 0])
+                assertEquals("surface inside hairline", RisoThemeDefaults.colors.surface, pixels[pixels.width / 2, 1])
+            },
+        ) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.width(140.dp), borderWidth = Dp.Hairline) {
                 Text("Details")
             }
         }
@@ -320,7 +333,13 @@ class RisoFocusRingTest {
 
     @Test
     fun clickableCardRingFollowsFocusWithUnspecifiedBorderWidth() {
-        assertRingFollowsFocus(ring = INSET_RING) { modifier ->
+        assertRingFollowsFocus(
+            ring = INSET_RING,
+            beforeFocus = {
+                val pixels = composeRule.onNodeWithTag("control").pixels()
+                assertEquals("no outline", RisoThemeDefaults.colors.surface, pixels[pixels.width / 2, 0])
+            },
+        ) { modifier ->
             RisoCard(onClick = {}, modifier = modifier.width(140.dp), borderWidth = Dp.Unspecified) {
                 Text("Details")
             }
@@ -334,12 +353,215 @@ class RisoFocusRingTest {
     @Test
     fun clickableCardRingClearsFillingContentInsideLargeCutCorners() = checkFilledCardRing(CutCornerShape(32.dp))
 
-    // The text fills the card, so its corners reach as far into the card's corners as the default padding lets them.
-    private fun checkFilledCardRing(shape: CornerBasedShape) {
-        shapes.value = RisoShapes(surface = shape)
-        assertRingFollowsFocus(ring = INSET_RING) { modifier ->
+    @Test
+    fun clickableCardRingClearsFillingContentInsideFixedCircleShape() = checkFilledCardRing(CircleShape)
+
+    @Test
+    fun clickableCardRingClearsFillingContentInsideClampedHugeCorners() =
+        checkFilledCardRing(RoundedCornerShape(1000.dp))
+
+    @Test
+    fun clickableCardRingClearsFillingContentInsideLargeCutCornersWithThickOutline() {
+        checkFilledCardRing(shape = CutCornerShape(32.dp), borderWidth = 8.dp, ring = Ring(inset = 9.dp))
+    }
+
+    @Test
+    fun clickableCardCutCornerBandsMeetFlushWithNoGap() {
+        shapes.value = RisoShapes(surface = CutCornerShape(32.dp))
+        val focus = showFocusable(host = Color.White) { modifier ->
             RisoCard(onClick = {}, modifier = modifier.size(160.dp)) {
-                Text("Details", modifier = Modifier.fillMaxSize())
+                Text("Details", modifier = Modifier.fillMaxSize().background(Color.Gray))
+            }
+        }
+        focus.focusControl()
+        val focused = composeRule.onNodeWithTag("control").pixels()
+        // Walk inward along the top-left 45-degree diagonal across the black band into the white halo.
+        val diagonal = (64..86).map { coord -> focused[coord, coord] }
+        val lastBlack = diagonal.indexOfLast { pixel -> contrastRatio(pixel, Color.Black) < BAND_COLOR_TOLERANCE }
+        val firstWhiteAfterBlack = diagonal.drop(lastBlack + 1)
+            .indexOfFirst { pixel -> contrastRatio(pixel, Color.White) < BAND_COLOR_TOLERANCE }
+        assertTrue("black band missing on cut diagonal", lastBlack >= 0)
+        assertTrue(
+            "expected flush transition from black to white on cut diagonal, gap=$firstWhiteAfterBlack",
+            firstWhiteAfterBlack in 0..1,
+        )
+    }
+
+    @Test
+    fun clickableCardTinyCutCornerWithThickOutlinePreservesOutlineAndBands() {
+        shapes.value = RisoShapes(surface = CutCornerShape(2.dp))
+        colors.value = RisoColors(outline = Color.Blue)
+        val ring = Ring(inset = 9.dp)
+        assertRingFollowsFocus(ring = ring) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(width = 140.dp, height = 96.dp), borderWidth = 8.dp) {
+                Text("Details")
+            }
+        }
+    }
+
+    @Test
+    fun clickableCardCutCornerDiamondStaysConcentricAndFlush() {
+        shapes.value = RisoShapes(surface = CutCornerShape(percent = 50))
+        val focus = showFocusable(host = Color.White) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(120.dp)) {
+                Box(modifier = Modifier.fillMaxSize().background(Color.Gray))
+            }
+        }
+        focus.focusControl()
+        val focused = composeRule.onNodeWithTag("control").pixels()
+        // Walk from the top diamond apex straight downward into the black band, white halo, and gray interior.
+        val centerX = focused.width / 2
+        val column = (0 until focused.height / 2).map { y -> focused[centerX, y] }
+        val firstBlack = column.indexOfFirst { pixel -> contrastRatio(pixel, Color.Black) < BAND_COLOR_TOLERANCE }
+        // First black pixel is the card's 1dp outline; look past the surface gap for the focus ring's black band.
+        val ringBlackStart = column.drop(firstBlack + 12)
+            .indexOfFirst { pixel -> contrastRatio(pixel, Color.Black) < BAND_COLOR_TOLERANCE }
+            .let { idx -> if (idx >= 0) firstBlack + 12 + idx else -1 }
+        assertTrue("diamond focus ring black band missing at top apex", ringBlackStart >= 0)
+        val ringBlackEnd = column.drop(ringBlackStart)
+            .indexOfFirst { pixel -> contrastRatio(pixel, Color.Black) >= BAND_COLOR_TOLERANCE }
+            .let { idx -> if (idx >= 0) ringBlackStart + idx - 1 else -1 }
+        val firstWhiteAfterBlack = column.drop(ringBlackEnd + 1)
+            .indexOfFirst { pixel -> contrastRatio(pixel, Color.White) < BAND_COLOR_TOLERANCE }
+        assertTrue(
+            "expected flush diamond black-to-white transition, gap=$firstWhiteAfterBlack",
+            firstWhiteAfterBlack in 0..1,
+        )
+    }
+
+    @Test
+    fun clickableCardCutCornerMirrorsRtl() {
+        val rtlCut = CutCornerShape(topStart = 32.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
+        val cornerDepth = with(composeRule.density) { 4.dp.roundToPx() }
+        val cutPixels = renderRtlFocusedCard(rtlCut)
+        assertTrue(
+            "CutCornerShape top-left stays square in RTL",
+            contrastRatio(cutPixels[cornerDepth, cornerDepth], Color.Black) < BAND_COLOR_TOLERANCE,
+        )
+        assertTrue(
+            "CutCornerShape top-right is cut in RTL",
+            contrastRatio(cutPixels[cutPixels.width - 1 - cornerDepth, cornerDepth], Color.White) < BAND_COLOR_TOLERANCE,
+        )
+    }
+
+    @Test
+    fun clickableCardAbsoluteCutCornerDoesNotMirrorRtl() {
+        val rtlAbsolute = AbsoluteCutCornerShape(topLeft = 32.dp, topRight = 0.dp, bottomRight = 0.dp, bottomLeft = 0.dp)
+        val cornerDepth = with(composeRule.density) { 4.dp.roundToPx() }
+        val absolutePixels = renderRtlFocusedCard(rtlAbsolute)
+        assertTrue(
+            "AbsoluteCutCornerShape top-left stays cut in RTL",
+            contrastRatio(absolutePixels[cornerDepth, cornerDepth], Color.White) < BAND_COLOR_TOLERANCE,
+        )
+        assertTrue(
+            "AbsoluteCutCornerShape top-right stays square in RTL",
+            contrastRatio(
+                absolutePixels[absolutePixels.width - 1 - cornerDepth, cornerDepth],
+                Color.Black,
+            ) < BAND_COLOR_TOLERANCE,
+        )
+    }
+
+    private fun renderRtlFocusedCard(shape: CornerBasedShape): PixelMap {
+        lateinit var inputModeManager: InputModeManager
+        val requester = FocusRequester()
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                RisoTheme(shapes = RisoShapes(surface = shape)) {
+                    Box(modifier = Modifier.background(Color.White).padding(FRAME_PADDING)) {
+                        RisoCard(
+                            onClick = {},
+                            modifier = Modifier.size(160.dp).focusRequester(requester).testTag("rtlCard"),
+                        ) {
+                            Text("RTL")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            inputModeManager.requestInputMode(InputMode.Keyboard)
+            requester.requestFocus()
+        }
+        return composeRule.onNodeWithTag("rtlCard").assertIsFocused().pixels()
+    }
+
+    @Test
+    fun clickableCardCutCornerDiagonalHasNoBackgroundSeamOnRedSurface() {
+        colors.value = RisoColors(surface = Color.Red)
+        shapes.value = RisoShapes(surface = CutCornerShape(32.dp))
+        val focus = showFocusable(host = Color.White) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(160.dp)) {
+                Box(modifier = Modifier.fillMaxSize())
+            }
+        }
+        focus.focusControl()
+        val focused = composeRule.onNodeWithTag("control").pixels()
+        val diagonal = (60..92).map { coord -> focused[coord, coord] }
+        val lastBlack = diagonal.indexOfLast { pixel -> contrastRatio(pixel, Color.Black) < BAND_COLOR_TOLERANCE }
+        val firstWhite = diagonal.drop(lastBlack + 1)
+            .indexOfFirst { pixel -> contrastRatio(pixel, Color.White) < BAND_COLOR_TOLERANCE }
+            .let { idx -> if (idx >= 0) lastBlack + 1 + idx else -1 }
+        assertTrue("expected both black and white bands on red cut diagonal", lastBlack >= 0 && firstWhite > lastBlack)
+        for (index in lastBlack..firstWhite) {
+            val pixel = diagonal[index]
+            val chroma = maxOf(abs(pixel.red - pixel.green), abs(pixel.green - pixel.blue))
+            assertTrue("red surface bled into black/white seam at index $index: $pixel", chroma < 0.05f)
+        }
+    }
+
+    @Test
+    fun genericHexagonShapeDrawsConcentricFocusRing() {
+        val hexagon = GenericShape { size, _ ->
+            val centerX = size.width / 2f
+            val centerY = size.height / 2f
+            val radius = minOf(centerX, centerY)
+            for (index in 0 until 6) {
+                val angle = (PI / 3.0 * index - PI / 6.0).toFloat()
+                val x = centerX + radius * cos(angle)
+                val y = centerY + radius * sin(angle)
+                if (index == 0) moveTo(x, y) else lineTo(x, y)
+            }
+            close()
+        }
+        val focus = showFocusable(host = Color.White) { modifier ->
+            Box(
+                modifier = modifier
+                    .size(120.dp)
+                    .risoClickable(outline = hexagon, outlineWidth = 1.dp, onClick = {})
+                    .clip(hexagon)
+                    .background(Color.Gray)
+                    .border(1.dp, Color.Black, hexagon),
+            )
+        }
+        val unfocused = composeRule.onNodeWithTag("control").pixels()
+        focus.focusControl()
+        val focused = composeRule.onNodeWithTag("control").pixels()
+        // Check horizontal middle (vertical hexagon walls at x = center ± radius * cos(30°)) and top apex.
+        val centerX = focused.width / 2
+        val topColumn = (0 until focused.height / 2).map { y -> focused[centerX, y] }
+        val ringBlack = topColumn.drop(14)
+            .indexOfFirst { pixel -> contrastRatio(pixel, Color.Black) < BAND_COLOR_TOLERANCE }
+            .let { idx -> if (idx >= 0) 14 + idx else -1 }
+        val ringWhite = topColumn.drop(ringBlack + 1)
+            .indexOfFirst { pixel -> contrastRatio(pixel, Color.White) < BAND_COLOR_TOLERANCE }
+        assertTrue("hexagon top apex missing black ring band", ringBlack >= 0)
+        assertTrue("hexagon top apex missing white halo band", ringWhite >= 0)
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        assertTrue(unfocused.buffer.contentEquals(composeRule.onNodeWithTag("control").pixels().buffer))
+    }
+
+    // The gray fill covers the whole padded box so either band (black or white halo) registers a diff if it encroaches.
+    private fun checkFilledCardRing(
+        shape: CornerBasedShape,
+        borderWidth: Dp = RisoThemeDefaults.borders.standard,
+        ring: Ring = INSET_RING,
+    ) {
+        shapes.value = RisoShapes(surface = shape)
+        assertRingFollowsFocus(ring = ring) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(160.dp), borderWidth = borderWidth) {
+                Text("Details", modifier = Modifier.fillMaxSize().background(Color.Gray))
             }
         }
     }
@@ -658,6 +880,7 @@ class RisoFocusRingTest {
             .filter { text -> text.config.contains(SemanticsProperties.Text) }
             .map { text -> text.boundsInRoot.translate(-origin).roundToIntRect() }
             .forEach { bounds ->
+                assertTrue("text bounds are empty at $bounds", bounds.width > 0 && bounds.height > 0)
                 val changed = (bounds.left until bounds.right).sumOf { x ->
                     (bounds.top until bounds.bottom).count { y -> focused[x, y] != unfocused[x, y] }
                 }

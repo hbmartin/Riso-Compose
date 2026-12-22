@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -28,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -194,7 +194,7 @@ private fun TextFieldDecoration(
 @Composable
 private fun InputBox(
     border: BorderStroke,
-    shape: Shape,
+    shape: CornerBasedShape,
     glyphColor: Color?,
     isFocused: () -> Boolean,
     innerTextField: @Composable () -> Unit,
@@ -208,7 +208,11 @@ private fun InputBox(
             .clip(shape)
             .background(RisoTheme.colors.surface)
             .border(border = border, shape = shape)
-            .padding(RisoTheme.spacing.small),
+            .ringClearancePadding(
+                minimumPadding = RisoTheme.spacing.small,
+                shape = shape,
+                outlineWidth = RisoTheme.borders.strong,
+            ),
         contentAlignment = Alignment.CenterStart,
     ) {
         // The editor comes first, so adding or removing the glyph after it never recreates it. Filling the bounded

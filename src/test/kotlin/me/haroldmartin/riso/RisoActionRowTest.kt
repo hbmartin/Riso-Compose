@@ -60,6 +60,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -310,7 +311,7 @@ class RisoActionRowTest {
                     RisoSurface(
                         backgroundColor = Color.Black,
                         contentColor = Color.White,
-                        borderWidth = 0.dp,
+                        borderWidth = Dp.Unspecified,
                     ) {
                         RisoActionRow(onClick = {}, modifier = Modifier.width(200.dp).testTag("inverted")) {
                             Text("Pattern")

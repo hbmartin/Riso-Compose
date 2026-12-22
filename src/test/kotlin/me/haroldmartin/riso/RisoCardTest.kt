@@ -2,11 +2,14 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,6 +23,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -36,6 +40,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isNotFocusable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -51,9 +56,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
@@ -179,24 +186,34 @@ class RisoCardTest {
     }
 
     @Test
-    fun passiveSurfacesDrawAHairlineOutline() {
+    @Config(qualifiers = "xxxhdpi")
+    fun surfacesDrawAOnePixelHairlineOutline() {
         composeRule.setContent {
             RisoTheme {
                 Column {
                     RisoSurface(modifier = Modifier.testTag("surface"), borderWidth = Dp.Hairline) {
                         Box(Modifier.size(48.dp))
                     }
-                    RisoCard(modifier = Modifier.testTag("card"), borderWidth = Dp.Hairline) {
+                    RisoCard(modifier = Modifier.testTag("passive"), borderWidth = Dp.Hairline) {
                         Box(Modifier.size(48.dp))
+                    }
+                    RisoCard(onClick = {}, modifier = Modifier.testTag("clickable"), borderWidth = Dp.Hairline) {
+                        Box(Modifier.size(48.dp))
+                    }
+                    RisoTheme(borders = RisoBorders(standard = Dp.Hairline)) {
+                        RisoCard(onClick = {}, modifier = Modifier.testTag("themedHairline")) {
+                            Box(Modifier.size(48.dp))
+                        }
                     }
                 }
             }
         }
 
-        listOf("surface", "card").forEach { tag ->
+        // At xxxhdpi (4px/dp), a 1px hairline occupies row 0 only while row 1 is surface fill.
+        listOf("surface", "passive", "clickable", "themedHairline").forEach { tag ->
             val pixels = composeRule.onNodeWithTag(tag).captureToImage().toPixelMap()
-            assertEquals("$tag outline", RisoThemeDefaults.colors.outline, pixels[pixels.width / 2, 0])
-            assertEquals("$tag fill", RisoThemeDefaults.colors.surface, pixels[pixels.width / 2, 2])
+            assertEquals("$tag hairline outline", RisoThemeDefaults.colors.outline, pixels[pixels.width / 2, 0])
+            assertEquals("$tag surface inside hairline", RisoThemeDefaults.colors.surface, pixels[pixels.width / 2, 1])
         }
     }
 
@@ -222,19 +239,31 @@ class RisoCardTest {
                     ) {
                         Box(Modifier.size(1.dp))
                     }
+                    RisoSurface(
+                        modifier = Modifier.testTag("unspecifiedSurface"),
+                        borderWidth = Dp.Unspecified,
+                    ) {
+                        Box(Modifier.size(48.dp))
+                    }
+                    RisoCard(
+                        modifier = Modifier.testTag("unspecifiedPassive"),
+                        borderWidth = Dp.Unspecified,
+                    ) {
+                        Box(Modifier.size(48.dp))
+                    }
                     RisoCard(
                         onClick = {},
-                        modifier = Modifier.testTag("unspecifiedBorder"),
+                        modifier = Modifier.testTag("unspecifiedClickable"),
                         borderWidth = Dp.Unspecified,
                     ) {
                         Text("Unspecified border")
                     }
                     RisoCard(
                         onClick = {},
-                        modifier = Modifier.testTag("noBorder"),
-                        borderWidth = 0.dp,
+                        modifier = Modifier.testTag("negativeBorder"),
+                        borderWidth = (-2).dp,
                     ) {
-                        Text("No border")
+                        Text("Negative border")
                     }
                     RisoCard(
                         onClick = {},
@@ -250,16 +279,128 @@ class RisoCardTest {
 
         val layouts = mutableListOf<TextLayoutResult>()
         composeRule.onNodeWithTag("compactLabel", useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                assertTrue(getLayout(layouts))
+            }
         assertFalse("compact clickable card clipped body text", layouts.single().didOverflowHeight)
 
         composeRule.onNodeWithTag("minTarget").assertWidthIsAtLeast(64.dp).assertHeightIsAtLeast(64.dp)
-        composeRule.onNodeWithTag("unspecifiedBorder").assertWidthIsAtLeast(64.dp)
+        composeRule.onNodeWithTag("unspecifiedClickable").assertWidthIsAtLeast(64.dp)
 
-        val noBorderPixels = composeRule.onNodeWithTag("noBorder").captureToImage().toPixelMap()
-        assertEquals(Color.White, noBorderPixels[noBorderPixels.width / 2, 0])
+        listOf("unspecifiedSurface", "unspecifiedPassive", "unspecifiedClickable", "negativeBorder").forEach { tag ->
+            val pixels = composeRule.onNodeWithTag(tag).captureToImage().toPixelMap()
+            assertEquals("$tag should omit outline", Color.White, pixels[pixels.width / 2, 0])
+        }
 
         val disabledPixels = composeRule.onNodeWithTag("disabledOutline").captureToImage().toPixelMap()
         assertEquals(disabledColor, disabledPixels[disabledPixels.width / 2, 1])
+    }
+
+    @Test
+    fun smallCornersKeepDefaultSpacingAndExplicitPaddingOverridesLargeCorners() {
+        composeRule.setContent {
+            Column {
+                listOf(
+                    "square" to RoundedCornerShape(0.dp),
+                    "smallRounded" to RoundedCornerShape(8.dp),
+                    "smallCut" to CutCornerShape(8.dp),
+                ).forEach { (tag, shape) ->
+                    RisoTheme(shapes = RisoShapes(surface = shape)) {
+                        RisoCard(onClick = {}, modifier = Modifier.testTag(tag)) {
+                            Box(Modifier.size(24.dp).testTag("${tag}Content"))
+                        }
+                    }
+                }
+                RisoTheme(shapes = RisoShapes(surface = RoundedCornerShape(64.dp))) {
+                    RisoCard(
+                        onClick = {},
+                        modifier = Modifier.testTag("explicitOverride"),
+                        contentPadding = PaddingValues(8.dp),
+                    ) {
+                        Box(Modifier.size(24.dp).testTag("explicitOverrideContent"))
+                    }
+                }
+            }
+        }
+
+        listOf("square", "smallRounded", "smallCut").forEach { tag ->
+            val outer = composeRule.onNodeWithTag(tag).getBoundsInRoot()
+            val inner = composeRule.onNodeWithTag("${tag}Content", useUnmergedTree = true).getBoundsInRoot()
+            assertEquals("$tag start padding", RisoThemeDefaults.spacing.medium.value, (inner.left - outer.left).value, 0.5f)
+            assertEquals("$tag top padding", RisoThemeDefaults.spacing.medium.value, (inner.top - outer.top).value, 0.5f)
+        }
+
+        val outer = composeRule.onNodeWithTag("explicitOverride").getBoundsInRoot()
+        val inner = composeRule.onNodeWithTag("explicitOverrideContent", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(8f, (inner.left - outer.left).value, 0.5f)
+        assertEquals(8f, (inner.top - outer.top).value, 0.5f)
+    }
+
+    @Test
+    fun largeFixedCornersClampToCardBoundsAndKeepContentVisible() {
+        composeRule.setContent {
+            Column {
+                RisoTheme(shapes = RisoShapes(surface = RoundedCornerShape(100.dp))) {
+                    RisoCard(onClick = {}, modifier = Modifier.width(200.dp).height(60.dp)) {
+                        Text("Pill card", modifier = Modifier.testTag("pillLabel"))
+                    }
+                }
+                RisoTheme(shapes = RisoShapes(surface = RoundedCornerShape(1000.dp))) {
+                    RisoCard(onClick = {}, modifier = Modifier.size(160.dp)) {
+                        Text("Huge rounded", modifier = Modifier.testTag("hugeRoundedLabel"))
+                    }
+                }
+                RisoTheme(shapes = RisoShapes(surface = CutCornerShape(1000.dp))) {
+                    RisoCard(onClick = {}, modifier = Modifier.size(160.dp)) {
+                        Text("Huge cut", modifier = Modifier.testTag("hugeCutLabel"))
+                    }
+                }
+            }
+        }
+
+        listOf("pillLabel", "hugeRoundedLabel", "hugeCutLabel").forEach { tag ->
+            val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot()
+            assertTrue("$tag width collapsed: $bounds", (bounds.right - bounds.left) > 20.dp)
+            assertTrue("$tag height collapsed: $bounds", (bounds.bottom - bounds.top) >= 20.dp)
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                    assertTrue(getLayout(layouts))
+                }
+            assertFalse("$tag overflowed vertically", layouts.single().didOverflowHeight)
+        }
+    }
+
+    @Test
+    fun clickableCardMeasuresContentOnceWithoutIntrinsicQueriesAndAnswersIntrinsics() {
+        val noIntrinsic = NoIntrinsicSize()
+        composeRule.setContent {
+            RisoTheme(shapes = RisoShapes(surface = RoundedCornerShape(64.dp))) {
+                Column {
+                    RisoCard(onClick = {}, modifier = Modifier.size(160.dp)) {
+                        Layout(content = {}, measurePolicy = noIntrinsic)
+                    }
+                    Box(modifier = Modifier.width(IntrinsicSize.Min).height(IntrinsicSize.Min)) {
+                        RisoCard(onClick = {}, modifier = Modifier.testTag("compactIntrinsicCard")) {
+                            Box(Modifier.size(40.dp))
+                        }
+                    }
+                    Box(modifier = Modifier.width(IntrinsicSize.Min).height(IntrinsicSize.Min)) {
+                        RisoCard(onClick = {}, modifier = Modifier.testTag("largeIntrinsicCard")) {
+                            Box(Modifier.size(80.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle { assertEquals(0, noIntrinsic.queries) }
+        // A 40dp child clamps the 64dp corner down to half the card's height, keeping 16dp padding (72dp total).
+        val compact = composeRule.onNodeWithTag("compactIntrinsicCard").getBoundsInRoot()
+        assertEquals(72f, (compact.right - compact.left).value, 1f)
+        // An 80dp child grows past the corner threshold and keeps the full 23dp corner clearance (126dp total).
+        composeRule.onNodeWithTag("largeIntrinsicCard")
+            .assertWidthIsAtLeast(120.dp)
+            .assertHeightIsAtLeast(120.dp)
     }
 }

@@ -3,22 +3,18 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
-import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
@@ -40,9 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
-import kotlin.math.ceil
-import kotlin.math.sqrt
+import androidx.compose.ui.unit.max
 
 // Clickable without ripple, since e-ink panels cannot animate feedback. Keyboard and D-pad focus draws a static ring
 // inside the bounds, so rectangular clips can't hide it. A control that draws its own outline passes its shape, so
@@ -106,8 +100,7 @@ private data class RingSpaceElement(val horizontalSpace: HorizontalRingSpace, va
 private class RingSpaceNode(initial: RingSpaceElement) :
     Modifier.Node(),
     LayoutModifierNode {
-    // Measurement reads this as state, so a new value measures the control again.
-    var space by mutableStateOf(initial)
+    var space: RingSpaceElement = initial
 
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val horizontal = horizontalInsets()
@@ -194,37 +187,28 @@ private class RingSpaceNode(initial: RingSpaceElement) :
 private val MINIMUM_RING_WIDTH = 2.dp
 private val MINIMUM_HALO_WIDTH = 1.dp
 private const val HALF = 0.5f
-private val HALF_DIAGONAL = sqrt(HALF)
+private const val TWO = 2f
 
 internal fun RisoBorders.ringDepth(): Dp = ringWidth() + haloWidth()
 
-internal fun RisoBorders.outlineRingInset(outlineWidth: Dp): Dp {
-    val resolvedOutline = if (outlineWidth.isSpecified) outlineWidth else 0.dp
-    return (maxOf(a = resolvedOutline, b = strong) + standard).coerceAtLeast(0.dp)
-}
-
-// The padding that keeps the corners of rectangular content clear of the ring inside an outlined shape. The ring's
-// inner edge is an arc in a rounded corner and a diagonal in a cut one, so larger corners need more room. Percentage
-// corners resolve to zero here, because the control's size isn't known before layout.
-internal fun RisoBorders.ringClearance(shape: CornerBasedShape, outlineWidth: Dp, density: Density): Dp =
-    with(density) {
-        val corner = listOf(shape.topStart, shape.topEnd, shape.bottomEnd, shape.bottomStart)
-            .maxOf { size -> size.toPx(shapeSize = Size.Zero, density = density) }
-        val depth = (outlineRingInset(outlineWidth) + ringDepth()).toPx()
-        val halo = haloWidth().toPx()
-        val cornerClearance = when (shape) {
-            is RoundedCornerShape, is AbsoluteRoundedCornerShape -> corner - (corner - depth) * HALF_DIAGONAL
-            else -> corner * HALF + depth + halo * (HALF_DIAGONAL - HALF)
-        }
-        ceil(maxOf(a = depth, b = cornerClearance)).toDp()
-    }
+internal fun RisoBorders.outlineRingInset(outlineWidth: Dp): Dp =
+    max(a = outlineWidth.nonNegativeFinite(), b = strong.nonNegativeFinite()) + standard.nonNegativeFinite()
 
 // The widths of the ring's black band and of the white band inside it.
-private fun RisoBorders.ringWidth(): Dp = maxOf(a = strong, b = MINIMUM_RING_WIDTH)
+private fun RisoBorders.ringWidth(): Dp = max(a = strong.nonNegativeFinite(), b = MINIMUM_RING_WIDTH)
 
-private fun RisoBorders.haloWidth(): Dp = maxOf(a = standard, b = MINIMUM_HALO_WIDTH)
+internal fun RisoBorders.haloWidth(): Dp = max(a = standard.nonNegativeFinite(), b = MINIMUM_HALO_WIDTH)
 
-// The ring reads focus while drawing. The control keeps the state across changes to its decoration.
+internal sealed interface CachedFocusRing {
+    data class Filled(val whiteBand: Path, val blackBand: Path) : CachedFocusRing
+
+    data class Stroked(val black: StrokedBand?, val white: StrokedBand?) : CachedFocusRing
+}
+
+internal data class StrokedBand(val outline: Outline, val offset: Float, val stroke: Stroke)
+
+// The ring reads focus in drawWithCache so unfocused controls do no geometry work, focus toggles stay in the draw
+// phase, and redraws while focused reuse cached outlines and paths without allocating.
 @Composable
 internal fun Modifier.risoFocusRing(
     outline: Shape?,
@@ -234,48 +218,62 @@ internal fun Modifier.risoFocusRing(
     val borders = RisoTheme.borders
     val shape = outline ?: RectangleShape
     val ringInset = if (outline != null) borders.outlineRingInset(outlineWidth) else 0.dp
-    return drawWithContent {
-        drawContent()
-        if (isFocused()) {
-            val inset = ringInset.toPx()
-            val width = borders.ringWidth().toPx()
-            drawBand(shape = shape, color = Color.Black, inset = inset, width = width)
-            drawBand(shape = shape, color = Color.White, inset = inset + width, width = borders.haloWidth().toPx())
+    return drawWithCache {
+        if (!isFocused()) {
+            onDrawWithContent { drawContent() }
+        } else {
+            val cached = buildFocusRing(
+                shape = shape,
+                inset = ringInset.toPx(),
+                ring = borders.ringWidth().toPx(),
+                halo = borders.haloWidth().toPx(),
+            )
+            onDrawWithContent {
+                drawContent()
+                if (cached != null) drawFocusRing(cached)
+            }
         }
     }
 }
 
-// Strokes the shape in a band of the given width that starts inset inside the bounds. Rounded corners shrink
-// concentrically with the inset, matching Compose's border geometry so the ring clears padded content.
-private fun DrawScope.drawBand(shape: Shape, color: Color, inset: Float, width: Float) {
-    val offset = inset + width / 2
-    val bandSize = Size(width = size.width - offset * 2, height = size.height - offset * 2)
-    if (bandSize.minDimension <= 0f) return
-    val stroke = Stroke(width = width)
+private fun CacheDrawScope.buildFocusRing(shape: Shape, inset: Float, ring: Float, halo: Float): CachedFocusRing? {
+    val isFinite = inset.isFinite() && ring.isFinite() && halo.isFinite()
+    val isDrawable = isFinite && ring > 0f && halo > 0f
+    if (!isDrawable || size.minDimension <= inset * TWO) return null
     val full = shape.createOutline(size = size, layoutDirection = layoutDirection, density = this)
-    if (full is Outline.Rounded) {
-        val shrunk = full.roundRect.shrink(offset)
-        if (shrunk.width > 0f && shrunk.height > 0f) {
-            drawOutline(outline = Outline.Rounded(shrunk), color = color, style = stroke)
-        }
+    val blackOffset = inset + ring * HALF
+    val whiteOffset = inset + ring + halo * HALF
+    val filled = if (full is Outline.Generic) {
+        buildGenericRingBands(full = full.path, inset = inset, ring = ring, halo = halo)
     } else {
-        val outline = shape.createOutline(size = bandSize, layoutDirection = layoutDirection, density = this)
-        translate(left = offset, top = offset) {
-            drawOutline(outline = outline, color = color, style = stroke)
+        null
+    }
+    return filled ?: CachedFocusRing.Stroked(
+        black = buildStrokedBand(full = full, shape = shape, offset = blackOffset, width = ring),
+        white = buildStrokedBand(full = full, shape = shape, offset = whiteOffset, width = halo),
+    )
+}
+
+private fun DrawScope.drawFocusRing(ring: CachedFocusRing) {
+    when (ring) {
+        is CachedFocusRing.Filled -> {
+            drawPath(path = ring.whiteBand, color = Color.White)
+            drawPath(path = ring.blackBand, color = Color.Black)
+        }
+
+        is CachedFocusRing.Stroked -> {
+            ring.black?.let { band -> drawStrokedBand(band = band, color = Color.Black) }
+            ring.white?.let { band -> drawStrokedBand(band = band, color = Color.White) }
         }
     }
 }
 
-private fun RoundRect.shrink(by: Float): RoundRect = RoundRect(
-    left = left + by,
-    top = top + by,
-    right = right - by,
-    bottom = bottom - by,
-    topLeftCornerRadius = topLeftCornerRadius.shrink(by),
-    topRightCornerRadius = topRightCornerRadius.shrink(by),
-    bottomRightCornerRadius = bottomRightCornerRadius.shrink(by),
-    bottomLeftCornerRadius = bottomLeftCornerRadius.shrink(by),
-)
-
-private fun CornerRadius.shrink(by: Float): CornerRadius =
-    CornerRadius(x = (x - by).coerceAtLeast(0f), y = (y - by).coerceAtLeast(0f))
+private fun DrawScope.drawStrokedBand(band: StrokedBand, color: Color) {
+    if (band.offset == 0f) {
+        drawOutline(outline = band.outline, color = color, style = band.stroke)
+    } else {
+        translate(left = band.offset, top = band.offset) {
+            drawOutline(outline = band.outline, color = color, style = band.stroke)
+        }
+    }
+}
