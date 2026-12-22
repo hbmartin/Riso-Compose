@@ -34,7 +34,8 @@ import kotlin.random.Random
 
 /**
  * Riso's nine fixed, named palette colors. Red, pink, cyan and green have similar gray values, yellow is close to
- * white, and white differs from the surface only by its outline, so tell them apart on a color display.
+ * white, and white and black match light and dark surfaces and differ from them mainly by their outlines, so tell them
+ * apart on a color display.
  *
  * @property color The color value.
  * @property labelResource The localized name of the color.

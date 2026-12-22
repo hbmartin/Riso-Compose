@@ -63,6 +63,22 @@ class RisoTouchTargetTest {
         composeRule.onNodeWithContentDescription("Red").tapCorner().assertIsSelected()
     }
 
+    @Test
+    fun roundClickableCardAcceptsTapsInItsCorners() {
+        var clicks = 0
+        composeRule.setContent {
+            RisoTheme(shapes = RisoShapes(surface = CircleShape)) {
+                RisoCard(onClick = { clicks++ }, modifier = Modifier.testTag("card")) {
+                    RisoGlyph(glyph = RisoGlyphs.Check)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("card").tapCorner()
+
+        composeRule.runOnIdle { assertEquals(1, clicks) }
+    }
+
     private fun SemanticsNodeInteraction.tapCorner(): SemanticsNodeInteraction =
         performTouchInput { click(Offset(x = CORNER.toPx(), y = CORNER.toPx())) }
 }

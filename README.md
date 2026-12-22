@@ -33,7 +33,7 @@ consumers build with JDK 21 or later). If your build fails on a version conflict
 
 ## Try the component showcase
 
-With Android SDK 37.1 installed, run this command from the checkout to build the showcase.
+With JDK 21 and Android SDK 37.1 installed, run this command from the checkout to build the showcase.
 
 ```sh
 ./gradlew :showcase:assembleDebug
@@ -117,10 +117,13 @@ error either way.
   `DisclosureExpanded`, `Error`, `Ellipsis`
 - Templates: `RisoScaffold`, `RisoDialog`, `RisoPickerDialog`, `RisoAdaptivePaneLayout`
 - Utilities: `Modifier.risoVerticalScroll` for paging content you scroll yourself, `RisoHideSystemBars()` for
-  full-screen dialogs, `RisoPaletteColor.random(except)` for resolving a `RisoColorChoice.Random`
+  full-screen dialogs, `RisoPaletteColor.random(except)` for resolving a `RisoColorChoice.Random`,
+  `RisoPaletteColor.displayName()` for localized palette color names
 
-Pass `onClick` to `RisoCard` to make the whole card actionable. It takes the same composable content slot, adds
-the standard touch target and static focus ring, and lets the caller own the action and any resulting state change.
+Pass `onClick` to `RisoCard` to make the whole card actionable. It takes the same composable content slot, adds the
+standard touch target and static focus ring, defaults `contentPadding` to at least `RisoTheme.spacing.medium` (unlike
+the passive `RisoCard`, which adds no internal padding), and lets the caller own the action and any resulting state
+change.
 
 Adaptive templates default to `RisoLayoutMode.Auto` and can be forced to `SinglePane` or `TwoPane`. Callers own the
 active pane and all navigation state. A pane hidden in single-pane mode keeps only its `rememberSaveable` state, such as

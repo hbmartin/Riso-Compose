@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import me.haroldmartin.riso.RisoTheme
 import me.haroldmartin.riso.RisoThemeDefaults
 
+/** Launches the interactive Riso component showcase following Android's light or dark theme. */
 class ShowcaseActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -280,8 +280,36 @@ class RisoFocusRingTest {
     @Test
     fun clickableCardRingClearsItsThickOutlineInDarkMode() {
         colors.value = RisoThemeDefaults.darkColors
-        assertRingFollowsFocus(ring = Ring(inset = 9.dp), host = Color.Black) { modifier ->
+        assertRingFollowsFocus(ring = Ring(inset = 17.dp), host = Color.Black) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.width(160.dp), borderWidth = 16.dp) {
+                Text("Details")
+            }
+        }
+    }
+
+    @Test
+    fun clickableCardRingClearsContentOnRoundedSurfaceWithThickOutline() {
+        shapes.value = RisoShapes(surface = RoundedCornerShape(16.dp))
+        assertRingFollowsFocus(ring = Ring(inset = 9.dp)) { modifier ->
             RisoCard(onClick = {}, modifier = modifier.width(140.dp), borderWidth = 8.dp) {
+                Text("Details")
+            }
+        }
+    }
+
+    @Test
+    fun clickableCardRingFollowsFocusInLightModeAndWithNoBorder() {
+        assertRingFollowsFocus(ring = INSET_RING) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.width(140.dp)) {
+                Text("Details")
+            }
+        }
+    }
+
+    @Test
+    fun clickableCardRingFollowsFocusWithZeroBorderWidth() {
+        assertRingFollowsFocus(ring = INSET_RING) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.width(140.dp), borderWidth = 0.dp) {
                 Text("Details")
             }
         }

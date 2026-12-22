@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.detekt)
 }
 
 android {
@@ -18,7 +19,7 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
+        versionName = rootProject.version.toString()
     }
 
     compileOptions {
@@ -33,6 +34,11 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+    }
 }
 
 kotlin {
@@ -45,8 +51,19 @@ dependencies {
     implementation(project(":"))
     implementation(libs.androidx.activity.compose)
 
+    testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.junit)
     testImplementation(libs.androidx.compose.ui.test.junit4)
+
+    detektPlugins(libs.detekt.rules.ktlint.wrapper)
+    detektPlugins(libs.detekt.rules.compose)
+    detektPlugins(libs.detekt.rules.hbmartin)
+}
+
+detekt {
+    allRules = true
+    config.setFrom(files("../config/detekt/detekt.yml"))
+    buildUponDefaultConfig = true
 }

@@ -11,15 +11,20 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import me.haroldmartin.riso.RisoActionRow
 import me.haroldmartin.riso.RisoLink
@@ -30,32 +35,38 @@ import me.haroldmartin.riso.RisoTheme
 @Composable
 internal fun Showcase() {
     var selected by rememberSaveable { mutableStateOf<Demo?>(null) }
+    var focusTarget by rememberSaveable { mutableStateOf<Demo?>(null) }
     val demo = selected
+    val screenTitle = demo?.title ?: stringResource(R.string.app_name)
     val savedPages = rememberSaveableStateHolder()
-    BackHandler(enabled = demo != null) { selected = null }
+    val navigateBack = {
+        focusTarget = demo
+        selected = null
+    }
+    BackHandler(enabled = demo != null, onBack = navigateBack)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(RisoTheme.colors.background)
-            .safeDrawingPadding(),
+            .safeDrawingPadding()
+            .semantics { paneTitle = screenTitle },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = RisoTheme.layout.dialogMaxWidth)
+                .padding(horizontal = RisoTheme.layout.screenPadding)
+                .widthIn(max = RisoTheme.layout.singlePaneMaxWidth)
                 .fillMaxWidth()
-                .padding(horizontal = RisoTheme.layout.screenPadding),
+                .padding(top = RisoTheme.spacing.medium, bottom = RisoTheme.spacing.small),
         ) {
             if (demo != null) {
-                RisoLink(stringResource(R.string.back_to_components), onClick = { selected = null })
+                RisoLink(stringResource(R.string.back_to_components), onClick = navigateBack)
             }
             Text(
-                text = demo?.title ?: stringResource(R.string.app_name),
+                text = screenTitle,
                 style = RisoTheme.typography.title,
-                modifier = Modifier
-                    .padding(vertical = RisoTheme.spacing.small)
-                    .semantics { heading() },
+                modifier = Modifier.semantics { heading() },
             )
         }
         savedPages.SaveableStateProvider(demo?.name ?: "catalog") {
@@ -63,13 +74,17 @@ internal fun Showcase() {
                 modifier = Modifier.weight(1f),
                 primaryPane = {
                     if (demo == null) {
-                        Catalog(onOpen = { selected = it })
+                        Catalog(
+                            focusTarget = focusTarget,
+                            onClearFocusTarget = { focusTarget = null },
+                            onOpen = { selected = it },
+                        )
                     } else {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
                         ) {
-                            demo.content()
+                            demo.content(this)
                         }
                     }
                 },
@@ -79,10 +94,21 @@ internal fun Showcase() {
 }
 
 @Composable
-private fun Catalog(onOpen: (Demo) -> Unit) {
+private fun Catalog(focusTarget: Demo?, onClearFocusTarget: () -> Unit, onOpen: (Demo) -> Unit) {
+    val focusRequesters = remember { Demo.entries.associateWith { FocusRequester() } }
+    if (focusTarget != null) {
+        SideEffect {
+            focusRequesters[focusTarget]?.requestFocus()
+            onClearFocusTarget()
+        }
+    }
     Column {
         Demo.entries.forEach { demo ->
-            RisoActionRow(onClick = { onOpen(demo) }, markPosition = RisoMarkPosition.End) {
+            RisoActionRow(
+                onClick = { onOpen(demo) },
+                modifier = Modifier.focusRequester(focusRequesters.getValue(demo)),
+                markPosition = RisoMarkPosition.End,
+            ) {
                 Text(demo.title)
             }
         }

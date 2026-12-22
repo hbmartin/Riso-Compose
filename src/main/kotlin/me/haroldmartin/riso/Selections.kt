@@ -62,6 +62,7 @@ public fun RisoCheckbox(
             modifier = Modifier
                 .size(RisoTheme.layout.checkboxSize)
                 .clip(RisoTheme.shapes.control)
+                .background(RisoTheme.colors.surface)
                 .border(RisoTheme.borders.standard, color, RisoTheme.shapes.control),
             contentAlignment = Alignment.Center,
         ) {
@@ -151,6 +152,7 @@ public fun RisoSwitch(
             modifier = Modifier
                 .size(width = layout.switchWidth, height = layout.switchHeight)
                 .clip(RisoTheme.shapes.control)
+                .background(colors.surface)
                 .border(RisoTheme.borders.standard, outline, RisoTheme.shapes.control),
         ) {
             Box(
@@ -234,6 +236,7 @@ public fun RisoRadioButton(
     }
     Box(modifier = resolvedModifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(RisoTheme.layout.radioButtonSize)) {
+            drawCircle(color = colors.surface)
             drawCircle(
                 color = ringColor,
                 style = Stroke(width = radioBorderWidth.toPx()),

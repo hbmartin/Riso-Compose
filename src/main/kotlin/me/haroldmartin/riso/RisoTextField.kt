@@ -1,6 +1,7 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -203,6 +205,8 @@ private fun InputBox(
             .fillMaxWidth()
             .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
             .risoFocusRing(outline = shape, isFocused = isFocused)
+            .clip(shape)
+            .background(RisoTheme.colors.surface)
             .border(border = border, shape = shape)
             .padding(RisoTheme.spacing.small),
         contentAlignment = Alignment.CenterStart,
