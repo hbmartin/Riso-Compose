@@ -75,6 +75,8 @@ showcase app. Use the terms in `GLOSSARY.md`.
   the intrinsic height of their own text at the inset width. Give them the full width when wrapping
   would overflow. Use spare height for the ring and disclosure padding.
   The ring can overlap the content edge when space runs out. Focus must never change measurement.
+  Read focus in the ring's draw block, never in its `drawWithCache` build block: a node that moves in the tree keeps its
+  cached drawing, but Compose stops observing what the build block read.
   The ring is black with a white band inside it, visible on any background of one color, so never color it from the
   theme or compute a color for it. Its bands follow `borders.strong` and `borders.standard` but never get thinner than
   2dp and 1dp. An edge a caller draws around a borderless control belongs on a wrapper with padding, so the ring sits

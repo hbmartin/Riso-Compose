@@ -161,6 +161,67 @@ class RingClearanceTest {
         )
     }
 
+    // Compose scales the two corners on the start side together, and the two on the end side, and only when they add up
+    // to more than the smallest dimension.
+    @Test
+    fun cornersShrinkOnlyWithTheOtherCornerOnTheirSide() {
+        val mdpi = Density(1f)
+        fun clearance(shape: CornerBasedShape, boundPx: Float = 60f) =
+            defaultBorders.ringClearance(shape, 1.dp, mdpi, maxBoundPx = boundPx)
+
+        // Alone on its side, a 60dp corner on a 60dp card stays whole: 60 - (60 - 6) * 0.7071 = 21.8.
+        val whole = defaultBorders.ringClearance(RoundedCornerShape(60.dp), 1.dp, mdpi)
+        assertEquals(22.dp, whole)
+        listOf(
+            RoundedCornerShape(topStart = 60.dp),
+            RoundedCornerShape(topEnd = 60.dp),
+            RoundedCornerShape(bottomEnd = 60.dp),
+            RoundedCornerShape(bottomStart = 60.dp),
+            RoundedCornerShape(topStart = 60.dp, topEnd = 60.dp),
+            RoundedCornerShape(topStart = 60.dp, bottomEnd = 60.dp),
+            RoundedCornerShape(topStart = 200.dp),
+            RoundedCornerShape(topStart = Dp.Infinity),
+            AbsoluteRoundedCornerShape(topLeft = 60.dp),
+        ).forEach { shape -> assertEquals("$shape", whole, clearance(shape)) }
+
+        // Sharing a side, corners shrink in proportion: 60 and 60 become 30 each, 90 and 30 become 45 and 15.
+        assertEquals(
+            defaultBorders.ringClearance(RoundedCornerShape(30.dp), 1.dp, mdpi),
+            clearance(RoundedCornerShape(topStart = 60.dp, bottomStart = 60.dp)),
+        )
+        assertEquals(
+            defaultBorders.ringClearance(RoundedCornerShape(45.dp), 1.dp, mdpi),
+            clearance(RoundedCornerShape(topStart = 90.dp, bottomStart = 30.dp)),
+        )
+
+        // Percentages follow the same rule once the size is known.
+        assertEquals(
+            whole,
+            defaultBorders.ringClearance(
+                RoundedCornerShape(topStartPercent = 100),
+                1.dp,
+                mdpi,
+                maxBoundPx = 60f,
+                fixedSize = Size(200f, 60f),
+            ),
+        )
+    }
+
+    // Even padding can't clear one cut corner as tall as the card without covering all of its content.
+    @Test
+    fun oneHugeCutCornerLeavesRoomForContent() {
+        val mdpi = Density(1f)
+        listOf(48f, 60f, 160f).forEach { boundPx ->
+            listOf(CutCornerShape(topStart = 1000.dp), CustomCornerShape(CornerSize(1000.dp), others = ZeroCornerSize))
+                .forEach { shape ->
+                    val clearance = defaultBorders.ringClearancePx(shape, 1.dp, mdpi, maxBoundPx = boundPx)
+                    val evenCorners = defaultBorders.ringClearancePx(CutCornerShape(1000.dp), 1.dp, mdpi, boundPx)
+                    assertTrue("$shape at $boundPx pads $clearance", clearance >= evenCorners)
+                    assertTrue("$shape at $boundPx leaves no content", boundPx - clearance * 2 >= boundPx / 5)
+                }
+        }
+    }
+
     @Test
     fun unspecifiedNegativeAndInfiniteInputsNeverProduceNanOrOverflow() {
         val mdpi = Density(1f)
@@ -203,8 +264,8 @@ class RingClearanceTest {
         )
     }
 
-    private class CustomCornerShape(corner: CornerSize) :
-        CornerBasedShape(topStart = corner, topEnd = corner, bottomEnd = corner, bottomStart = corner) {
+    private class CustomCornerShape(corner: CornerSize, others: CornerSize = corner) :
+        CornerBasedShape(topStart = corner, topEnd = others, bottomEnd = others, bottomStart = others) {
         constructor(size: Dp) : this(CornerSize(size))
 
         override fun createOutline(

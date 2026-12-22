@@ -94,8 +94,10 @@ public fun RisoCard(
  * the outline. The focus ring stays inset from the card's shape even when the outline is omitted.
  * @param contentPadding The padding around [content], or `null` for the default. Defaults to at least
  * [RisoSpacing.medium] and enough room on all four sides for the outline and focus ring, clamped to the card's bounded
- * size when [RisoShapes.surface] has large fixed corners. Percentage corners add clearance when both axes have fixed
- * sizes; on wrap-content or unbounded cards, pass explicit padding if the ring touches content near them.
+ * size when [RisoShapes.surface] has large fixed corners. The top and bottom follow the card's own height, so on a
+ * short wrap-content card they can be smaller than the sides. Percentage corners add clearance when both axes have
+ * fixed sizes; on wrap-content or unbounded cards, or with one cut corner larger than half the card, pass explicit
+ * padding if the ring touches content near them.
  * @param content The card's content.
  */
 @Composable

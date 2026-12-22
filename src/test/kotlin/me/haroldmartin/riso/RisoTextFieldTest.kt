@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.math.ceil
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -551,6 +553,85 @@ class RisoTextFieldTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "xxxhdpi")
     fun textFieldClearsFocusRingInsideLargeRoundedCorners() = checkLargeCornerClearance(RoundedCornerShape(24.dp))
+
+    // A pill's corners are only as large as the box is tall, however much height the form could give it.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun pillFieldsStayAtTheMinimumTouchTarget() {
+        val shapes = listOf("fixed" to RoundedCornerShape(100.dp), "percentage" to CircleShape)
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                shapes.forEach { (name, shape) ->
+                    RisoTheme(shapes = RisoShapes(control = shape)) {
+                        RisoTextField(
+                            state = rememberTextFieldState("Page"),
+                            modifier = Modifier.width(400.dp).testTag("$name plain"),
+                        )
+                        RisoTextField(
+                            state = rememberTextFieldState("Page"),
+                            modifier = Modifier.width(400.dp).testTag("$name single line"),
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                        )
+                        Row(modifier = Modifier.width(400.dp).height(IntrinsicSize.Min)) {
+                            RisoTextField(
+                                state = rememberTextFieldState("Page"),
+                                modifier = Modifier.weight(1f).testTag("$name intrinsic"),
+                            )
+                            Box(modifier = Modifier.width(4.dp).fillMaxHeight().testTag("$name rule"))
+                        }
+                    }
+                }
+            }
+        }
+
+        val expected = with(composeRule.density) { 48.dp.roundToPx() }
+        shapes.forEach { (name, _) ->
+            listOf("plain", "single line", "intrinsic", "rule").forEach { kind ->
+                val height = composeRule.onNodeWithTag("$name $kind").fetchSemanticsNode().size.height
+                assertEquals("$name $kind height", expected, height)
+            }
+        }
+    }
+
+    // Lines of text make a pill taller and its corners larger, and the text's own corners still clear the ring.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun multilinePillFieldClearsItsRing() {
+        composeRule.setContent {
+            RisoTheme(shapes = RisoShapes(control = RoundedCornerShape(100.dp))) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    listOf(3, 12).forEach { lines ->
+                        RisoTextField(
+                            state = rememberTextFieldState(List(lines) { line -> "Line $line" }.joinToString("\n")),
+                            modifier = Modifier.width(400.dp).testTag("$lines lines"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val radiusPx = with(composeRule.density) { 100.dp.toPx() }
+        val ringPx = with(composeRule.density) {
+            val borders = RisoThemeDefaults.borders
+            (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx()
+        }
+        listOf(3, 12).forEach { lines ->
+            val field = composeRule.onNodeWithTag("$lines lines")
+            val layouts = mutableListOf<TextLayoutResult>()
+            field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                assertTrue(getLayout(layouts))
+            }
+            val text = layouts.single().size
+            val box = field.fetchSemanticsNode().size
+            assertFalse("$lines lines overflow", layouts.single().didOverflowHeight)
+            // The text is centered in the box, and the ring's inner edge is an arc around the outline's own center.
+            val corner = minOf(a = radiusPx, b = box.height / 2f)
+            val fromArcCenter = hypot(corner - (box.width - text.width) / 2f, corner - (box.height - text.height) / 2f)
+            assertTrue("$lines lines reach the ring: $text in $box", fromArcCenter <= corner - ringPx)
+        }
+    }
 
     private fun checkLargeCornerClearance(shape: CornerBasedShape) {
         lateinit var inputModeManager: InputModeManager

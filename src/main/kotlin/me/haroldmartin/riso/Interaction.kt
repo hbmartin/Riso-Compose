@@ -4,6 +4,8 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -207,8 +209,10 @@ internal sealed interface CachedFocusRing {
 
 internal data class StrokedBand(val outline: Outline, val offset: Float, val stroke: Stroke)
 
-// The ring reads focus in drawWithCache so unfocused controls do no geometry work, focus toggles stay in the draw
-// phase, and redraws while focused reuse cached outlines and paths without allocating.
+// Reads focus in the draw block, never in the cache block: Compose stops observing what the cache block read once the
+// node moves in the tree but keeps the cache, so the ring would miss later focus changes. The geometry is built by the
+// first focused draw and then reused, so unfocused controls do no geometry work and focus toggles stay in the draw
+// phase. It's derived state, so a shape that reads state still updates the ring.
 @Composable
 internal fun Modifier.risoFocusRing(
     outline: Shape?,
@@ -219,22 +223,23 @@ internal fun Modifier.risoFocusRing(
     val shape = outline ?: RectangleShape
     val ringInset = if (outline != null) borders.outlineRingInset(outlineWidth) else 0.dp
     return drawWithCache {
-        if (!isFocused()) {
-            onDrawWithContent { drawContent() }
-        } else {
-            val cached = buildFocusRing(
-                shape = shape,
-                inset = ringInset.toPx(),
-                ring = borders.ringWidth().toPx(),
-                halo = borders.haloWidth().toPx(),
-            )
-            onDrawWithContent {
-                drawContent()
-                if (cached != null) drawFocusRing(cached)
-            }
+        val cached by focusRingState(shape = shape, inset = ringInset, borders = borders)
+        onDrawWithContent {
+            drawContent()
+            if (isFocused()) cached?.let { ring -> drawFocusRing(ring) }
         }
     }
 }
+
+private fun CacheDrawScope.focusRingState(shape: Shape, inset: Dp, borders: RisoBorders): State<CachedFocusRing?> =
+    derivedStateOf {
+        buildFocusRing(
+            shape = shape,
+            inset = inset.toPx(),
+            ring = borders.ringWidth().toPx(),
+            halo = borders.haloWidth().toPx(),
+        )
+    }
 
 private fun CacheDrawScope.buildFocusRing(shape: Shape, inset: Float, ring: Float, halo: Float): CachedFocusRing? {
     val isFinite = inset.isFinite() && ring.isFinite() && halo.isFinite()
