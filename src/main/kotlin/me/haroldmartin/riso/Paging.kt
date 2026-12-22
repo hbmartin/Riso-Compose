@@ -10,11 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
@@ -212,7 +210,7 @@ private class PageKeysNode(initial: PageKeysElement) :
     KeyInputModifierNode,
     FocusEventModifierNode,
     TraversableNode {
-    var config by mutableStateOf(initial)
+    var config: PageKeysElement = initial
 
     override val traverseKey: Any = PAGE_KEYS_TRAVERSAL_KEY
 
@@ -249,7 +247,7 @@ private class PageKeysNode(initial: PageKeysElement) :
 
 // Remembers the keys whose press moved the content, so their releases are consumed too.
 internal class PageKeyHandler(private val state: ScrollState, private val scope: CoroutineScope) {
-    private var movingKeys by mutableStateOf(emptySet<Key>())
+    private var movingKeys: Set<Key> = emptySet()
 
     fun onKey(event: KeyEvent, overlap: Int, snap: Boolean): Boolean {
         val isForward = when (event.key) {

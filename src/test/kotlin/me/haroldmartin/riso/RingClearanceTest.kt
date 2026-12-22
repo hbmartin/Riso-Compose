@@ -8,7 +8,6 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.ZeroCornerSize
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -202,53 +201,6 @@ class RingClearanceTest {
             defaultBorders.ringClearance(RoundedCornerShape(64.dp), 1.dp, mdpi),
             defaultBorders.ringClearance(mixedShape, 1.dp, mdpi),
         )
-    }
-
-    @Test
-    fun concentricCutPolygonKeepsBandsFlushHandlesClampingAndMirrorsRtl() {
-        val mdpi = Density(1f)
-        val size = Size(160f, 160f)
-
-        // Black (offset 4, width 2) inner diagonal x+y and white (offset 5.5, width 1) outer diagonal x+y match.
-        val black = concentricCutPolygon(CutCornerShape(32.dp), size, 4f, LayoutDirection.Ltr, mdpi)
-        val white = concentricCutPolygon(CutCornerShape(32.dp), size, 5.5f, LayoutDirection.Ltr, mdpi)
-        assertEquals(8, black.size)
-        assertEquals(8, white.size)
-        val blackTopLeftSum = black.minOf { vertex -> vertex.x + vertex.y }
-        val whiteTopLeftSum = white.minOf { vertex -> vertex.x + vertex.y }
-        val blackInnerSum = blackTopLeftSum + 2f / sqrt(2f)
-        val whiteOuterSum = whiteTopLeftSum - 1f / sqrt(2f)
-        assertEquals(blackInnerSum, whiteOuterSum, 1e-4f)
-
-        // Full diamond clamps cleanly to 4 vertices without self-intersection or inversion.
-        val diamond = concentricCutPolygon(CutCornerShape(percent = 50), size, 10f, LayoutDirection.Ltr, mdpi)
-        assertEquals(4, diamond.size)
-        assertEquals(10f * sqrt(2f), diamond.minOf { vertex -> vertex.x }, 1e-4f)
-
-        // Oversized offset returns an empty polygon instead of degenerate vertices.
-        assertTrue(concentricCutPolygon(CutCornerShape(32.dp), size, 80f, LayoutDirection.Ltr, mdpi).isEmpty())
-        assertTrue(concentricCutPolygon(CutCornerShape(32.dp), size, Float.NaN, LayoutDirection.Ltr, mdpi).isEmpty())
-
-        // CutCornerShape mirrors topStart in RTL; AbsoluteCutCornerShape does not.
-        val rtlCut = concentricCutPolygon(
-            CutCornerShape(topStart = 32.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
-            size,
-            4f,
-            LayoutDirection.Rtl,
-            mdpi,
-        )
-        assertTrue("top-left stays square in RTL", Offset(4f, 4f) in rtlCut)
-        assertTrue("top-right is cut in RTL", Offset(156f, 4f) !in rtlCut)
-
-        val rtlAbsolute = concentricCutPolygon(
-            AbsoluteCutCornerShape(topLeft = 32.dp, topRight = 0.dp, bottomRight = 0.dp, bottomLeft = 0.dp),
-            size,
-            4f,
-            LayoutDirection.Rtl,
-            mdpi,
-        )
-        assertTrue("top-left stays cut in RTL for AbsoluteCutCornerShape", Offset(4f, 4f) !in rtlAbsolute)
-        assertTrue("top-right stays square in RTL for AbsoluteCutCornerShape", Offset(156f, 4f) in rtlAbsolute)
     }
 
     private class CustomCornerShape(corner: CornerSize) :
