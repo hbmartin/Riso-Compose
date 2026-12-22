@@ -205,6 +205,14 @@ class RingClearanceTest {
                 fixedSize = Size(200f, 60f),
             ),
         )
+
+        // Asymmetric cut corners follow the same rule: a lone 100dp cut on a 160dp square stays 100dp (55dp pad),
+        // while a shared side shrinks in proportion (120 and 60 within 120 become 80 and 40).
+        assertEquals(55.dp, clearance(CutCornerShape(topStart = 100.dp), boundPx = 160f))
+        assertEquals(
+            defaultBorders.ringClearance(CutCornerShape(80.dp), 1.dp, mdpi),
+            clearance(CutCornerShape(topStart = 120.dp, bottomStart = 60.dp), boundPx = 120f),
+        )
     }
 
     // Even padding can't clear one cut corner as tall as the card without covering all of its content.
@@ -262,6 +270,25 @@ class RingClearanceTest {
             defaultBorders.ringClearance(RoundedCornerShape(64.dp), 1.dp, mdpi),
             defaultBorders.ringClearance(mixedShape, 1.dp, mdpi),
         )
+
+        // Negative, NaN, zero, and infinite bounds never produce NaN, collapse below ring depth, or overflow.
+        val depth = defaultBorders.ringClearance(RoundedCornerShape(0.dp), 1.dp, mdpi)
+        listOf(-10f, 0f, Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY).forEach { bound ->
+            listOf(
+                RoundedCornerShape(0.dp),
+                RoundedCornerShape(32.dp),
+                RoundedCornerShape(topStart = 32.dp),
+                RoundedCornerShape(Dp.Infinity),
+            ).forEach { shape ->
+                val clearance = defaultBorders.ringClearance(shape, 1.dp, mdpi, maxBoundPx = bound)
+                val expected = if (bound == Float.POSITIVE_INFINITY && shape != RoundedCornerShape(Dp.Infinity)) {
+                    defaultBorders.ringClearance(shape, 1.dp, mdpi)
+                } else {
+                    depth
+                }
+                assertEquals("$shape at bound $bound", expected, clearance)
+            }
+        }
     }
 
     private class CustomCornerShape(corner: CornerSize, others: CornerSize = corner) :

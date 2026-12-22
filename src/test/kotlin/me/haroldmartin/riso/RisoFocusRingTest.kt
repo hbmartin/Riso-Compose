@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,7 +71,9 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -577,37 +580,171 @@ class RisoFocusRingTest {
 
         assertFalse("no ring drawn", unfocused.buffer.contentEquals(focused.buffer))
         assertContentUnchanged(control = control, unfocused = unfocused, focused = focused)
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        assertTrue(unfocused.buffer.contentEquals(control.pixels().buffer))
     }
 
-    // A custom shape can outline less than the control, and the ring sits inside that outline.
+    // A lone full-height rounded corner would exceed the shrunk box height if shrunk as a RoundRect, causing Skia to
+    // clamp the radius and pull the ring into the outline. Routing to concentric path bands keeps the gap and both
+    // ring bands intact along the 45-degree arc diagonal.
+    @Test
+    fun loneFullHeightRoundedCornerKeepsBothBandsClearOfThickOutline() {
+        colors.value = RisoColors(surface = Color.Gray)
+        shapes.value = RisoShapes(surface = RoundedCornerShape(topStart = 60.dp))
+        val focus = showFocusable(host = Color.White) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(width = 200.dp, height = 60.dp), borderWidth = 8.dp) {
+                Box(modifier = Modifier.size(12.dp))
+            }
+        }
+        val control = composeRule.onNodeWithTag("control")
+        val unfocused = control.pixels()
+        focus.focusControl()
+        val focused = control.pixels()
+
+        val radiusPx = with(composeRule.density) { 60.dp.toPx() }
+        fun diagonalPixel(distanceFromOuterArc: Dp): Color {
+            val radial = radiusPx - with(composeRule.density) { distanceFromOuterArc.toPx() }
+            val coord = (radiusPx - radial * sqrt(0.5f)).roundToInt()
+            return focused[coord, coord]
+        }
+
+        // 8dp outline, 1dp gray gap (8..9dp), 2dp black band (9..11dp), 1dp white halo (11..12dp), then gray surface.
+        assertTrue("outline", contrastRatio(diagonalPixel(4.dp), Color.Black) < BAND_COLOR_TOLERANCE)
+        assertTrue("gap past outline", contrastRatio(diagonalPixel(8.5.dp), Color.Gray) < BAND_COLOR_TOLERANCE)
+        assertTrue("black ring band", contrastRatio(diagonalPixel(10.dp), Color.Black) < BAND_COLOR_TOLERANCE)
+        assertTrue("white halo band", contrastRatio(diagonalPixel(11.5.dp), Color.White) < BAND_COLOR_TOLERANCE)
+        assertTrue("surface inside halo", contrastRatio(diagonalPixel(13.5.dp), Color.Gray) < BAND_COLOR_TOLERANCE)
+
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        assertTrue(unfocused.buffer.contentEquals(control.pixels().buffer))
+    }
+
+    // A lone cut corner larger than half the card keeps its full size when unpaired on its side.
+    @Test
+    fun clickableCardRingClearsFillingContentInsideOneLargeCutCorner() {
+        shapes.value = RisoShapes(surface = CutCornerShape(topStart = 100.dp))
+        val focus = showFocusable(host = Color.White) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(160.dp)) {
+                Text("Details", modifier = Modifier.fillMaxSize().background(Color.Gray))
+            }
+        }
+        val control = composeRule.onNodeWithTag("control")
+        val unfocused = control.pixels()
+        focus.focusControl()
+        val focused = control.pixels()
+
+        assertFalse("no ring drawn", unfocused.buffer.contentEquals(focused.buffer))
+        assertContentUnchanged(control = control, unfocused = unfocused, focused = focused)
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        assertTrue(unfocused.buffer.contentEquals(control.pixels().buffer))
+    }
+
+    // A custom shape can outline less than the control, and the ring sits inside that outline without changing anything
+    // outside it.
     @Test
     fun clickableCardRingStaysInsideAnInsetRectangularOutline() {
         val inset = 12.dp
-        shapes.value = RisoShapes(surface = InsetRectangleShape(with(composeRule.density) { inset.toPx() }))
-        assertRingFollowsFocus(ring = Ring(inset = inset + INSET_RING.inset)) { modifier ->
-            RisoCard(onClick = {}, modifier = modifier.size(width = 160.dp, height = 120.dp)) {
-                Box(modifier = Modifier.size(24.dp))
+        val insetPx = with(composeRule.density) { inset.toPx() }
+        shapes.value = RisoShapes(surface = InsetRectangleShape(insetPx))
+        val focus = showFocusable(host = Color.White) { modifier ->
+            RisoCard(
+                onClick = {},
+                modifier = modifier.size(width = 160.dp, height = 120.dp),
+                contentPadding = PaddingValues(inset + INSET_RING.depth),
+            ) {
+                Text("Details")
             }
         }
+        val control = composeRule.onNodeWithTag("control")
+        val unfocused = control.pixels()
+        focus.focusControl()
+        val focused = control.pixels()
+        val ring = Ring(inset = inset + INSET_RING.inset)
+
+        assertBands(focused = focused, ring = ring)
+        assertCornersDrawn(focused = focused, ring = ring)
+        assertStandsOut(unfocused = unfocused, focused = focused, ring = ring)
+        assertContentUnchanged(control = control, unfocused = unfocused, focused = focused)
+
+        val outerMargin = floor(insetPx).toInt()
+        val outsideChanged = (0 until focused.width).sumOf { x ->
+            (0 until focused.height).count { y ->
+                val isOutside = x < outerMargin || x >= focused.width - outerMargin ||
+                    y < outerMargin || y >= focused.height - outerMargin
+                isOutside && focused[x, y] != unfocused[x, y]
+            }
+        }
+        assertEquals("pixels focus changed outside the inset outline", 0, outsideChanged)
+
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        assertTrue(unfocused.buffer.contentEquals(control.pixels().buffer))
     }
 
-    // The ring's geometry is cached, but a shape that reads state still redraws the ring when that state changes.
+    // When an inset outline is too small for both bands, the ring is omitted instead of drawing a black-only half-ring.
+    @Test
+    fun tinyInsetOutlineOmitsHalfRing() {
+        colors.value = RisoThemeDefaults.darkColors
+        // 120dp minus 2 * 55.5dp leaves a 9dp outline: blackOffset (4dp) fits, whiteOffset (5.5dp) collapses.
+        shapes.value = RisoShapes(surface = InsetRectangleShape(with(composeRule.density) { 55.5.dp.toPx() }))
+        val focus = showFocusable(host = Color.Black) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(120.dp)) {
+                Box(modifier = Modifier.size(4.dp))
+            }
+        }
+        val control = composeRule.onNodeWithTag("control")
+        val unfocused = control.pixels()
+        focus.focusControl()
+
+        assertTrue("half-ring drawn without white halo", unfocused.buffer.contentEquals(control.pixels().buffer))
+    }
+
+    // The ring's geometry is cached, but a shape that reads state still redraws the ring when that state changes —
+    // including after its control moves in the tree.
     @Test
     fun ringFollowsAShapeThatReadsState() {
         val insetPx = mutableStateOf(0f)
+        val layoutMode = mutableStateOf(RisoLayoutMode.SinglePane)
         val shape = object : Shape {
             override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
                 Outline.Rounded(RoundRect(rect = size.toRect().deflate(insetPx.value), cornerRadius = CornerRadius(8f)))
         }
         val focus = showFocusable(host = Color.White) { modifier ->
-            Box(modifier = modifier.size(120.dp).risoClickable(outline = shape, onClick = {}))
+            Box(modifier = Modifier.size(width = 200.dp, height = 96.dp)) {
+                RisoAdaptivePaneLayout(
+                    layoutMode = layoutMode.value,
+                    primaryPane = {
+                        Box(modifier = modifier.size(80.dp).risoClickable(outline = shape, onClick = {}))
+                    },
+                    secondaryPane = { Text("Details") },
+                )
+            }
         }
+        val control = composeRule.onNodeWithTag("control")
         focus.focusControl()
-        assertBands(focused = composeRule.onNodeWithTag("control").pixels(), ring = INSET_RING)
+        assertBands(focused = control.pixels(), ring = INSET_RING)
 
         composeRule.runOnIdle { insetPx.value = with(composeRule.density) { 10.dp.toPx() } }
+        val shifted = control.pixels()
+        assertBands(focused = shifted, ring = Ring(inset = 13.dp))
+        val oldRingDepth = with(composeRule.density) { 4.dp.roundToPx() }
+        shifted.sides(oldRingDepth).forEach { (side, pixel) ->
+            assertTrue("old ring still visible on $side side: $pixel", contrastRatio(pixel, Color.White) < BAND_COLOR_TOLERANCE)
+        }
 
-        assertBands(focused = composeRule.onNodeWithTag("control").pixels(), ring = Ring(inset = 13.dp))
+        // Move the control to another pane and verify stateful shape updates still redraw the ring afterwards.
+        composeRule.runOnIdle { layoutMode.value = RisoLayoutMode.TwoPane }
+        focus.focusControl()
+        assertBands(focused = control.pixels(), ring = Ring(inset = 13.dp))
+        composeRule.runOnIdle { insetPx.value = with(composeRule.density) { 16.dp.toPx() } }
+        val movedShifted = control.pixels()
+        assertBands(focused = movedShifted, ring = Ring(inset = 19.dp))
+        val previousRingDepth = with(composeRule.density) { 14.dp.roundToPx() }
+        movedShifted.sides(previousRingDepth).forEach { (side, pixel) ->
+            assertTrue(
+                "pre-move ring still visible on $side side: $pixel",
+                contrastRatio(pixel, Color.White) < BAND_COLOR_TOLERANCE,
+            )
+        }
     }
 
     // The gray fill covers the whole padded box so either band (black or white halo) registers a diff if it encroaches.

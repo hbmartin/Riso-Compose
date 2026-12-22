@@ -37,11 +37,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
- * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline. An error shows a
- * strong outline and, unless turned off, [RisoGlyphs.Error] at the end of the input box. It is announced on the
- * editable field with [supportingText], or with a generic localized message when there is none, which is also shown
- * below the box unless turned off. The label is announced with the editable field whenever any part of the field is
- * on screen, whether or not the field has text.
+ * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline, and the input box
+ * pads its text by at least [RisoSpacing.small] plus corner clearance for fixed corners in [RisoShapes.control]
+ * (percentage corners do not add extra corner clearance because the box wraps its text height; use fixed corners for
+ * rounded or pill fields). An error shows a strong outline and, unless turned off, [RisoGlyphs.Error] at the end of the
+ * input box. It is announced on the editable field with [supportingText], or with a generic localized message when
+ * there is none, which is also shown below the box unless turned off. The label is announced with the editable field
+ * whenever any part of the field is on screen, whether or not the field has text.
  *
  * @param state Holds the text and selection. Create it with `rememberTextFieldState()`.
  * @param modifier The modifier applied to the whole field, including its label and supporting text.
@@ -212,6 +214,7 @@ private fun InputBox(
                 minimumPadding = RisoTheme.spacing.small,
                 shape = shape,
                 outlineWidth = RisoTheme.borders.strong,
+                hasPercentageClearance = false,
             ),
         contentAlignment = Alignment.CenterStart,
     ) {

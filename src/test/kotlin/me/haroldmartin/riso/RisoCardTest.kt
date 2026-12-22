@@ -459,16 +459,24 @@ class RisoCardTest {
                 Column {
                     Box(modifier = Modifier.width(IntrinsicSize.Min).height(IntrinsicSize.Min)) {
                         RisoCard(onClick = {}, modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-                            Box(modifier = Modifier.size(100.dp).testTag("content"))
+                            Box(modifier = Modifier.size(100.dp).testTag("both"))
+                        }
+                    }
+                    Box(modifier = Modifier.width(IntrinsicSize.Min).height(160.dp)) {
+                        RisoCard(onClick = {}, modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                            Box(modifier = Modifier.size(80.dp).testTag("fixedHeight"))
                         }
                     }
                 }
             }
         }
 
-        val content = composeRule.onNodeWithTag("content", useUnmergedTree = true).getBoundsInRoot()
-        assertEquals(100f, (content.right - content.left).value, 0.5f)
-        assertEquals(100f, (content.bottom - content.top).value, 0.5f)
+        val both = composeRule.onNodeWithTag("both", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(100f, (both.right - both.left).value, 0.5f)
+        assertEquals(100f, (both.bottom - both.top).value, 0.5f)
+
+        val fixedHeight = composeRule.onNodeWithTag("fixedHeight", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(80f, (fixedHeight.right - fixedHeight.left).value, 0.5f)
     }
 
     // The clearance above and below follows the card's own height, not the height it could have grown to.
@@ -478,15 +486,19 @@ class RisoCardTest {
             RisoTheme(shapes = RisoShapes(surface = RoundedCornerShape(100.dp))) {
                 Column {
                     RisoCard(onClick = {}, modifier = Modifier.width(300.dp).testTag("card")) {
-                        Box(modifier = Modifier.fillMaxWidth().height(24.dp))
+                        Box(modifier = Modifier.fillMaxWidth().height(24.dp).testTag("content"))
                     }
                 }
             }
         }
 
-        // 24dp of content between the default 16dp above and below.
+        // 24dp of content between 16dp above and below, and 34dp on each side (for 100dp corners inside 300dp width).
         val card = composeRule.onNodeWithTag("card").getBoundsInRoot()
+        val content = composeRule.onNodeWithTag("content", useUnmergedTree = true).getBoundsInRoot()
         assertEquals(56f, (card.bottom - card.top).value, 0.5f)
+        assertEquals(16f, (content.top - card.top).value, 0.5f)
+        assertEquals(34f, (content.left - card.left).value, 0.5f)
+        assertEquals(232f, (content.right - content.left).value, 0.5f)
     }
 
     private fun textLayout(tag: String): TextLayoutResult {
