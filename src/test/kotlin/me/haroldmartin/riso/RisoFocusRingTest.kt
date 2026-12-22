@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.AbsoluteCutCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,8 +28,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
@@ -552,6 +560,56 @@ class RisoFocusRingTest {
         assertTrue(unfocused.buffer.contentEquals(composeRule.onNodeWithTag("control").pixels().buffer))
     }
 
+    // Compose shrinks a corner only when it and the other corner on its side don't both fit, so a lone corner can be as
+    // large as the card is tall.
+    @Test
+    fun clickableCardRingClearsFillingContentInsideOneFullHeightCorner() {
+        shapes.value = RisoShapes(surface = RoundedCornerShape(topStart = 60.dp))
+        val focus = showFocusable(host = Color.White) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(width = 200.dp, height = 60.dp)) {
+                Text("Details", modifier = Modifier.fillMaxSize().background(Color.Gray))
+            }
+        }
+        val control = composeRule.onNodeWithTag("control")
+        val unfocused = control.pixels()
+        focus.focusControl()
+        val focused = control.pixels()
+
+        assertFalse("no ring drawn", unfocused.buffer.contentEquals(focused.buffer))
+        assertContentUnchanged(control = control, unfocused = unfocused, focused = focused)
+    }
+
+    // A custom shape can outline less than the control, and the ring sits inside that outline.
+    @Test
+    fun clickableCardRingStaysInsideAnInsetRectangularOutline() {
+        val inset = 12.dp
+        shapes.value = RisoShapes(surface = InsetRectangleShape(with(composeRule.density) { inset.toPx() }))
+        assertRingFollowsFocus(ring = Ring(inset = inset + INSET_RING.inset)) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(width = 160.dp, height = 120.dp)) {
+                Box(modifier = Modifier.size(24.dp))
+            }
+        }
+    }
+
+    // The ring's geometry is cached, but a shape that reads state still redraws the ring when that state changes.
+    @Test
+    fun ringFollowsAShapeThatReadsState() {
+        val insetPx = mutableStateOf(0f)
+        val shape = object : Shape {
+            override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+                Outline.Rounded(RoundRect(rect = size.toRect().deflate(insetPx.value), cornerRadius = CornerRadius(8f)))
+        }
+        val focus = showFocusable(host = Color.White) { modifier ->
+            Box(modifier = modifier.size(120.dp).risoClickable(outline = shape, onClick = {}))
+        }
+        focus.focusControl()
+        assertBands(focused = composeRule.onNodeWithTag("control").pixels(), ring = INSET_RING)
+
+        composeRule.runOnIdle { insetPx.value = with(composeRule.density) { 10.dp.toPx() } }
+
+        assertBands(focused = composeRule.onNodeWithTag("control").pixels(), ring = Ring(inset = 13.dp))
+    }
+
     // The gray fill covers the whole padded box so either band (black or white halo) registers a diff if it encroaches.
     private fun checkFilledCardRing(
         shape: CornerBasedShape,
@@ -671,6 +729,76 @@ class RisoFocusRingTest {
 
         composeRule.onNodeWithTag("control").assertIsFocused()
         assertBands(focused = inputBoxPixels(), ring = INSET_RING)
+    }
+
+    @Test
+    fun textFieldGainsItsRingAfterItsLabelChanges() = checkFieldRingAfterItsLabelChanges(isFocusedFirst = false)
+
+    @Test
+    fun textFieldLosesItsRingAfterItsLabelChanges() = checkFieldRingAfterItsLabelChanges(isFocusedFirst = true)
+
+    // Compose stops observing what a control's cached drawing read once the control moves in the tree, so the ring has
+    // to follow focus changes that come after a move too.
+    private fun checkFieldRingAfterItsLabelChanges(isFocusedFirst: Boolean) {
+        val label = mutableStateOf("Page count")
+        val focus = showFocusable(host = Color.White) { focusModifier ->
+            RisoTextField(state = rememberTextFieldState(), label = label.value, modifier = focusModifier.width(200.dp))
+        }
+        // Robolectric often captures a new text field before its window first draws. Focusing the button draws it.
+        focus.focusOther()
+        val unfocused = inputBoxPixels()
+        if (isFocusedFirst) {
+            focus.focusControl()
+            assertBands(focused = inputBoxPixels(), ring = INSET_RING)
+        }
+
+        composeRule.runOnIdle { label.value = "Chapter count" }
+
+        // Only the input box moves. The field itself stays, and keeps its focus.
+        if (!isFocusedFirst) {
+            assertTrue("ring drawn before focus", unfocused.buffer.contentEquals(inputBoxPixels().buffer))
+            focus.focusControl()
+        }
+        assertBands(focused = inputBoxPixels(), ring = INSET_RING)
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        composeRule.onNodeWithTag("control").assertIsNotFocused()
+        assertTrue("ring still drawn after focus moved on", unfocused.buffer.contentEquals(inputBoxPixels().buffer))
+    }
+
+    @Test
+    fun buttonGainsItsRingAfterItsPaneMoves() = checkButtonRingAfterItsPaneMoves(isFocusedFirst = false)
+
+    @Test
+    fun buttonLosesItsRingAfterItsPaneMoves() = checkButtonRingAfterItsPaneMoves(isFocusedFirst = true)
+
+    private fun checkButtonRingAfterItsPaneMoves(isFocusedFirst: Boolean) {
+        val layoutMode = mutableStateOf(RisoLayoutMode.SinglePane)
+        val focus = showFocusable(host = Color.White) { focusModifier ->
+            Box(modifier = Modifier.size(width = 200.dp, height = 96.dp)) {
+                RisoAdaptivePaneLayout(
+                    layoutMode = layoutMode.value,
+                    primaryPane = { RisoButton(onClick = {}, modifier = focusModifier.width(80.dp)) { Text("Go") } },
+                    secondaryPane = { Text("Details") },
+                )
+            }
+        }
+        val control = composeRule.onNodeWithTag("control")
+        val unfocused = control.pixels()
+        if (isFocusedFirst) {
+            focus.focusControl()
+            assertBands(focused = control.pixels(), ring = INSET_RING)
+        }
+
+        composeRule.runOnIdle { layoutMode.value = RisoLayoutMode.TwoPane }
+
+        // The button moves with its pane, which takes its focus away.
+        control.assertIsNotFocused()
+        assertTrue("ring drawn without focus", unfocused.buffer.contentEquals(control.pixels().buffer))
+        focus.focusControl()
+        assertBands(focused = control.pixels(), ring = INSET_RING)
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        control.assertIsNotFocused()
+        assertTrue("ring still drawn after focus moved on", unfocused.buffer.contentEquals(control.pixels().buffer))
     }
 
     // The input box is the field's bottom touch target when there's no supporting text below it.
@@ -917,7 +1045,39 @@ class RisoFocusRingTest {
         composeRule.onNodeWithTag("control").assertIsFocused()
     }
 
+    private fun Focus.focusOther() {
+        composeRule.runOnIdle {
+            inputModeManager.requestInputMode(InputMode.Keyboard)
+            other.requestFocus()
+        }
+        composeRule.onNodeWithTag("control").assertIsNotFocused()
+    }
+
     private fun SemanticsNodeInteraction.pixels(): PixelMap = captureToImage().toPixelMap()
+
+    private class InsetRectangleShape(private val insetPx: Float) :
+        CornerBasedShape(
+            topStart = ZeroCornerSize,
+            topEnd = ZeroCornerSize,
+            bottomEnd = ZeroCornerSize,
+            bottomStart = ZeroCornerSize,
+        ) {
+        override fun createOutline(
+            size: Size,
+            topStart: Float,
+            topEnd: Float,
+            bottomEnd: Float,
+            bottomStart: Float,
+            layoutDirection: LayoutDirection,
+        ): Outline = Outline.Rectangle(size.toRect().deflate(insetPx))
+
+        override fun copy(
+            topStart: CornerSize,
+            topEnd: CornerSize,
+            bottomEnd: CornerSize,
+            bottomStart: CornerSize,
+        ): CornerBasedShape = this
+    }
 
     private class Focus(val control: FocusRequester, val other: FocusRequester) {
         lateinit var inputModeManager: InputModeManager

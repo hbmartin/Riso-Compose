@@ -12,8 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
@@ -49,11 +47,19 @@ private const val HALF = 0.5f
 private const val TWO = 2f
 private const val MITER_LIMIT = 4f
 
+// The most of a control's smaller dimension that one oversized corner can pad on each side, leaving a quarter of it.
+private const val MAX_CORNER_SHARE = 0.375f
+
+// Stands in for an infinite corner, small enough that two of them still add up to a finite size.
+private const val MAX_CORNER_PX = Float.MAX_VALUE / 4f
+
 // cos(45 deg) = sqrt(2) / 2, half a unit square's diagonal.
 private val HALF_DIAGONAL = sqrt(HALF)
 
 // Pads an outlined control by at least minimumPadding and enough room for its focus ring and corners, clamping fixed
-// corner sizes to the control's bounded size during layout so large fixed corners cannot crush compact controls.
+// corner sizes to the control's bounded size during layout so large fixed corners cannot crush compact controls. The
+// sides clear the largest corners the constraints allow, because they set the content's width before its height is
+// known. The top and bottom clear the corners of the height the control ends up with.
 @Composable
 internal fun Modifier.ringClearancePadding(minimumPadding: Dp, shape: CornerBasedShape, outlineWidth: Dp): Modifier =
     this then RingClearancePaddingElement(
@@ -90,57 +96,112 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
     var config: RingClearancePaddingElement = initial
 
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
-        val maxBound = minOf(a = constraints.maxWidth, b = constraints.maxHeight)
-            .takeIf { bound -> bound != Constraints.Infinity }
-            ?.toFloat()
         val fixedSize = if (constraints.hasFixedWidth && constraints.hasFixedHeight) {
             Size(width = constraints.maxWidth.toFloat(), height = constraints.maxHeight.toFloat())
         } else {
             null
         }
-        val pad = paddingPx(maxBoundPx = maxBound, fixedSize = fixedSize)
-        val totalPad = (pad.toLong() * 2L).coerceAtMost(maximumValue = Int.MAX_VALUE.toLong()).toInt()
-        val child = measurable.measure(constraints.offset(horizontal = -totalPad, vertical = -totalPad))
-        val width = constraints.constrainWidth(layoutSize(total = child.width.toLong() + totalPad))
-        val height = constraints.constrainHeight(layoutSize(total = child.height.toLong() + totalPad))
-        return layout(width = width, height = height) {
-            child.placeRelative(x = pad, y = pad)
+
+        fun paddingWithin(width: Int, height: Int): Int = paddingPx(
+            maxBoundPx = minOf(a = width, b = height).takeIf { bound -> bound != Constraints.Infinity }?.toFloat(),
+            fixedSize = fixedSize,
+        )
+
+        val sides = paddingWithin(width = constraints.maxWidth, height = constraints.maxHeight)
+        val shortest = paddingWithin(width = constraints.maxWidth, height = constraints.minHeight)
+        val inner = constraints.offset(horizontal = -bothSides(sides), vertical = -bothSides(sides))
+        val child = measurable.measure(
+            inner.copy(
+                minHeight = (constraints.minHeight - bothSides(shortest))
+                    .coerceIn(minimumValue = 0, maximumValue = inner.maxHeight),
+            ),
+        )
+        val width = constraints.constrainWidth(layoutSize(total = child.width.toLong() + bothSides(sides)))
+
+        fun heightWith(padding: Int): Int =
+            constraints.constrainHeight(layoutSize(total = child.height.toLong() + bothSides(padding)))
+
+        val top = shortest.raisedToFit(limit = sides) { padding ->
+            paddingWithin(width = width, height = heightWith(padding))
+        }
+        return layout(width = width, height = heightWith(top)) {
+            child.placeRelative(x = sides, y = top)
         }
     }
 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        intrinsicAxis(crossAxis = height) { childHeight -> measurable.minIntrinsicWidth(childHeight) }
+        intrinsicWidth(height) { childHeight -> measurable.minIntrinsicWidth(childHeight) }
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        intrinsicAxis(crossAxis = height) { childHeight -> measurable.maxIntrinsicWidth(childHeight) }
+        intrinsicWidth(height) { childHeight -> measurable.maxIntrinsicWidth(childHeight) }
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        intrinsicAxis(crossAxis = width) { childWidth -> measurable.minIntrinsicHeight(childWidth) }
+        intrinsicHeight(width) { childWidth -> measurable.minIntrinsicHeight(childWidth) }
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
-        intrinsicAxis(crossAxis = width) { childWidth -> measurable.maxIntrinsicHeight(childWidth) }
+        intrinsicHeight(width) { childWidth -> measurable.maxIntrinsicHeight(childWidth) }
 
-    private fun IntrinsicMeasureScope.intrinsicAxis(crossAxis: Int, measureChild: (Int) -> Int): Int {
+    private fun IntrinsicMeasureScope.intrinsicWidth(height: Int, measureChild: (Int) -> Int): Int = intrinsicAxis(
+        crossAxis = height,
+        sizeOf = { main, cross -> Size(width = main, height = cross) },
+        measureChild = measureChild,
+    )
+
+    private fun IntrinsicMeasureScope.intrinsicHeight(width: Int, measureChild: (Int) -> Int): Int = intrinsicAxis(
+        crossAxis = width,
+        sizeOf = { main, cross -> Size(width = cross, height = main) },
+        measureChild = measureChild,
+    )
+
+    // A parent can go on to fix the control at the size this reports, or at a larger one, and percentage corners then
+    // take effect. So the child is asked for its size beside the most padding the cross axis allows, and the total
+    // includes the padding that a control fixed at that total gets.
+    private fun IntrinsicMeasureScope.intrinsicAxis(
+        crossAxis: Int,
+        sizeOf: (Float, Float) -> Size,
+        measureChild: (Int) -> Int,
+    ): Int {
         val safeCrossAxis = intrinsicCrossAxis(crossAxis)
-        val totalPad = intrinsicTotalPad(safeCrossAxis)
-        val childCrossAxis = if (safeCrossAxis == Constraints.Infinity) {
-            Constraints.Infinity
+        val isCrossAxisBounded = safeCrossAxis != Constraints.Infinity
+        val cross = if (isCrossAxisBounded) safeCrossAxis.toFloat() else Float.POSITIVE_INFINITY
+
+        fun paddingAt(main: Float): Int {
+            val size = sizeOf(main, cross)
+            return paddingPx(maxBoundPx = size.minDimension, fixedSize = size)
+        }
+
+        val largest = if (isCrossAxisBounded) paddingAt(main = Float.POSITIVE_INFINITY) else Constraints.Infinity
+        val childCrossAxis = if (isCrossAxisBounded) {
+            (safeCrossAxis - bothSides(largest)).coerceAtLeast(minimumValue = 0)
         } else {
-            (safeCrossAxis - totalPad).coerceAtLeast(minimumValue = 0)
+            Constraints.Infinity
         }
         val childSize = measureChild(childCrossAxis)
+        val isUnbounded = childSize == Constraints.Infinity
+        val padding = if (isUnbounded) {
+            0
+        } else {
+            paddingAt(main = 0f).raisedToFit(limit = largest) { padding ->
+                paddingAt(main = childSize.toFloat() + bothSides(padding))
+            }
+        }
         return intrinsicSize(
-            total = childSize.toLong() + totalPad,
+            total = childSize.toLong() + bothSides(padding),
             otherAxis = crossAxis,
-            isUnbounded = childSize == Constraints.Infinity,
+            isUnbounded = isUnbounded,
         )
     }
 
-    private fun Density.intrinsicTotalPad(crossAxis: Int): Int {
-        val maxBound = crossAxis.takeIf { bound -> bound != Constraints.Infinity }?.toFloat()
-        val pad = paddingPx(maxBoundPx = maxBound, fixedSize = null)
-        return (pad.toLong() * 2L).coerceAtMost(maximumValue = Int.MAX_VALUE.toLong()).toInt()
+    // Padding makes the control larger, and a larger control can have larger corners that need more padding. Raises the
+    // padding until it's enough for the size it results in. This ends because each extra pixel of padding on both sides
+    // calls for less than one more: a bounded clearance grows by at most 2 * MAX_CORNER_SHARE.
+    private tailrec fun Int.raisedToFit(limit: Int, needed: (Int) -> Int): Int {
+        val next = minOf(a = needed(this), b = limit)
+        return if (next <= this) this else next.raisedToFit(limit = limit, needed = needed)
     }
+
+    private fun bothSides(padding: Int): Int =
+        (padding.toLong() * 2L).coerceAtMost(maximumValue = Int.MAX_VALUE.toLong()).toInt()
 
     private fun Density.paddingPx(maxBoundPx: Float?, fixedSize: Size?): Int {
         val minPad = config.minimumPadding.nonNegativeFinite().roundToPx()
@@ -157,7 +218,9 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
 
 // The padding that keeps the corners of rectangular content clear of the ring inside an outlined shape. Rounded and cut
 // shapes shrink concentrically; unrecognized CornerBasedShape subclasses keep the conservative diagonal bound.
-// Percentage corners resolve against fixedSize when known, and to zero otherwise.
+// Percentage corners resolve against fixedSize when known, and to zero otherwise. Corners shrink to fit maxBoundPx the
+// way Compose shrinks them. A lone corner can stay larger than half the bound, and clearing a cut that large evenly on
+// all sides would leave no content, so it pads at most MAX_CORNER_SHARE and the ring can overlap that content corner.
 internal fun RisoBorders.ringClearance(
     shape: CornerBasedShape,
     outlineWidth: Dp,
@@ -182,22 +245,30 @@ internal fun RisoBorders.ringClearancePx(
     fixedSize: Size? = null,
 ): Int = with(density) {
     val shapeSize = fixedSize ?: Size.Zero
+    val isBounded = maxBoundPx != null
+
+    fun resolve(corner: CornerSize): Float =
+        corner.resolvedPx(shapeSize = shapeSize, density = density, isBounded = isBounded)
+
     val corner = maxOf(
-        a = maxOf(
-            a = shape.topStart.resolvedPx(shapeSize = shapeSize, density = density, maxBoundPx = maxBoundPx),
-            b = shape.topEnd.resolvedPx(shapeSize = shapeSize, density = density, maxBoundPx = maxBoundPx),
-        ),
-        b = maxOf(
-            a = shape.bottomEnd.resolvedPx(shapeSize = shapeSize, density = density, maxBoundPx = maxBoundPx),
-            b = shape.bottomStart.resolvedPx(shapeSize = shapeSize, density = density, maxBoundPx = maxBoundPx),
-        ),
+        a = largerCornerPx(first = resolve(shape.topStart), second = resolve(shape.bottomStart), limit = maxBoundPx),
+        b = largerCornerPx(first = resolve(shape.topEnd), second = resolve(shape.bottomEnd), limit = maxBoundPx),
     )
     val depth = (outlineRingInset(outlineWidth) + ringDepth()).toPx()
     val halo = haloWidth().toPx()
-    val cornerClearance = when (shape) {
+
+    fun clearanceOf(corner: Float): Float = when (shape) {
         is RoundedCornerShape, is AbsoluteRoundedCornerShape -> corner - (corner - depth) * HALF_DIAGONAL
         is CutCornerShape, is AbsoluteCutCornerShape -> corner * HALF + depth * HALF_DIAGONAL
         else -> corner * HALF + depth + halo * (HALF * HALF_DIAGONAL - HALF)
+    }
+
+    val cornerClearance = if (maxBoundPx == null || corner <= maxBoundPx * HALF) {
+        clearanceOf(corner)
+    } else {
+        clearanceOf(corner).coerceAtMost(
+            maximumValue = maxOf(a = clearanceOf(maxBoundPx * HALF), b = maxBoundPx * MAX_CORNER_SHARE),
+        )
     }
     ceil(maxOf(a = depth, b = cornerClearance)).toInt().coerceAtLeast(minimumValue = 0)
 }
@@ -209,25 +280,25 @@ internal fun Dp.nonNegativeFinite(): Dp = if (isSpecified && value.isFinite()) {
 }
 
 internal fun CacheDrawScope.buildStrokedBand(full: Outline, shape: Shape, offset: Float, width: Float): StrokedBand? {
-    val bandSize = Size(width = size.width - offset * TWO, height = size.height - offset * TWO)
-    if (bandSize.minDimension <= 0f) return null
     val stroke = Stroke(width = width)
     return when (full) {
-        is Outline.Rectangle -> StrokedBand(
-            outline = Outline.Rectangle(Rect(offset = Offset(x = offset, y = offset), size = bandSize)),
-            offset = 0f,
-            stroke = stroke,
-        )
+        is Outline.Rectangle -> full.rect.deflate(offset)
+            .takeIf { shrunk -> !shrunk.isEmpty }
+            ?.let { shrunk -> StrokedBand(outline = Outline.Rectangle(shrunk), offset = 0f, stroke = stroke) }
 
         is Outline.Rounded -> full.roundRect.shrink(offset)
             .takeIf { shrunk -> shrunk.width > 0f && shrunk.height > 0f }
             ?.let { shrunk -> StrokedBand(outline = Outline.Rounded(shrunk), offset = 0f, stroke = stroke) }
 
-        is Outline.Generic -> StrokedBand(
-            outline = shape.createOutline(size = bandSize, layoutDirection = layoutDirection, density = this),
-            offset = offset,
-            stroke = stroke,
-        )
+        is Outline.Generic -> Size(width = size.width - offset * TWO, height = size.height - offset * TWO)
+            .takeIf { bandSize -> bandSize.minDimension > 0f }
+            ?.let { bandSize ->
+                StrokedBand(
+                    outline = shape.createOutline(size = bandSize, layoutDirection = layoutDirection, density = this),
+                    offset = offset,
+                    stroke = stroke,
+                )
+            }
     }
 }
 
@@ -290,12 +361,19 @@ internal fun RoundRect.shrink(by: Float): RoundRect = RoundRect(
     ),
 )
 
-private fun CornerSize.resolvedPx(shapeSize: Size, density: Density, maxBoundPx: Float?): Float {
+// The larger of the two corners on the start or the end side. Compose scales both down together, and only when they add
+// up to more than the control's smaller dimension.
+private fun largerCornerPx(first: Float, second: Float, limit: Float?): Float {
+    val larger = maxOf(a = first, b = second)
+    val total = first + second
+    return if (limit == null || total <= limit) larger else limit.coerceAtLeast(minimumValue = 0f) * (larger / total)
+}
+
+private fun CornerSize.resolvedPx(shapeSize: Size, density: Density, isBounded: Boolean): Float {
     val value = toPx(shapeSize = shapeSize, density = density)
     return when {
         value.isNaN() || value <= 0f -> 0f
-        maxBoundPx != null -> minOf(a = value, b = (maxBoundPx * HALF).coerceAtLeast(minimumValue = 0f))
-        value.isFinite() -> value
+        value.isFinite() || isBounded -> value.coerceAtMost(maximumValue = MAX_CORNER_PX)
         else -> 0f
     }
 }

@@ -4,12 +4,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -62,6 +68,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+private const val LONG_TEXT = "Count every printed page, the covers and both of the blank pages at the end included"
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -380,6 +388,9 @@ class RisoCardTest {
                     RisoCard(onClick = {}, modifier = Modifier.size(160.dp)) {
                         Layout(content = {}, measurePolicy = noIntrinsic)
                     }
+                    RisoCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                        Layout(content = {}, measurePolicy = noIntrinsic)
+                    }
                     Box(modifier = Modifier.width(IntrinsicSize.Min).height(IntrinsicSize.Min)) {
                         RisoCard(onClick = {}, modifier = Modifier.testTag("compactIntrinsicCard")) {
                             Box(Modifier.size(40.dp))
@@ -402,5 +413,88 @@ class RisoCardTest {
         composeRule.onNodeWithTag("largeIntrinsicCard")
             .assertWidthIsAtLeast(120.dp)
             .assertHeightIsAtLeast(120.dp)
+    }
+
+    // Percentage corners take more padding the taller a card gets, so the height a card reports has to allow for the
+    // padding it's then measured with.
+    @Test
+    fun percentageCornersKeepTextWholeInIntrinsicHeightRows() {
+        val shapes = listOf(
+            "circle" to CircleShape,
+            "cut" to CutCornerShape(percent = 25),
+            "one corner" to RoundedCornerShape(topStartPercent = 100),
+        )
+        val heights = listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max)
+        composeRule.setContent {
+            Row(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                heights.forEach { (size, height) ->
+                    Column {
+                        shapes.forEach { (name, shape) ->
+                            RisoTheme(shapes = RisoShapes(surface = shape)) {
+                                Row(modifier = Modifier.width(150.dp).height(height)) {
+                                    RisoCard(onClick = {}, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                        Text(LONG_TEXT, modifier = Modifier.testTag("$size $name"))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        heights.forEach { (size, _) ->
+            shapes.forEach { (name, _) ->
+                val layout = textLayout("$size $name")
+                assertTrue("$size $name fits on one line", layout.lineCount > 1)
+                assertFalse("$size $name overflows its height", layout.didOverflowHeight)
+            }
+        }
+    }
+
+    @Test
+    fun percentageCornersKeepContentWholeAtItsIntrinsicSize() {
+        composeRule.setContent {
+            RisoTheme(shapes = RisoShapes(surface = CircleShape)) {
+                Column {
+                    Box(modifier = Modifier.width(IntrinsicSize.Min).height(IntrinsicSize.Min)) {
+                        RisoCard(onClick = {}, modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                            Box(modifier = Modifier.size(100.dp).testTag("content"))
+                        }
+                    }
+                }
+            }
+        }
+
+        val content = composeRule.onNodeWithTag("content", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(100f, (content.right - content.left).value, 0.5f)
+        assertEquals(100f, (content.bottom - content.top).value, 0.5f)
+    }
+
+    // The clearance above and below follows the card's own height, not the height it could have grown to.
+    @Test
+    fun largeCornersDontStretchAShortWrappingCard() {
+        composeRule.setContent {
+            RisoTheme(shapes = RisoShapes(surface = RoundedCornerShape(100.dp))) {
+                Column {
+                    RisoCard(onClick = {}, modifier = Modifier.width(300.dp).testTag("card")) {
+                        Box(modifier = Modifier.fillMaxWidth().height(24.dp))
+                    }
+                }
+            }
+        }
+
+        // 24dp of content between the default 16dp above and below.
+        val card = composeRule.onNodeWithTag("card").getBoundsInRoot()
+        assertEquals(56f, (card.bottom - card.top).value, 0.5f)
+    }
+
+    private fun textLayout(tag: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                assertTrue("$tag has no layout", getLayout(layouts))
+            }
+        return layouts.single()
     }
 }
