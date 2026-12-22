@@ -179,6 +179,28 @@ class RisoCardTest {
     }
 
     @Test
+    fun passiveSurfacesDrawAHairlineOutline() {
+        composeRule.setContent {
+            RisoTheme {
+                Column {
+                    RisoSurface(modifier = Modifier.testTag("surface"), borderWidth = Dp.Hairline) {
+                        Box(Modifier.size(48.dp))
+                    }
+                    RisoCard(modifier = Modifier.testTag("card"), borderWidth = Dp.Hairline) {
+                        Box(Modifier.size(48.dp))
+                    }
+                }
+            }
+        }
+
+        listOf("surface", "card").forEach { tag ->
+            val pixels = composeRule.onNodeWithTag(tag).captureToImage().toPixelMap()
+            assertEquals("$tag outline", RisoThemeDefaults.colors.outline, pixels[pixels.width / 2, 0])
+            assertEquals("$tag fill", RisoThemeDefaults.colors.surface, pixels[pixels.width / 2, 2])
+        }
+    }
+
+    @Test
     fun customContentPaddingAndBorderEdgeCasesWorkCleanly() {
         val disabledColor = Color(0xFF708090)
         composeRule.setContent {

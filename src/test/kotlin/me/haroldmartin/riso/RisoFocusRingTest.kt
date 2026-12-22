@@ -5,11 +5,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
@@ -311,6 +314,32 @@ class RisoFocusRingTest {
         assertRingFollowsFocus(ring = INSET_RING) { modifier ->
             RisoCard(onClick = {}, modifier = modifier.width(140.dp), borderWidth = 0.dp) {
                 Text("Details")
+            }
+        }
+    }
+
+    @Test
+    fun clickableCardRingFollowsFocusWithUnspecifiedBorderWidth() {
+        assertRingFollowsFocus(ring = INSET_RING) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.width(140.dp), borderWidth = Dp.Unspecified) {
+                Text("Details")
+            }
+        }
+    }
+
+    @Test
+    fun clickableCardRingClearsFillingContentInsideLargeRoundedCorners() =
+        checkFilledCardRing(RoundedCornerShape(64.dp))
+
+    @Test
+    fun clickableCardRingClearsFillingContentInsideLargeCutCorners() = checkFilledCardRing(CutCornerShape(32.dp))
+
+    // The text fills the card, so its corners reach as far into the card's corners as the default padding lets them.
+    private fun checkFilledCardRing(shape: CornerBasedShape) {
+        shapes.value = RisoShapes(surface = shape)
+        assertRingFollowsFocus(ring = INSET_RING) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(160.dp)) {
+                Text("Details", modifier = Modifier.fillMaxSize())
             }
         }
     }
