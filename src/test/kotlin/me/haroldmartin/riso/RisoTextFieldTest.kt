@@ -594,15 +594,64 @@ class RisoTextFieldTest {
         }
     }
 
+    // Percentage corners do not apply to RisoTextField's wrap-height box, so its intrinsic height matches its measured
+    // height inside IntrinsicSize.Min rows without leaving dead space below multiline or wide single-line text.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun percentageCornerFieldsMatchIntrinsicRowHeight() {
+        val shapes = listOf("circle" to CircleShape, "one cut" to CutCornerShape(topStartPercent = 100))
+        val cases = listOf(
+            "wide" to "Count every printed page in the entire chapter",
+            "multiline" to "Line 0\nLine 1\nLine 2\nLine 3",
+        )
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                shapes.forEach { (shapeName, shape) ->
+                    RisoTheme(shapes = RisoShapes(control = shape)) {
+                        cases.forEach { (caseName, text) ->
+                            Row(modifier = Modifier.width(400.dp).height(IntrinsicSize.Min)) {
+                                RisoTextField(
+                                    state = rememberTextFieldState(text),
+                                    modifier = Modifier.weight(1f).testTag("$shapeName $caseName field"),
+                                )
+                                Box(modifier = Modifier.width(4.dp).fillMaxHeight().testTag("$shapeName $caseName rule"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        shapes.forEach { (shapeName, _) ->
+            cases.forEach { (caseName, _) ->
+                val field = composeRule.onNodeWithTag("$shapeName $caseName field")
+                val rule = composeRule.onNodeWithTag("$shapeName $caseName rule")
+                val layouts = mutableListOf<TextLayoutResult>()
+                field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                    assertTrue(getLayout(layouts))
+                }
+                assertFalse("$shapeName $caseName overflows", layouts.single().didOverflowHeight)
+                assertEquals(
+                    "$shapeName $caseName row height matches field",
+                    field.fetchSemanticsNode().size.height,
+                    rule.fetchSemanticsNode().size.height,
+                )
+            }
+        }
+    }
+
     // Lines of text make a pill taller and its corners larger, and the text's own corners still clear the ring.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
     fun multilinePillFieldClearsItsRing() {
+        lateinit var inputModeManager: InputModeManager
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             RisoTheme(shapes = RisoShapes(control = RoundedCornerShape(100.dp))) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    listOf(3, 12).forEach { lines ->
+                    listOf(3, 6, 12).forEach { lines ->
                         RisoTextField(
                             state = rememberTextFieldState(List(lines) { line -> "Line $line" }.joinToString("\n")),
                             modifier = Modifier.width(400.dp).testTag("$lines lines"),
@@ -617,7 +666,13 @@ class RisoTextFieldTest {
             val borders = RisoThemeDefaults.borders
             (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx()
         }
-        listOf(3, 12).forEach { lines ->
+        val shortestTopPx = RisoThemeDefaults.borders.ringClearancePx(
+            shape = RoundedCornerShape(100.dp),
+            outlineWidth = RisoThemeDefaults.borders.strong,
+            density = composeRule.density,
+            maxBoundPx = with(composeRule.density) { RisoThemeDefaults.layout.minimumTouchTarget.toPx() },
+        )
+        listOf(3, 6, 12).forEach { lines ->
             val field = composeRule.onNodeWithTag("$lines lines")
             val layouts = mutableListOf<TextLayoutResult>()
             field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
@@ -626,11 +681,31 @@ class RisoTextFieldTest {
             val text = layouts.single().size
             val box = field.fetchSemanticsNode().size
             assertFalse("$lines lines overflow", layouts.single().didOverflowHeight)
+            val xPad = (box.width - text.width) / 2f
+            val yPad = (box.height - text.height) / 2f
+            assertTrue("$lines lines straight edges reach the ring", xPad >= ringPx && yPad >= ringPx)
+            assertTrue("$lines lines did not raise vertical padding above shortest ($yPad <= $shortestTopPx)", yPad > shortestTopPx)
             // The text is centered in the box, and the ring's inner edge is an arc around the outline's own center.
             val corner = minOf(a = radiusPx, b = box.height / 2f)
-            val fromArcCenter = hypot(corner - (box.width - text.width) / 2f, corner - (box.height - text.height) / 2f)
+            val fromArcCenter = hypot((corner - xPad).coerceAtLeast(0f), (corner - yPad).coerceAtLeast(0f))
             assertTrue("$lines lines reach the ring: $text in $box", fromArcCenter <= corner - ringPx)
         }
+
+        // Verify actual rendered placement on a focused multiline pill field: inner text corners stay surface-white.
+        val focusedField = composeRule.onNodeWithTag("6 lines")
+        val layouts = mutableListOf<TextLayoutResult>()
+        focusedField.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+            assertTrue(getLayout(layouts))
+        }
+        val box = focusedField.fetchSemanticsNode().size
+        val text = layouts.single().size
+        val xPad = (box.width - text.width) / 2
+        val yPad = (box.height - text.height) / 2
+        composeRule.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
+        focusedField.requestFocus().assertIsFocused()
+        val focused = focusedField.captureToImage().toPixelMap()
+        assertEquals(Color.White, focused[box.width - 1 - xPad, yPad])
+        assertEquals(Color.White, focused[box.width - 1 - xPad, box.height - 1 - yPad])
     }
 
     private fun checkLargeCornerClearance(shape: CornerBasedShape) {

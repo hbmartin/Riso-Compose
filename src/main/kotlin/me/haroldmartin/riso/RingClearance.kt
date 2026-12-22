@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
@@ -46,6 +45,7 @@ import android.graphics.Path as AndroidPath
 private const val HALF = 0.5f
 private const val TWO = 2f
 private const val MITER_LIMIT = 4f
+private const val CLAMP_EPSILON = 1e-3f
 
 // The most of a control's smaller dimension that one oversized corner can pad on each side, leaving a quarter of it.
 private const val MAX_CORNER_SHARE = 0.375f
@@ -59,21 +59,27 @@ private val HALF_DIAGONAL = sqrt(HALF)
 // Pads an outlined control by at least minimumPadding and enough room for its focus ring and corners, clamping fixed
 // corner sizes to the control's bounded size during layout so large fixed corners cannot crush compact controls. The
 // sides clear the largest corners the constraints allow, because they set the content's width before its height is
-// known. The top and bottom clear the corners of the height the control ends up with.
+// known. The top and bottom clear the corners of the size the control ends up with.
 @Composable
-internal fun Modifier.ringClearancePadding(minimumPadding: Dp, shape: CornerBasedShape, outlineWidth: Dp): Modifier =
-    this then RingClearancePaddingElement(
-        minimumPadding = minimumPadding,
-        shape = shape,
-        borders = RisoTheme.borders,
-        outlineWidth = outlineWidth,
-    )
+internal fun Modifier.ringClearancePadding(
+    minimumPadding: Dp,
+    shape: CornerBasedShape,
+    outlineWidth: Dp,
+    hasPercentageClearance: Boolean = true,
+): Modifier = this then RingClearancePaddingElement(
+    minimumPadding = minimumPadding,
+    shape = shape,
+    borders = RisoTheme.borders,
+    outlineWidth = outlineWidth,
+    hasPercentageClearance = hasPercentageClearance,
+)
 
 private data class RingClearancePaddingElement(
     val minimumPadding: Dp,
     val shape: CornerBasedShape,
     val borders: RisoBorders,
     val outlineWidth: Dp,
+    val hasPercentageClearance: Boolean = true,
 ) : ModifierNodeElement<RingClearancePaddingNode>() {
     override fun create(): RingClearancePaddingNode = RingClearancePaddingNode(this)
 
@@ -87,6 +93,7 @@ private data class RingClearancePaddingElement(
         properties["shape"] = shape
         properties["borders"] = borders
         properties["outlineWidth"] = outlineWidth
+        properties["hasPercentageClearance"] = hasPercentageClearance
     }
 }
 
@@ -96,7 +103,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
     var config: RingClearancePaddingElement = initial
 
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
-        val fixedSize = if (constraints.hasFixedWidth && constraints.hasFixedHeight) {
+        val fixedSize = if (config.hasPercentageClearance && constraints.hasFixedWidth && constraints.hasFixedHeight) {
             Size(width = constraints.maxWidth.toFloat(), height = constraints.maxHeight.toFloat())
         } else {
             null
@@ -108,7 +115,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         )
 
         val sides = paddingWithin(width = constraints.maxWidth, height = constraints.maxHeight)
-        val shortest = paddingWithin(width = constraints.maxWidth, height = constraints.minHeight)
+        val shortest = minOf(a = paddingWithin(width = constraints.maxWidth, height = constraints.minHeight), b = sides)
         val inner = constraints.offset(horizontal = -bothSides(sides), vertical = -bothSides(sides))
         val child = measurable.measure(
             inner.copy(
@@ -167,7 +174,10 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
 
         fun paddingAt(main: Float): Int {
             val size = sizeOf(main, cross)
-            return paddingPx(maxBoundPx = size.minDimension, fixedSize = size)
+            return paddingPx(
+                maxBoundPx = size.minDimension,
+                fixedSize = size.takeIf { config.hasPercentageClearance },
+            )
         }
 
         val largest = if (isCrossAxisBounded) paddingAt(main = Float.POSITIVE_INFINITY) else Constraints.Infinity
@@ -181,7 +191,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         val padding = if (isUnbounded) {
             0
         } else {
-            paddingAt(main = 0f).raisedToFit(limit = largest) { padding ->
+            minOf(a = paddingAt(main = 0f), b = largest).raisedToFit(limit = largest) { padding ->
                 paddingAt(main = childSize.toFloat() + bothSides(padding))
             }
         }
@@ -219,8 +229,8 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
 // The padding that keeps the corners of rectangular content clear of the ring inside an outlined shape. Rounded and cut
 // shapes shrink concentrically; unrecognized CornerBasedShape subclasses keep the conservative diagonal bound.
 // Percentage corners resolve against fixedSize when known, and to zero otherwise. Corners shrink to fit maxBoundPx the
-// way Compose shrinks them. A lone corner can stay larger than half the bound, and clearing a cut that large evenly on
-// all sides would leave no content, so it pads at most MAX_CORNER_SHARE and the ring can overlap that content corner.
+// way Compose shrinks them. A lone corner can stay larger than half the bound, and clearing one that large evenly on
+// all sides can leave too little content, so it pads at most MAX_CORNER_SHARE and the ring can overlap that corner.
 internal fun RisoBorders.ringClearance(
     shape: CornerBasedShape,
     outlineWidth: Dp,
@@ -244,15 +254,21 @@ internal fun RisoBorders.ringClearancePx(
     maxBoundPx: Float? = null,
     fixedSize: Size? = null,
 ): Int = with(density) {
+    val finiteBound = maxBoundPx?.takeIf { value -> value != Float.POSITIVE_INFINITY }
+    val bound = when {
+        finiteBound == null -> null
+        finiteBound > 0f -> finiteBound
+        else -> 0f
+    }
     val shapeSize = fixedSize ?: Size.Zero
-    val isBounded = maxBoundPx != null
+    val isBounded = bound != null
 
     fun resolve(corner: CornerSize): Float =
         corner.resolvedPx(shapeSize = shapeSize, density = density, isBounded = isBounded)
 
     val corner = maxOf(
-        a = largerCornerPx(first = resolve(shape.topStart), second = resolve(shape.bottomStart), limit = maxBoundPx),
-        b = largerCornerPx(first = resolve(shape.topEnd), second = resolve(shape.bottomEnd), limit = maxBoundPx),
+        a = largerCornerPx(first = resolve(shape.topStart), second = resolve(shape.bottomStart), limit = bound),
+        b = largerCornerPx(first = resolve(shape.topEnd), second = resolve(shape.bottomEnd), limit = bound),
     )
     val depth = (outlineRingInset(outlineWidth) + ringDepth()).toPx()
     val halo = haloWidth().toPx()
@@ -263,11 +279,11 @@ internal fun RisoBorders.ringClearancePx(
         else -> corner * HALF + depth + halo * (HALF * HALF_DIAGONAL - HALF)
     }
 
-    val cornerClearance = if (maxBoundPx == null || corner <= maxBoundPx * HALF) {
+    val cornerClearance = if (bound == null || corner <= bound * HALF) {
         clearanceOf(corner)
     } else {
         clearanceOf(corner).coerceAtMost(
-            maximumValue = maxOf(a = clearanceOf(maxBoundPx * HALF), b = maxBoundPx * MAX_CORNER_SHARE),
+            maximumValue = maxOf(a = clearanceOf(bound * HALF), b = bound * MAX_CORNER_SHARE),
         )
     }
     ceil(maxOf(a = depth, b = cornerClearance)).toInt().coerceAtLeast(minimumValue = 0)
@@ -279,11 +295,42 @@ internal fun Dp.nonNegativeFinite(): Dp = if (isSpecified && value.isFinite()) {
     0.dp
 }
 
-internal fun CacheDrawScope.buildStrokedBand(full: Outline, shape: Shape, offset: Float, width: Float): StrokedBand? {
+// Returns a Path to expand concentrically when stroked shrinking cannot preserve concentric bands: Outline.Generic
+// always uses path ops, and an Outline.Rounded whose shrunk corner radii would exceed the shrunk box (such as a lone
+// full-height rounded corner) avoids Skia's RoundRect radius clamping by using the same path ops.
+internal fun Outline.concentricRingPath(whiteOffset: Float): Path? = when (this) {
+    is Outline.Generic -> {
+        path
+    }
+
+    is Outline.Rounded -> {
+        val shrunk = roundRect.shrink(whiteOffset)
+        val maxHorizontal = maxOf(
+            a = shrunk.topLeftCornerRadius.x + shrunk.topRightCornerRadius.x,
+            b = shrunk.bottomLeftCornerRadius.x + shrunk.bottomRightCornerRadius.x,
+        )
+        val maxVertical = maxOf(
+            a = shrunk.topLeftCornerRadius.y + shrunk.bottomLeftCornerRadius.y,
+            b = shrunk.topRightCornerRadius.y + shrunk.bottomRightCornerRadius.y,
+        )
+        val isClamped = maxHorizontal > shrunk.width + CLAMP_EPSILON || maxVertical > shrunk.height + CLAMP_EPSILON
+        if (shrunk.width > 0f && shrunk.height > 0f && isClamped) {
+            Path().apply { addRoundRect(roundRect) }
+        } else {
+            null
+        }
+    }
+
+    is Outline.Rectangle -> {
+        null
+    }
+}
+
+internal fun FocusRingSpec.buildStrokedBand(full: Outline, shape: Shape, offset: Float, width: Float): StrokedBand? {
     val stroke = Stroke(width = width)
     return when (full) {
         is Outline.Rectangle -> full.rect.deflate(offset)
-            .takeIf { shrunk -> !shrunk.isEmpty }
+            .takeIf { shrunk -> shrunk.width > 0f && shrunk.height > 0f }
             ?.let { shrunk -> StrokedBand(outline = Outline.Rectangle(shrunk), offset = 0f, stroke = stroke) }
 
         is Outline.Rounded -> full.roundRect.shrink(offset)
@@ -294,7 +341,11 @@ internal fun CacheDrawScope.buildStrokedBand(full: Outline, shape: Shape, offset
             .takeIf { bandSize -> bandSize.minDimension > 0f }
             ?.let { bandSize ->
                 StrokedBand(
-                    outline = shape.createOutline(size = bandSize, layoutDirection = layoutDirection, density = this),
+                    outline = shape.createOutline(
+                        size = bandSize,
+                        layoutDirection = layoutDirection,
+                        density = density,
+                    ),
                     offset = offset,
                     stroke = stroke,
                 )
@@ -338,35 +389,34 @@ private fun Path.toMiterStrokePath(width: Float): Path {
     return destination.asComposePath().apply { fillType = PathFillType.NonZero }
 }
 
-internal fun RoundRect.shrink(by: Float): RoundRect = RoundRect(
-    left = left + by,
-    top = top + by,
-    right = right - by,
-    bottom = bottom - by,
-    topLeftCornerRadius = CornerRadius(
-        x = (topLeftCornerRadius.x - by).coerceAtLeast(0f),
-        y = (topLeftCornerRadius.y - by).coerceAtLeast(0f),
-    ),
-    topRightCornerRadius = CornerRadius(
-        x = (topRightCornerRadius.x - by).coerceAtLeast(0f),
-        y = (topRightCornerRadius.y - by).coerceAtLeast(0f),
-    ),
-    bottomRightCornerRadius = CornerRadius(
-        x = (bottomRightCornerRadius.x - by).coerceAtLeast(0f),
-        y = (bottomRightCornerRadius.y - by).coerceAtLeast(0f),
-    ),
-    bottomLeftCornerRadius = CornerRadius(
-        x = (bottomLeftCornerRadius.x - by).coerceAtLeast(0f),
-        y = (bottomLeftCornerRadius.y - by).coerceAtLeast(0f),
-    ),
-)
+internal fun RoundRect.shrink(by: Float): RoundRect {
+    fun radius(value: Float): Float = if (value.isFinite()) (value - by).coerceAtLeast(0f) else 0f
+
+    return RoundRect(
+        left = left + by,
+        top = top + by,
+        right = right - by,
+        bottom = bottom - by,
+        topLeftCornerRadius = CornerRadius(x = radius(topLeftCornerRadius.x), y = radius(topLeftCornerRadius.y)),
+        topRightCornerRadius = CornerRadius(x = radius(topRightCornerRadius.x), y = radius(topRightCornerRadius.y)),
+        bottomRightCornerRadius = CornerRadius(
+            x = radius(bottomRightCornerRadius.x),
+            y = radius(bottomRightCornerRadius.y),
+        ),
+        bottomLeftCornerRadius = CornerRadius(
+            x = radius(bottomLeftCornerRadius.x),
+            y = radius(bottomLeftCornerRadius.y),
+        ),
+    )
+}
 
 // The larger of the two corners on the start or the end side. Compose scales both down together, and only when they add
 // up to more than the control's smaller dimension.
 private fun largerCornerPx(first: Float, second: Float, limit: Float?): Float {
     val larger = maxOf(a = first, b = second)
     val total = first + second
-    return if (limit == null || total <= limit) larger else limit.coerceAtLeast(minimumValue = 0f) * (larger / total)
+    val safeLimit = limit?.coerceAtLeast(minimumValue = 0f)
+    return if (safeLimit == null || total <= safeLimit) larger else safeLimit * (larger / total)
 }
 
 private fun CornerSize.resolvedPx(shapeSize: Size, density: Density, isBounded: Boolean): Float {

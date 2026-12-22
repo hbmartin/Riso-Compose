@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
@@ -204,10 +206,19 @@ internal fun RisoBorders.haloWidth(): Dp = max(a = standard.nonNegativeFinite(),
 internal sealed interface CachedFocusRing {
     data class Filled(val whiteBand: Path, val blackBand: Path) : CachedFocusRing
 
-    data class Stroked(val black: StrokedBand?, val white: StrokedBand?) : CachedFocusRing
+    data class Stroked(val black: StrokedBand, val white: StrokedBand) : CachedFocusRing
 }
 
 internal data class StrokedBand(val outline: Outline, val offset: Float, val stroke: Stroke)
+
+internal data class FocusRingSpec(
+    val size: Size,
+    val layoutDirection: LayoutDirection,
+    val density: Density,
+    val inset: Float,
+    val ring: Float,
+    val halo: Float,
+)
 
 // Reads focus in the draw block, never in the cache block: Compose stops observing what the cache block read once the
 // node moves in the tree but keeps the cache, so the ring would miss later focus changes. The geometry is built by the
@@ -231,32 +242,35 @@ internal fun Modifier.risoFocusRing(
     }
 }
 
-private fun CacheDrawScope.focusRingState(shape: Shape, inset: Dp, borders: RisoBorders): State<CachedFocusRing?> =
-    derivedStateOf {
-        buildFocusRing(
-            shape = shape,
-            inset = inset.toPx(),
-            ring = borders.ringWidth().toPx(),
-            halo = borders.haloWidth().toPx(),
-        )
-    }
-
-private fun CacheDrawScope.buildFocusRing(shape: Shape, inset: Float, ring: Float, halo: Float): CachedFocusRing? {
-    val isFinite = inset.isFinite() && ring.isFinite() && halo.isFinite()
-    val isDrawable = isFinite && ring > 0f && halo > 0f
-    if (!isDrawable || size.minDimension <= inset * TWO) return null
-    val full = shape.createOutline(size = size, layoutDirection = layoutDirection, density = this)
-    val blackOffset = inset + ring * HALF
-    val whiteOffset = inset + ring + halo * HALF
-    val filled = if (full is Outline.Generic) {
-        buildGenericRingBands(full = full.path, inset = inset, ring = ring, halo = halo)
-    } else {
-        null
-    }
-    return filled ?: CachedFocusRing.Stroked(
-        black = buildStrokedBand(full = full, shape = shape, offset = blackOffset, width = ring),
-        white = buildStrokedBand(full = full, shape = shape, offset = whiteOffset, width = halo),
+private fun CacheDrawScope.focusRingState(shape: Shape, inset: Dp, borders: RisoBorders): State<CachedFocusRing?> {
+    // Snapshot CacheDrawScope's geometry and pixel sizes while building the cache so derivedStateOf never reads live
+    // Modifier.Node state during a later snapshot commit or off-thread write to a stateful Shape.
+    val spec = FocusRingSpec(
+        size = size,
+        layoutDirection = layoutDirection,
+        density = Density(density = density, fontScale = fontScale),
+        inset = inset.toPx(),
+        ring = borders.ringWidth().toPx(),
+        halo = borders.haloWidth().toPx(),
     )
+    return derivedStateOf { buildFocusRing(shape = shape, spec = spec) }
+}
+
+private fun buildFocusRing(shape: Shape, spec: FocusRingSpec): CachedFocusRing? {
+    val isFinite = spec.inset.isFinite() && spec.ring.isFinite() && spec.halo.isFinite()
+    val isDrawable = isFinite && spec.ring > 0f && spec.halo > 0f
+    if (!isDrawable || spec.size.minDimension <= spec.inset * TWO) return null
+    val full = shape.createOutline(size = spec.size, layoutDirection = spec.layoutDirection, density = spec.density)
+    val blackOffset = spec.inset + spec.ring * HALF
+    val whiteOffset = spec.inset + spec.ring + spec.halo * HALF
+    val filled = full.concentricRingPath(whiteOffset = whiteOffset)?.let { path ->
+        buildGenericRingBands(full = path, inset = spec.inset, ring = spec.ring, halo = spec.halo)
+    }
+    return filled ?: run {
+        val black = spec.buildStrokedBand(full = full, shape = shape, offset = blackOffset, width = spec.ring)
+        val white = spec.buildStrokedBand(full = full, shape = shape, offset = whiteOffset, width = spec.halo)
+        if (black != null && white != null) CachedFocusRing.Stroked(black = black, white = white) else null
+    }
 }
 
 private fun DrawScope.drawFocusRing(ring: CachedFocusRing) {
@@ -267,8 +281,8 @@ private fun DrawScope.drawFocusRing(ring: CachedFocusRing) {
         }
 
         is CachedFocusRing.Stroked -> {
-            ring.black?.let { band -> drawStrokedBand(band = band, color = Color.Black) }
-            ring.white?.let { band -> drawStrokedBand(band = band, color = Color.White) }
+            drawStrokedBand(band = ring.black, color = Color.Black)
+            drawStrokedBand(band = ring.white, color = Color.White)
         }
     }
 }
