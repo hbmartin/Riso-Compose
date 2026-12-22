@@ -926,6 +926,12 @@ HbmartinRuleSet:
       - 'toBooleanStrict'
   AvoidVarsExceptWithDelegate:
     active: true
+    # Compose Modifier.Node implementations update plain var fields in ModifierNodeElement.update()
+    # rather than wrapping node config in mutableStateOf.
+    excludes:
+      - '**/Interaction.kt'
+      - '**/Paging.kt'
+      - '**/RingClearance.kt'
     allowedDelegates:
       - 'remember\w*'
       - 'mutableState\w*'
