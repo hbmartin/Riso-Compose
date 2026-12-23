@@ -190,8 +190,6 @@ private class RingSpaceNode(initial: RingSpaceElement) :
 
 private val MINIMUM_RING_WIDTH = 2.dp
 private val MINIMUM_HALO_WIDTH = 1.dp
-private const val HALF = 0.5f
-private const val TWO = 2f
 
 internal fun RisoBorders.ringDepth(): Dp = ringWidth() + haloWidth()
 
@@ -218,6 +216,8 @@ internal data class FocusRingSpec(
     val inset: Float,
     val ring: Float,
     val halo: Float,
+    val minimumRing: Float,
+    val minimumHalo: Float,
 )
 
 // Reads focus in the draw block, never in the cache block: Compose stops observing what the cache block read once the
@@ -252,25 +252,10 @@ private fun CacheDrawScope.focusRingState(shape: Shape, inset: Dp, borders: Riso
         inset = inset.toPx(),
         ring = borders.ringWidth().toPx(),
         halo = borders.haloWidth().toPx(),
+        minimumRing = MINIMUM_RING_WIDTH.toPx(),
+        minimumHalo = MINIMUM_HALO_WIDTH.toPx(),
     )
     return derivedStateOf { buildFocusRing(shape = shape, spec = spec) }
-}
-
-private fun buildFocusRing(shape: Shape, spec: FocusRingSpec): CachedFocusRing? {
-    val isFinite = spec.inset.isFinite() && spec.ring.isFinite() && spec.halo.isFinite()
-    val isDrawable = isFinite && spec.ring > 0f && spec.halo > 0f
-    if (!isDrawable || spec.size.minDimension <= spec.inset * TWO) return null
-    val full = shape.createOutline(size = spec.size, layoutDirection = spec.layoutDirection, density = spec.density)
-    val blackOffset = spec.inset + spec.ring * HALF
-    val whiteOffset = spec.inset + spec.ring + spec.halo * HALF
-    val filled = full.concentricRingPath(whiteOffset = whiteOffset)?.let { path ->
-        buildGenericRingBands(full = path, inset = spec.inset, ring = spec.ring, halo = spec.halo)
-    }
-    return filled ?: run {
-        val black = spec.buildStrokedBand(full = full, shape = shape, offset = blackOffset, width = spec.ring)
-        val white = spec.buildStrokedBand(full = full, shape = shape, offset = whiteOffset, width = spec.halo)
-        if (black != null && white != null) CachedFocusRing.Stroked(black = black, white = white) else null
-    }
 }
 
 private fun DrawScope.drawFocusRing(ring: CachedFocusRing) {

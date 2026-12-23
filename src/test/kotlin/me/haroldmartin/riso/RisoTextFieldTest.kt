@@ -641,6 +641,96 @@ class RisoTextFieldTest {
         }
     }
 
+    // A one-line pill is as tall as the minimum touch target, whether its form caps it there or it wraps its text. Its
+    // caret is as tall as the line and starts at the text's corner, so the ring has to clear that corner.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun oneLinePercentagePillFieldClearsItsRing() {
+        composeRule.setContent {
+            RisoTheme(shapes = RisoShapes(control = CircleShape)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.width(400.dp).height(48.dp).testTag("capped"),
+                    )
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.width(400.dp).testTag("wrapping"),
+                    )
+                    Row(modifier = Modifier.width(400.dp).height(IntrinsicSize.Min)) {
+                        RisoTextField(
+                            state = rememberTextFieldState("Page"),
+                            modifier = Modifier.weight(1f).testTag("intrinsic"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val ringPx = with(composeRule.density) {
+            val borders = RisoThemeDefaults.borders
+            (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx()
+        }
+        listOf("capped", "wrapping", "intrinsic").forEach { kind ->
+            val field = composeRule.onNodeWithTag(kind)
+            val layouts = mutableListOf<TextLayoutResult>()
+            field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                assertTrue(getLayout(layouts))
+            }
+            val text = layouts.single().size
+            val box = field.fetchSemanticsNode().size
+            assertEquals("$kind height", with(composeRule.density) { 48.dp.roundToPx() }, box.height)
+            // The text is centered in the box, and the ring's inner edge is an arc around the pill's own center.
+            val radius = box.height / 2f
+            val fromArcCenter = hypot(radius - (box.width - text.width) / 2f, text.height / 2f)
+            assertTrue("$kind text reaches the ring: $text in $box", fromArcCenter <= radius - ringPx)
+        }
+    }
+
+    // The side padding a percentage pill reports has to be the one it's measured with, or text that fits only the wider
+    // of the two wraps onto a line the row left no height for.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun percentagePillFieldKeepsEveryLineAtItsIntrinsicHeight() {
+        val text = "Count every printed page"
+        val widths = (180..260 step 2).toList()
+        composeRule.setContent {
+            RisoTheme(shapes = RisoShapes(control = CircleShape)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    widths.forEach { width ->
+                        Row(modifier = Modifier.width(width.dp).height(IntrinsicSize.Min)) {
+                            RisoTextField(
+                                state = rememberTextFieldState(text),
+                                modifier = Modifier.weight(1f).testTag("$width field"),
+                            )
+                            Box(modifier = Modifier.fillMaxHeight().testTag("$width rule"))
+                        }
+                    }
+                }
+            }
+        }
+
+        val lineCounts = widths.map { width ->
+            val field = composeRule.onNodeWithTag("$width field")
+            val layouts = mutableListOf<TextLayoutResult>()
+            field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                assertTrue(getLayout(layouts))
+            }
+            val layout = layouts.single()
+            val box = field.fetchSemanticsNode().size
+            assertTrue("$width text ${layout.size} doesn't fit in $box", layout.size.height < box.height)
+            assertEquals(
+                "$width row height matches field",
+                box.height,
+                composeRule.onNodeWithTag("$width rule").fetchSemanticsNode().size.height,
+            )
+            layout.lineCount
+        }
+        assertEquals("the widths cross a line break", setOf(1, 2), lineCounts.toSet())
+    }
+
     // Lines of text make a pill taller and its corners larger, and the text's own corners still clear the ring.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)

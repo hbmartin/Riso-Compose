@@ -64,11 +64,11 @@ return to the same spot in the catalog. Change Android's theme to see the showca
   Standalone controls give content priority on both axes. Vertical spacing shrinks to fit the content.
   Where space runs out, the ring can overlap the content edge.
   Focus never moves the content. Rectangular clips keep the whole ring visible.
-  It is a black band with a thinner white band inside it, at least 2dp and 1dp wide, so it stands out on any
-  background of one color, light or dark, whatever the theme's colors. To draw your own edge around a borderless
-  control, such as a link, put it on a wrapper with padding outside the control, for example
-  `Modifier.border(2.dp, Color.Black).padding(2.dp)`, so the ring sits inside the edge instead of on it. Round its
-  corners the same way: clip a wrapper whose padding is at least a third of the clip's corner radius, for example
+  It is a black band with a thinner white band inside it, at least 2dp and 1dp wide unless a control's outline leaves
+  less room, so it stands out on any background of one color, light or dark, whatever the theme's colors. To draw your
+  own edge around a borderless control, such as a link, put it on a wrapper with padding outside the control, for
+  example `Modifier.border(2.dp, Color.Black).padding(2.dp)`, so the ring sits inside the edge instead of on it. Round
+  its corners the same way: clip a wrapper whose padding is at least a third of the clip's corner radius, for example
   `Modifier.clip(CircleShape).padding(12.dp)` around a 48dp link, so the square ring stays whole inside the clip.
 - Direct interaction remains intact, including scrolling, text entry, focus, and IME behavior.
 - Controls use opaque colors, persistent outlines, and at least 48dp touch targets.
