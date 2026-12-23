@@ -65,18 +65,23 @@ private val HALF_DIAGONAL = sqrt(HALF)
 // to. They then widen the sides by what they need at that height, or at a smaller one the control is held to, when it's
 // measured and in its intrinsic sizes alike. They never add to the top and bottom, which would take height from the
 // content of a control held to that height.
+//
+// With a minimumContentWidth, the sides give up their clearance, down to minimumPadding, before the content of a narrow
+// control gets less width than that. The ring can then overlap the content's edge.
 @Composable
 internal fun Modifier.ringClearancePadding(
     minimumPadding: Dp,
     shape: CornerBasedShape,
     outlineWidth: Dp,
     percentageHeight: Dp? = null,
+    minimumContentWidth: Dp? = null,
 ): Modifier = this then RingClearancePaddingElement(
     minimumPadding = minimumPadding,
     shape = shape,
     borders = RisoTheme.borders,
     outlineWidth = outlineWidth,
     percentageHeight = percentageHeight,
+    minimumContentWidth = minimumContentWidth,
 )
 
 private data class RingClearancePaddingElement(
@@ -85,6 +90,7 @@ private data class RingClearancePaddingElement(
     val borders: RisoBorders,
     val outlineWidth: Dp,
     val percentageHeight: Dp?,
+    val minimumContentWidth: Dp?,
 ) : ModifierNodeElement<RingClearancePaddingNode>() {
     override fun create(): RingClearancePaddingNode = RingClearancePaddingNode(this)
 
@@ -99,6 +105,7 @@ private data class RingClearancePaddingElement(
         properties["borders"] = borders
         properties["outlineWidth"] = outlineWidth
         properties["percentageHeight"] = percentageHeight
+        properties["minimumContentWidth"] = minimumContentWidth
     }
 }
 
@@ -127,6 +134,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         )
         val maxBound = minOf(a = constraints.maxWidth, b = constraints.maxHeight)
         val sides = maxOf(a = tallest, b = percentageSidesPx(maxBoundPx = maxBound.toFloat()))
+            .leavingContentWidth(maxWidth = constraints.maxWidth, density = this)
         val inner = constraints.offset(horizontal = -bothSides(sides), vertical = -bothSides(tallest))
         val child = measurable.measure(
             inner.copy(
@@ -172,6 +180,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         val cross = if (isCrossAxisBounded) safeCrossAxis.toFloat() else Float.POSITIVE_INFINITY
         val percentageSides = percentageSidesPx(maxBoundPx = cross)
         val (minimumMain, minimumCross) = if (isWidth) percentageSides to 0 else 0 to percentageSides
+        val maxWidth = if (isWidth) Constraints.Infinity else safeCrossAxis
 
         fun paddingAt(main: Float): Int {
             val size = if (isWidth) Size(width = main, height = cross) else Size(width = cross, height = main)
@@ -183,7 +192,9 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
 
         val largest = if (isCrossAxisBounded) paddingAt(main = Float.POSITIVE_INFINITY) else Constraints.Infinity
         val childCrossAxis = if (isCrossAxisBounded) {
-            (safeCrossAxis - bothSides(maxOf(a = largest, b = minimumCross))).coerceAtLeast(minimumValue = 0)
+            val crossPadding = maxOf(a = largest, b = minimumCross)
+                .leavingContentWidth(maxWidth = maxWidth, density = this)
+            (safeCrossAxis - bothSides(crossPadding)).coerceAtLeast(minimumValue = 0)
         } else {
             Constraints.Infinity
         }
@@ -213,6 +224,15 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
 
     private fun bothSides(padding: Int): Int =
         (padding.toLong() * 2L).coerceAtMost(maximumValue = Int.MAX_VALUE.toLong()).toInt()
+
+    private fun Int.leavingContentWidth(maxWidth: Int, density: Density): Int {
+        val contentWidth = config.minimumContentWidth
+        if (contentWidth == null || maxWidth == Constraints.Infinity) return this
+        return with(density) {
+            val room = (maxWidth - contentWidth.nonNegativeFinite().roundToPx()) / 2
+            coerceAtMost(maximumValue = maxOf(a = room, b = config.minimumPadding.nonNegativeFinite().roundToPx()))
+        }
+    }
 
     private fun Density.paddingPx(maxBoundPx: Float?, fixedSize: Size?): Int {
         val minPad = config.minimumPadding.nonNegativeFinite().roundToPx()

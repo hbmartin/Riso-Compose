@@ -36,15 +36,19 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
+// The width that the text keeps beside the error glyph in a narrow field, about two digits of body text.
+private val MINIMUM_EDITOR_WIDTH = 24.dp
+
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline, and the input box
  * pads its text by at least [RisoSpacing.small] plus corner clearance for fixed corners in [RisoShapes.control]
  * (percentage corners widen only the sides, by what they need in a box one minimum touch target tall, because the box
  * wraps its text height; use fixed corners for rounded or pill fields with several lines). An error shows a strong
- * outline and, unless turned off, [RisoGlyphs.Error] at the end of the input box. It is announced on the editable field
- * with [supportingText], or with a generic localized message when there is none, which is also shown below the box
- * unless turned off. The label is announced with the editable field whenever any part of the field is on screen,
- * whether or not the field has text.
+ * outline and, unless turned off, [RisoGlyphs.Error] at the end of the input box, where a narrow field gives up corner
+ * clearance to leave room for the text beside it. The error is announced on the editable field with [supportingText],
+ * or with a generic localized message when there is none, which is also shown below the box unless turned off. The
+ * label is announced with the editable field whenever any part of the field is on screen, whether or not the field has
+ * text.
  *
  * @param state Holds the text and selection. Create it with `rememberTextFieldState()`.
  * @param modifier The modifier applied to the whole field, including its label and supporting text.
@@ -216,6 +220,7 @@ private fun InputBox(
                 shape = shape,
                 outlineWidth = RisoTheme.borders.strong,
                 percentageHeight = RisoTheme.layout.minimumTouchTarget,
+                minimumContentWidth = (glyphSpace + MINIMUM_EDITOR_WIDTH).takeIf { glyphColor != null },
             ),
         contentAlignment = Alignment.CenterStart,
     ) {

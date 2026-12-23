@@ -69,6 +69,13 @@ import org.robolectric.annotation.GraphicsMode
 
 // Taller than a field with a label, an input box and its supporting text.
 private val TALL_FIELD = 160.dp
+
+private val largeCorners = mapOf(
+    "cut percent" to CutCornerShape(percent = 50),
+    "cut fixed" to CutCornerShape(24.dp),
+    "round percent" to CircleShape,
+    "round fixed" to RoundedCornerShape(24.dp),
+)
 private const val LONG_SUPPORTING_TEXT = "Count every printed page, the covers included"
 private const val LONG_LINE_LENGTH = 1_200
 
@@ -731,6 +738,83 @@ class RisoTextFieldTest {
         assertEquals("the widths cross a line break", setOf(1, 2), lineCounts.toSet())
     }
 
+    // The error glyph takes its room from the padding that clears the ring before it takes the text's: the ring may
+    // overlap the text's edge, but the text never disappears.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun narrowErrorFieldsKeepRoomForTheirText() {
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                largeCorners.forEach { (name, shape) ->
+                    RisoTheme(shapes = RisoShapes(control = shape)) {
+                        listOf(64, 80, 160).forEach { width ->
+                            listOf(true, false).forEach { isError ->
+                                RisoTextField(
+                                    state = rememberTextFieldState("7"),
+                                    modifier = Modifier
+                                        .size(width = width.dp, height = 48.dp)
+                                        .testTag("$name $width $isError"),
+                                    isError = isError,
+                                    showFallbackError = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        fun editorWidth(tag: String) = with(composeRule.density) { textLayout(tag).size.width.toDp().value }
+        largeCorners.keys.forEach { name ->
+            // The regular 8dp of padding on each side, 24dp of glyph and an 8dp gap leave 16dp.
+            assertEquals("$name at 64dp", 16f, editorWidth("$name 64 true"), 0.5f)
+            assertTrue("$name at 80dp", editorWidth("$name 80 true") >= 24f)
+            // With room for everything, the glyph doesn't change the padding.
+            assertEquals("$name at 160dp", editorWidth("$name 160 false") - 32f, editorWidth("$name 160 true"), 0.5f)
+        }
+    }
+
+    // A row sized by intrinsics asks a narrow field for its height at the width the text really gets.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun narrowErrorFieldsKeepEveryLineAtTheirIntrinsicHeight() {
+        val widths = (64..112 step 4).toList()
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                largeCorners.forEach { (name, shape) ->
+                    RisoTheme(shapes = RisoShapes(control = shape)) {
+                        widths.forEach { width ->
+                            Row(modifier = Modifier.width(width.dp).height(IntrinsicSize.Min)) {
+                                RisoTextField(
+                                    state = rememberTextFieldState("12 34"),
+                                    modifier = Modifier.weight(1f).testTag("$name $width field"),
+                                    isError = true,
+                                    showFallbackError = false,
+                                )
+                                Box(modifier = Modifier.fillMaxHeight().testTag("$name $width rule"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val paddingPx = with(composeRule.density) { RisoThemeDefaults.spacing.small.roundToPx() } * 2
+        largeCorners.keys.forEach { name ->
+            val lineCounts = widths.map { width ->
+                val layout = textLayout("$name $width field")
+                val height = composeRule.onNodeWithTag("$name $width field").fetchSemanticsNode().size.height
+                val ruleHeight = composeRule.onNodeWithTag("$name $width rule").fetchSemanticsNode().size.height
+                assertTrue("$name $width text ${layout.size} in $height", layout.size.height + paddingPx <= height)
+                assertEquals("$name $width row height matches field", height, ruleHeight)
+                layout.lineCount
+            }
+            assertTrue("$name widths cross a line break: $lineCounts", lineCounts.toSet().size > 1)
+        }
+    }
+
     // Lines of text make a pill taller and its corners larger, and the text's own corners still clear the ring.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -796,6 +880,14 @@ class RisoTextFieldTest {
         val focused = focusedField.captureToImage().toPixelMap()
         assertEquals(Color.White, focused[box.width - 1 - xPad, yPad])
         assertEquals(Color.White, focused[box.width - 1 - xPad, box.height - 1 - yPad])
+    }
+
+    private fun textLayout(tag: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+            assertTrue(getLayout(layouts))
+        }
+        return layouts.single()
     }
 
     private fun checkLargeCornerClearance(shape: CornerBasedShape) {
