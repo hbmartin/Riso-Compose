@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
@@ -726,6 +727,55 @@ class RisoFocusRingTest {
         }
     }
 
+    // When ring + halo equals the available room exactly (12dp each on a 48dp button), full-width bands would meet
+    // across the middle with 0dp left for the label, so both drop to their minimum widths instead.
+    @Test
+    fun bandsThatExactlyFillTheRoomKeepTheirMinimumWidths() {
+        borders.value = RisoBorders(standard = 4.dp, strong = 8.dp)
+        assertRingFollowsFocus(ring = Ring(inset = 12.dp), ringClearsContent = false) { modifier ->
+            RisoButton(onClick = {}, modifier = modifier) { Text("Save") }
+        }
+    }
+
+    // CutCornerShape produces Outline.Generic; heavy outlines must shrink its bands too so the black band never
+    // overpaints the white halo or covers the label.
+    @Test
+    fun heavyThemeOutlinesKeepBothBandsInsideACutCornerButton() {
+        shapes.value = RisoShapes(control = CutCornerShape(4.dp))
+        borders.value = RisoBorders(standard = 6.dp, strong = 8.dp)
+        assertRingFollowsFocus(ring = Ring(inset = 14.dp), ringClearsContent = false) { modifier ->
+            RisoButton(onClick = {}, modifier = modifier) { Text("Save") }
+        }
+    }
+
+    // With strong = 10dp and standard = 6dp on a 48dp cut-corner button, ring (10dp) exceeds the 8dp of room; without
+    // shrinking Outline.Generic, the filled black band overpaints the white halo completely on dark surfaces.
+    @Test
+    fun heavyThemeOutlinesKeepTheWhiteBandOnADarkCutCornerButton() {
+        colors.value = RisoThemeDefaults.darkColors
+        shapes.value = RisoShapes(control = CutCornerShape(4.dp))
+        borders.value = RisoBorders(standard = 6.dp, strong = 10.dp)
+        assertRingFollowsFocus(ring = Ring(inset = 16.dp), host = Color.Black, ringClearsContent = false) { modifier ->
+            RisoButton(onClick = {}, modifier = modifier) { Box(modifier = Modifier.size(4.dp)) }
+        }
+    }
+
+    // A tiny inset Outline.Generic also shrinks both bands proportionally instead of letting the black band swallow
+    // the white halo.
+    @Test
+    fun tinyInsetCutCornerOutlineShrinksBothBands() {
+        colors.value = RisoThemeDefaults.darkColors
+        val outlineInset = 55.5.dp
+        val insetPx = with(composeRule.density) { outlineInset.toPx() }
+        shapes.value = RisoShapes(surface = InsetCutCornerShape(insetPx = insetPx, cornerPx = 4f))
+        val ring = Ring(inset = outlineInset + INSET_RING.inset, black = 1.dp, white = 0.5.dp)
+        assertRingFollowsFocus(ring = ring, host = Color.Black) { modifier ->
+            RisoCard(onClick = {}, modifier = modifier.size(120.dp)) {
+                Box(modifier = Modifier.size(4.dp))
+            }
+        }
+    }
+
     // The ring's geometry is cached, but a shape that reads state still redraws the ring when that state changes —
     // including after its control moves in the tree.
     @Test
@@ -1141,8 +1191,8 @@ class RisoFocusRingTest {
         "end" to this[width - 1 - depth, height / 2],
     )
 
-    // Counts the pixels focus changes by WCAG's 3:1. They have to cover most of 1dp of the white band, all around: the
-    // narrower of the two bands, and the only one that shows on a dark control.
+    // Counts the pixels focus changes by WCAG's 3:1. They have to cover most of the white band (up to 1dp wide), all
+    // around: the narrower of the two bands, and the only one that shows on a dark control.
     private fun assertStandsOut(unfocused: PixelMap, focused: PixelMap, ring: Ring) {
         val changed = (0 until focused.width).sumOf { x ->
             (0 until focused.height).count { y ->
@@ -1151,12 +1201,16 @@ class RisoFocusRingTest {
         }
         val band = with(composeRule.density) {
             val offset = (ring.inset + ring.black).toPx() * 2
-            val width = 1.dp.toPx() * 2
-            (focused.width - offset) * (focused.height - offset) -
-                (focused.width - offset - width) * (focused.height - offset - width)
+            val width = minOf(a = 1.dp, b = ring.white).toPx() * 2
+            val outerWidth = (focused.width - offset).coerceAtLeast(minimumValue = 0f)
+            val outerHeight = (focused.height - offset).coerceAtLeast(minimumValue = 0f)
+            val innerWidth = (outerWidth - width).coerceAtLeast(minimumValue = 0f)
+            val innerHeight = (outerHeight - width).coerceAtLeast(minimumValue = 0f)
+            outerWidth * outerHeight - innerWidth * innerHeight
         }
+        assertTrue("expected non-empty white band area, got $band", band > 0f)
         assertTrue(
-            "focus changes $changed pixels by 3:1 or more; 1dp of the white band covers $band",
+            "focus changes $changed pixels by 3:1 or more; the white band covers $band",
             changed >= band * MINIMUM_BAND_COVERAGE,
         )
     }
@@ -1235,6 +1289,45 @@ class RisoFocusRingTest {
             bottomStart: Float,
             layoutDirection: LayoutDirection,
         ): Outline = Outline.Rectangle(size.toRect().deflate(insetPx))
+
+        override fun copy(
+            topStart: CornerSize,
+            topEnd: CornerSize,
+            bottomEnd: CornerSize,
+            bottomStart: CornerSize,
+        ): CornerBasedShape = this
+    }
+
+    private class InsetCutCornerShape(private val insetPx: Float, private val cornerPx: Float) :
+        CornerBasedShape(
+            topStart = ZeroCornerSize,
+            topEnd = ZeroCornerSize,
+            bottomEnd = ZeroCornerSize,
+            bottomStart = ZeroCornerSize,
+        ) {
+        override fun createOutline(
+            size: Size,
+            topStart: Float,
+            topEnd: Float,
+            bottomEnd: Float,
+            bottomStart: Float,
+            layoutDirection: LayoutDirection,
+        ): Outline {
+            val rect = size.toRect().deflate(insetPx)
+            val cut = minOf(a = cornerPx, b = minOf(a = rect.width, b = rect.height) / 2f)
+            val path = Path().apply {
+                moveTo(x = rect.left + cut, y = rect.top)
+                lineTo(x = rect.right - cut, y = rect.top)
+                lineTo(x = rect.right, y = rect.top + cut)
+                lineTo(x = rect.right, y = rect.bottom - cut)
+                lineTo(x = rect.right - cut, y = rect.bottom)
+                lineTo(x = rect.left + cut, y = rect.bottom)
+                lineTo(x = rect.left, y = rect.bottom - cut)
+                lineTo(x = rect.left, y = rect.top + cut)
+                close()
+            }
+            return Outline.Generic(path)
+        }
 
         override fun copy(
             topStart: CornerSize,

@@ -33,6 +33,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -56,14 +57,18 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -687,17 +692,64 @@ class RisoTextFieldTest {
         }
         listOf("capped", "wrapping", "intrinsic").forEach { kind ->
             val field = composeRule.onNodeWithTag(kind)
-            val layouts = mutableListOf<TextLayoutResult>()
-            field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
-                assertTrue(getLayout(layouts))
-            }
-            val text = layouts.single().size
+            val text = textLayout(kind).size
             val box = field.fetchSemanticsNode().size
             assertEquals("$kind height", with(composeRule.density) { 48.dp.roundToPx() }, box.height)
             // The text is centered in the box, and the ring's inner edge is an arc around the pill's own center.
             val radius = box.height / 2f
             val fromArcCenter = hypot(radius - (box.width - text.width) / 2f, text.height / 2f)
             assertTrue("$kind text reaches the ring: $text in $box", fromArcCenter <= radius - ringPx)
+        }
+    }
+
+    // One-line percentage cut corners and scaled one-line pills also keep the text corners clear of the focus ring.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun oneLinePercentageCutAndScaledPillFieldsClearTheirRing() {
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                RisoTheme(shapes = RisoShapes(control = CutCornerShape(percent = 50))) {
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.width(400.dp).testTag("cut"),
+                    )
+                }
+                listOf(1.25f, 2f).forEach { fontScale ->
+                    val density = Density(density = LocalDensity.current.density, fontScale = fontScale)
+                    CompositionLocalProvider(LocalDensity provides density) {
+                        RisoTheme(shapes = RisoShapes(control = CircleShape)) {
+                            RisoTextField(
+                                state = rememberTextFieldState("Page"),
+                                modifier = Modifier.width(400.dp).testTag("pill $fontScale"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val ringPx = with(composeRule.density) {
+            val borders = RisoThemeDefaults.borders
+            (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx()
+        }
+        val cutText = textLayout("cut").size
+        val cutBox = composeRule.onNodeWithTag("cut").fetchSemanticsNode().size
+        val cutX = (cutBox.width - cutText.width) / 2f
+        val cutY = (cutBox.height - cutText.height) / 2f
+        val cutCorner = cutBox.height / 2f
+        assertTrue(
+            "cut text reaches the ring: x=$cutX y=$cutY in $cutBox",
+            cutX + cutY >= cutCorner + ringPx * sqrt(2f),
+        )
+
+        listOf(1.25f, 2f).forEach { fontScale ->
+            val tag = "pill $fontScale"
+            val text = textLayout(tag).size
+            val box = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
+            val radius = box.height / 2f
+            val fromArcCenter = hypot(radius - (box.width - text.width) / 2f, text.height / 2f)
+            assertTrue("$tag text reaches the ring: $text in $box", fromArcCenter <= radius - ringPx)
         }
     }
 
@@ -725,15 +777,11 @@ class RisoTextFieldTest {
             }
         }
 
+        val paddingPx = with(composeRule.density) { RisoThemeDefaults.spacing.small.roundToPx() } * 2
         val lineCounts = widths.map { width ->
-            val field = composeRule.onNodeWithTag("$width field")
-            val layouts = mutableListOf<TextLayoutResult>()
-            field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
-                assertTrue(getLayout(layouts))
-            }
-            val layout = layouts.single()
-            val box = field.fetchSemanticsNode().size
-            assertTrue("$width text ${layout.size} doesn't fit in $box", layout.size.height < box.height)
+            val layout = textLayout("$width field")
+            val box = composeRule.onNodeWithTag("$width field").fetchSemanticsNode().size
+            assertTrue("$width text ${layout.size} doesn't fit in $box", layout.size.height + paddingPx <= box.height)
             assertEquals(
                 "$width row height matches field",
                 box.height,
@@ -822,9 +870,13 @@ class RisoTextFieldTest {
                     composeRule.onNodeWithTag("$field $showErrorGlyph").performScrollTo().captureToImage().toPixelMap()
                 }
                 // The edges of slanted lines are smoothed a little differently at each position on the screen.
-                val looksTheSame = wanted.height == turnedOff.height && (0 until wanted.height).all { y ->
-                    (0 until wanted.width).all { x -> abs(wanted[x, y].luminance() - turnedOff[x, y].luminance()) < 0.2f }
-                }
+                val looksTheSame = wanted.width == turnedOff.width &&
+                    wanted.height == turnedOff.height &&
+                    (0 until wanted.height).all { y ->
+                        (0 until wanted.width).all { x ->
+                            abs(wanted[x, y].luminance() - turnedOff[x, y].luminance()) < 0.2f
+                        }
+                    }
                 assertEquals("$field looks as if the glyph were off", isHidden, looksTheSame)
                 val widths = listOf(true, false).map { textLayout("$field $it").size.width }
                 assertEquals("$field text widths $widths", isHidden, widths.first() == widths.last())
@@ -832,12 +884,176 @@ class RisoTextFieldTest {
         }
     }
 
+    // A parent sizing a short error field to its intrinsic width must get a width where the glyph stays visible rather
+    // than reserving room for the glyph and then hiding it during measurement.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun errorFieldSizedToIntrinsicWidthKeepsItsGlyphVisible() {
+        val sizes = listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max)
+        val shapes = listOf("default" to RisoThemeDefaults.shapes.control, "circle" to CircleShape)
+        val texts = listOf("empty" to "", "digit" to "7")
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                shapes.forEach { (shapeName, shape) ->
+                    RisoTheme(shapes = RisoShapes(control = shape)) {
+                        sizes.forEach { (sizeName, intrinsic) ->
+                            texts.forEach { (textName, text) ->
+                                Box(modifier = Modifier.width(intrinsic)) {
+                                    RisoTextField(
+                                        state = rememberTextFieldState(text),
+                                        modifier = Modifier.testTag("$shapeName $sizeName $textName true"),
+                                        isError = true,
+                                        showErrorGlyph = true,
+                                        showFallbackError = false,
+                                    )
+                                }
+                                Box(modifier = Modifier.width(intrinsic)) {
+                                    RisoTextField(
+                                        state = rememberTextFieldState(text),
+                                        modifier = Modifier.testTag("$shapeName $sizeName $textName false"),
+                                        isError = true,
+                                        showErrorGlyph = false,
+                                        showFallbackError = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val minFieldPx = with(composeRule.density) { 60.dp.roundToPx() }
+        val glyphSpacePx = with(composeRule.density) {
+            (RisoThemeDefaults.layout.glyphSize + RisoThemeDefaults.spacing.small).roundToPx()
+        }
+        shapes.forEach { (shapeName, _) ->
+            sizes.forEach { (sizeName, _) ->
+                texts.forEach { (textName, _) ->
+                    val prefix = "$shapeName $sizeName $textName"
+                    val tag = "$prefix true"
+                    val field = composeRule.onNodeWithTag(tag)
+                    val fieldWidth = field.fetchSemanticsNode().size.width
+                    assertTrue("$tag width $fieldWidth < $minFieldPx", fieldWidth >= minFieldPx)
+                    // Measuring at that reported width kept the glyph shown, so the editor leaves room for it.
+                    val editorWidth = textLayout(tag).size.width
+                    assertTrue(
+                        "$tag editor $editorWidth did not leave $glyphSpacePx for the glyph in $fieldWidth",
+                        editorWidth + glyphSpacePx < fieldWidth,
+                    )
+                    val withoutGlyphWidth = composeRule.onNodeWithTag("$prefix false").fetchSemanticsNode().size.width
+                    assertTrue("$tag should be wider than without glyph ($withoutGlyphWidth)", fieldWidth > withoutGlyphWidth)
+                }
+            }
+        }
+    }
+
+    // The glyph threshold hits 60dp at default 16sp body text, scales with custom body typography, works in RTL,
+    // respects outlines wider than spacing.small, and tolerates unspecified theme tokens without crashing.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun errorGlyphThresholdHandlesExactBoundaryBodyTypographyRtlAndThickBorders() {
+        val largeBody = RisoTypography(body = RisoThemeDefaults.typography.body.copy(fontSize = 32.sp, lineHeight = 40.sp))
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                RisoTheme {
+                    listOf(59, 60).forEach { width ->
+                        listOf(true, false).forEach { show ->
+                            RisoTextField(
+                                state = rememberTextFieldState("7"),
+                                modifier = Modifier.width(width.dp).testTag("exact $width $show"),
+                                isError = true,
+                                showErrorGlyph = show,
+                                showFallbackError = false,
+                            )
+                        }
+                    }
+                }
+                RisoTheme(typography = largeBody) {
+                    listOf(64, 72).forEach { width ->
+                        listOf(true, false).forEach { show ->
+                            RisoTextField(
+                                state = rememberTextFieldState("7"),
+                                modifier = Modifier.width(width.dp).testTag("largeBody $width $show"),
+                                isError = true,
+                                showErrorGlyph = show,
+                                showFallbackError = false,
+                            )
+                        }
+                    }
+                }
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    RisoTheme {
+                        listOf(56, 64).forEach { width ->
+                            listOf(true, false).forEach { show ->
+                                RisoTextField(
+                                    state = rememberTextFieldState("7"),
+                                    modifier = Modifier.width(width.dp).testTag("rtl $width $show"),
+                                    isError = true,
+                                    showErrorGlyph = show,
+                                    showFallbackError = false,
+                                )
+                            }
+                        }
+                    }
+                }
+                RisoTheme(borders = RisoBorders(standard = 6.dp, strong = 10.dp)) {
+                    listOf(60, 64).forEach { width ->
+                        listOf(true, false).forEach { show ->
+                            RisoTextField(
+                                state = rememberTextFieldState("7"),
+                                modifier = Modifier.width(width.dp).testTag("thick $width $show"),
+                                isError = true,
+                                showErrorGlyph = show,
+                                showFallbackError = false,
+                            )
+                        }
+                    }
+                }
+                RisoTheme(
+                    spacing = RisoSpacing(small = Dp.Unspecified),
+                    layout = RisoLayoutTokens(glyphSize = Dp.Unspecified),
+                ) {
+                    RisoTextField(
+                        state = rememberTextFieldState("7"),
+                        modifier = Modifier.width(64.dp).testTag("unspecified"),
+                        isError = true,
+                        showFallbackError = false,
+                    )
+                }
+            }
+        }
+
+        fun glyphVisible(prefix: String): Boolean =
+            textLayout("$prefix true").size.width != textLayout("$prefix false").size.width
+
+        assertFalse("59dp hides the glyph", glyphVisible("exact 59"))
+        assertTrue("60dp shows the glyph", glyphVisible("exact 60"))
+        assertFalse("32sp body hides the glyph at 64dp", glyphVisible("largeBody 64"))
+        assertTrue("32sp body shows the glyph at 72dp", glyphVisible("largeBody 72"))
+        assertFalse("RTL 56dp hides the glyph", glyphVisible("rtl 56"))
+        assertTrue("RTL 64dp shows the glyph", glyphVisible("rtl 64"))
+        // With 10dp strong borders, sides floor at 10dp (20dp total), so 60dp leaves 40dp < 44dp (hidden) and 64dp
+        // leaves 44dp (shown, with 12dp for text inside the 10dp outline).
+        assertFalse("10dp outline hides the glyph at 60dp", glyphVisible("thick 60"))
+        assertTrue("10dp outline shows the glyph at 64dp", glyphVisible("thick 64"))
+        assertEquals(
+            "10dp outline at 64dp keeps 12dp editor width",
+            12f,
+            with(composeRule.density) { textLayout("thick 64 true").size.width.toDp().value },
+            0.5f,
+        )
+        assertTrue("unspecified tokens render safely", textLayout("unspecified").size.width > 0)
+    }
+
     // A row sized by intrinsics asks a narrow field for its height at the width the text really gets.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
     fun narrowErrorFieldsKeepEveryLineAtTheirIntrinsicHeight() {
-        val widths = (48..112 step 4).toList()
+        val widths = (48..136 step 4).toList()
         composeRule.setContent {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 largeCorners.forEach { (name, shape) ->
