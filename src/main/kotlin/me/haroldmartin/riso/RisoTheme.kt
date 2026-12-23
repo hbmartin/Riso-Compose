@@ -171,7 +171,8 @@ public data class RisoLayoutTokens(
 /**
  * How text fields show an error. A field's own parameters override these.
  *
- * @property showErrorGlyph Whether a field in error draws [RisoGlyphs.Error] at the end of its input box.
+ * @property showErrorGlyph Whether a field in error draws [RisoGlyphs.Error] at the end of its input box. A field too
+ * narrow for both the glyph and its text hides the glyph.
  * @property showFallbackError Whether a field in error that has no supporting text shows a generic localized message
  * below its input box. The message is announced either way.
  */

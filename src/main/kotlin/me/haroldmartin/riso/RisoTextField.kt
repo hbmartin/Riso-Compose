@@ -30,21 +30,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.unit.sp
+
+// The text's width beside the error glyph in a narrow field. The field gives up corner clearance to leave room for two
+// digits of body text, and hides the glyph when there's no room for one digit and the cursor.
+private val WANTED_TEXT_WIDTH = 24.sp
+private val MINIMUM_TEXT_WIDTH = 12.sp
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline, and the input box
  * pads its text by at least [RisoSpacing.small] plus corner clearance for fixed corners in [RisoShapes.control]
  * (percentage corners widen only the sides, by what they need in a box one minimum touch target tall, because the box
  * wraps its text height; use fixed corners for rounded or pill fields with several lines). An error shows a strong
- * outline and, unless turned off, [RisoGlyphs.Error] at the end of the input box. It is announced on the editable field
- * with [supportingText], or with a generic localized message when there is none, which is also shown below the box
- * unless turned off. The label is announced with the editable field whenever any part of the field is on screen,
- * whether or not the field has text.
+ * outline and, unless turned off, [RisoGlyphs.Error] at the end of the input box. A narrow field gives up corner
+ * clearance to leave room for the text beside the glyph, and hides the glyph when there still isn't enough. The error
+ * is announced on the editable field with [supportingText], or with a generic localized message when there is none,
+ * which is also shown below the box unless turned off. The label is announced with the editable field whenever any part
+ * of the field is on screen, whether or not the field has text.
  *
  * @param state Holds the text and selection. Create it with `rememberTextFieldState()`.
  * @param modifier The modifier applied to the whole field, including its label and supporting text.
@@ -52,7 +64,8 @@ import androidx.compose.ui.unit.dp
  * @param label The label shown above the field, or `null` for none.
  * @param isError Whether the current text is invalid.
  * @param supportingText Helper or error text shown below the field, or `null` for none.
- * @param showErrorGlyph Whether an error draws [RisoGlyphs.Error], or `null` for [RisoFieldTokens.showErrorGlyph].
+ * @param showErrorGlyph Whether an error draws [RisoGlyphs.Error] where the field has room for it, or `null` for
+ * [RisoFieldTokens.showErrorGlyph].
  * @param showFallbackError Whether an error without [supportingText] shows the generic message, or `null` for
  * [RisoFieldTokens.showFallbackError].
  * @param lineLimits Whether the field stays on one line or how many lines it shows.
@@ -193,7 +206,7 @@ private fun TextFieldDecoration(
     }
 }
 
-// The outlined box around the editor, with the error glyph at its end when glyphColor isn't null.
+// The outlined box around the editor, with the error glyph at its end when glyphColor isn't null and there's room.
 @Composable
 private fun InputBox(
     border: BorderStroke,
@@ -203,6 +216,9 @@ private fun InputBox(
     innerTextField: @Composable () -> Unit,
 ) {
     val glyphSpace = if (glyphColor != null) RisoTheme.layout.glyphSize + RisoTheme.spacing.small else 0.dp
+    val contentWidths = with(LocalDensity.current) {
+        glyphSpace + MINIMUM_TEXT_WIDTH.toDp()..glyphSpace + WANTED_TEXT_WIDTH.toDp()
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -216,6 +232,7 @@ private fun InputBox(
                 shape = shape,
                 outlineWidth = RisoTheme.borders.strong,
                 percentageHeight = RisoTheme.layout.minimumTouchTarget,
+                contentWidths = contentWidths.takeIf { glyphColor != null },
             ),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -224,11 +241,33 @@ private fun InputBox(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = glyphSpace),
+                .endPaddingFrom(minimumWidth = contentWidths.start, padding = glyphSpace),
             propagateMinConstraints = true,
         ) { innerTextField() }
         if (glyphColor != null) {
-            RisoGlyph(glyph = RisoGlyphs.Error, modifier = Modifier.align(Alignment.CenterEnd), color = glyphColor)
+            RisoGlyph(
+                glyph = RisoGlyphs.Error,
+                modifier = Modifier.align(Alignment.CenterEnd).hiddenBelow(minimumWidth = contentWidths.start),
+                color = glyphColor,
+            )
         }
+    }
+}
+
+// Pads the end only when the content can be at least minimumWidth wide, which is when hiddenBelow shows its content.
+private fun Modifier.endPaddingFrom(minimumWidth: Dp, padding: Dp): Modifier = layout { measurable, constraints ->
+    val end = if (constraints.maxWidth < minimumWidth.roundToPx()) 0 else padding.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = -end))
+    layout(width = constraints.constrainWidth(placeable.width + end), height = placeable.height) {
+        placeable.placeRelative(x = 0, y = 0)
+    }
+}
+
+private fun Modifier.hiddenBelow(minimumWidth: Dp): Modifier = layout { measurable, constraints ->
+    if (constraints.maxWidth < minimumWidth.roundToPx()) {
+        layout(width = 0, height = 0) {}
+    } else {
+        val placeable = measurable.measure(constraints)
+        layout(width = placeable.width, height = placeable.height) { placeable.placeRelative(x = 0, y = 0) }
     }
 }
