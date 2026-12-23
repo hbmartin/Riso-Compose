@@ -706,6 +706,16 @@ class RisoFocusRingTest {
         }
     }
 
+    // Slightly lighter outlines leave 11dp on each side: enough for the center line of the white band, but not for all
+    // of it, so at the outlines' widths the band would meet itself across the middle and cover the label.
+    @Test
+    fun bandsThatOnlyPartlyFitKeepTheirMinimumWidths() {
+        borders.value = RisoBorders(standard = 6.dp, strong = 7.dp)
+        assertRingFollowsFocus(ring = Ring(inset = 13.dp), ringClearsContent = false) { modifier ->
+            RisoButton(onClick = {}, modifier = modifier) { Text("Save") }
+        }
+    }
+
     // The same outlines around a dark control, where only the white band shows.
     @Test
     fun heavyThemeOutlinesKeepTheWhiteBandOnADarkButton() {

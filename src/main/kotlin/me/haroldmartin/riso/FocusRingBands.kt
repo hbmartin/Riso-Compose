@@ -13,8 +13,7 @@ internal fun buildFocusRing(shape: Shape, spec: FocusRingSpec): CachedFocusRing?
     val isDrawable = isFinite && spec.ring > 0f && spec.halo > 0f
     if (!isDrawable || spec.size.minDimension <= spec.inset * TWO) return null
     val full = shape.createOutline(size = spec.size, layoutDirection = spec.layoutDirection, density = spec.density)
-    return spec.buildBands(full = full, shape = shape)
-        ?: spec.withMinimumBands(full = full)?.buildBands(full = full, shape = shape)
+    return spec.fittedTo(full = full)?.buildBands(full = full, shape = shape)
 }
 
 private fun FocusRingSpec.buildBands(full: Outline, shape: Shape): CachedFocusRing? {
@@ -30,10 +29,15 @@ private fun FocusRingSpec.buildBands(full: Outline, shape: Shape): CachedFocusRi
     }
 }
 
-// The minimum widths cover the least content. When even those don't fit, the bands share the room in the same
-// proportion.
-private fun FocusRingSpec.withMinimumBands(full: Outline): FocusRingSpec? {
+// Keeps the theme's widths only when both bands fit whole, because a band that meets itself across the middle covers
+// the content. The minimum widths cover the least, and when even those don't fit, the bands share the room in the same
+// proportion. The bands of an Outline.Generic are areas inside its path rather than strokes, so they keep their widths.
+private fun FocusRingSpec.fittedTo(full: Outline): FocusRingSpec? {
     val room = full.bounds.minDimension * HALF - inset
     val scale = (room / (minimumRing + minimumHalo)).coerceAtMost(maximumValue = 1f)
-    return copy(ring = minimumRing * scale, halo = minimumHalo * scale).takeIf { scale > 0f }
+    return when {
+        full is Outline.Generic || ring + halo <= room -> this
+        scale > 0f -> copy(ring = minimumRing * scale, halo = minimumHalo * scale)
+        else -> null
+    }
 }
