@@ -66,22 +66,23 @@ private val HALF_DIAGONAL = sqrt(HALF)
 // measured and in its intrinsic sizes alike. They never add to the top and bottom, which would take height from the
 // content of a control held to that height.
 //
-// With a minimumContentWidth, the sides give up their clearance, down to minimumPadding, before the content of a narrow
-// control gets less width than that. The ring can then overlap the content's edge.
+// With contentWidths, the sides of a narrow control give up their clearance, down to minimumPadding, to leave its
+// content the widest of them. The ring can then overlap the content's edge. When that doesn't even leave the narrowest,
+// the content has to hide a part of itself, so the sides keep their clearance.
 @Composable
 internal fun Modifier.ringClearancePadding(
     minimumPadding: Dp,
     shape: CornerBasedShape,
     outlineWidth: Dp,
     percentageHeight: Dp? = null,
-    minimumContentWidth: Dp? = null,
+    contentWidths: ClosedRange<Dp>? = null,
 ): Modifier = this then RingClearancePaddingElement(
     minimumPadding = minimumPadding,
     shape = shape,
     borders = RisoTheme.borders,
     outlineWidth = outlineWidth,
     percentageHeight = percentageHeight,
-    minimumContentWidth = minimumContentWidth,
+    contentWidths = contentWidths,
 )
 
 private data class RingClearancePaddingElement(
@@ -90,7 +91,7 @@ private data class RingClearancePaddingElement(
     val borders: RisoBorders,
     val outlineWidth: Dp,
     val percentageHeight: Dp?,
-    val minimumContentWidth: Dp?,
+    val contentWidths: ClosedRange<Dp>?,
 ) : ModifierNodeElement<RingClearancePaddingNode>() {
     override fun create(): RingClearancePaddingNode = RingClearancePaddingNode(this)
 
@@ -105,7 +106,7 @@ private data class RingClearancePaddingElement(
         properties["borders"] = borders
         properties["outlineWidth"] = outlineWidth
         properties["percentageHeight"] = percentageHeight
-        properties["minimumContentWidth"] = minimumContentWidth
+        properties["contentWidths"] = contentWidths
     }
 }
 
@@ -226,12 +227,11 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         (padding.toLong() * 2L).coerceAtMost(maximumValue = Int.MAX_VALUE.toLong()).toInt()
 
     private fun Int.leavingContentWidth(maxWidth: Int, density: Density): Int {
-        val contentWidth = config.minimumContentWidth
-        if (contentWidth == null || maxWidth == Constraints.Infinity) return this
-        return with(density) {
-            val room = (maxWidth - contentWidth.nonNegativeFinite().roundToPx()) / 2
-            coerceAtMost(maximumValue = maxOf(a = room, b = config.minimumPadding.nonNegativeFinite().roundToPx()))
-        }
+        val widths = config.contentWidths ?: return this
+        val (narrowest, widest) = with(density) { widths.start.roundToPx() to widths.endInclusive.roundToPx() }
+        val minPad = with(density) { config.minimumPadding.nonNegativeFinite().roundToPx() }
+        val isTooNarrow = maxWidth - bothSides(minPad) < narrowest
+        return if (isTooNarrow) this else minOf(a = this, b = maxOf(a = (maxWidth - widest) / 2, b = minPad))
     }
 
     private fun Density.paddingPx(maxBoundPx: Float?, fixedSize: Size?): Int {

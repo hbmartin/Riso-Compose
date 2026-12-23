@@ -102,9 +102,9 @@ RisoTheme(colors = RisoThemeDefaults.systemThemeColors()) {
 ```
 
 A `RisoTextField` in error draws a heavier outline and an error glyph, and shows "Invalid input" below the field when
-you give no supporting text. `RisoFieldTokens` turns the glyph and that fallback text off for the whole theme, and each
-field's `showErrorGlyph` and `showFallbackError` override the theme when they aren't `null`. The field announces the
-error either way.
+you give no supporting text. A field too narrow for both the glyph and its text hides the glyph. `RisoFieldTokens` turns
+the glyph and that fallback text off for the whole theme, and each field's `showErrorGlyph` and `showFallbackError`
+override the theme when they aren't `null`. The field announces the error either way.
 
 ## Components
 

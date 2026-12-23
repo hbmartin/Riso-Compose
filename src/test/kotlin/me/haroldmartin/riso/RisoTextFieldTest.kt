@@ -23,12 +23,15 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -44,6 +47,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -51,10 +55,12 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -775,12 +781,63 @@ class RisoTextFieldTest {
         }
     }
 
+    // A field with no room for a digit beside the glyph looks and measures as if the glyph were turned off, corner
+    // clearance included. Larger text needs more room, so it hides the glyph in wider fields.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun tooNarrowErrorFieldsHideTheirGlyph() {
+        val shapes = largeCorners + ("default" to RisoThemeDefaults.shapes.control)
+        val fields = listOf(48 to 1f, 56 to 1f, 64 to 1f, 64 to 2f)
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                shapes.forEach { (name, shape) ->
+                    fields.forEach { (width, fontScale) ->
+                        listOf(true, false).forEach { showErrorGlyph ->
+                            val density = Density(density = LocalDensity.current.density, fontScale = fontScale)
+                            CompositionLocalProvider(LocalDensity provides density) {
+                                RisoTheme(shapes = RisoShapes(control = shape)) {
+                                    RisoTextField(
+                                        state = rememberTextFieldState("7"),
+                                        modifier = Modifier
+                                            .width(width.dp)
+                                            .testTag("$name $width $fontScale $showErrorGlyph"),
+                                        isError = true,
+                                        showErrorGlyph = showErrorGlyph,
+                                        showFallbackError = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        shapes.keys.forEach { name ->
+            fields.forEach { (width, fontScale) ->
+                val field = "$name $width $fontScale"
+                val isHidden = width < 64 || fontScale > 1f
+                val (wanted, turnedOff) = listOf(true, false).map { showErrorGlyph ->
+                    composeRule.onNodeWithTag("$field $showErrorGlyph").performScrollTo().captureToImage().toPixelMap()
+                }
+                // The edges of slanted lines are smoothed a little differently at each position on the screen.
+                val looksTheSame = wanted.height == turnedOff.height && (0 until wanted.height).all { y ->
+                    (0 until wanted.width).all { x -> abs(wanted[x, y].luminance() - turnedOff[x, y].luminance()) < 0.2f }
+                }
+                assertEquals("$field looks as if the glyph were off", isHidden, looksTheSame)
+                val widths = listOf(true, false).map { textLayout("$field $it").size.width }
+                assertEquals("$field text widths $widths", isHidden, widths.first() == widths.last())
+            }
+        }
+    }
+
     // A row sized by intrinsics asks a narrow field for its height at the width the text really gets.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
     fun narrowErrorFieldsKeepEveryLineAtTheirIntrinsicHeight() {
-        val widths = (64..112 step 4).toList()
+        val widths = (48..112 step 4).toList()
         composeRule.setContent {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 largeCorners.forEach { (name, shape) ->
