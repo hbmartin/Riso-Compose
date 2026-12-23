@@ -680,22 +680,50 @@ class RisoFocusRingTest {
         assertTrue(unfocused.buffer.contentEquals(control.pixels().buffer))
     }
 
-    // When an inset outline is too small for both bands, the ring is omitted instead of drawing a black-only half-ring.
+    // An inset outline can leave less room than the thinnest bands take. Both bands shrink to share it, so the ring
+    // never draws only one of them and never disappears.
     @Test
-    fun tinyInsetOutlineOmitsHalfRing() {
-        colors.value = RisoThemeDefaults.darkColors
-        // 120dp minus 2 * 55.5dp leaves a 9dp outline: blackOffset (4dp) fits, whiteOffset (5.5dp) collapses.
-        shapes.value = RisoShapes(surface = InsetRectangleShape(with(composeRule.density) { 55.5.dp.toPx() }))
-        val focus = showFocusable(host = Color.Black) { modifier ->
+    fun tinyInsetOutlineShrinksBothBands() {
+        colors.value = RisoColors(surface = Color.Gray, outline = Color.Blue)
+        // 120dp minus 2 * 55.5dp leaves a 9dp outline, with 1.5dp on each side past the ring's 3dp inset.
+        val outlineInset = 55.5.dp
+        shapes.value = RisoShapes(surface = InsetRectangleShape(with(composeRule.density) { outlineInset.toPx() }))
+        val ring = Ring(inset = outlineInset + INSET_RING.inset, black = 1.dp, white = 0.5.dp)
+        assertRingFollowsFocus(ring = ring) { modifier ->
             RisoCard(onClick = {}, modifier = modifier.size(120.dp)) {
                 Box(modifier = Modifier.size(4.dp))
             }
         }
-        val control = composeRule.onNodeWithTag("control")
-        val unfocused = control.pixels()
-        focus.focusControl()
+    }
 
-        assertTrue("half-ring drawn without white halo", unfocused.buffer.contentEquals(control.pixels().buffer))
+    // Outlines this heavy leave a 48dp button 10dp on each side past the ring's inset, less than bands as wide as the
+    // outlines take. The bands keep their minimum widths instead, which also leaves most of the label showing.
+    @Test
+    fun heavyThemeOutlinesKeepBothBandsInsideAButton() {
+        borders.value = RisoBorders(standard = 6.dp, strong = 8.dp)
+        assertRingFollowsFocus(ring = Ring(inset = 14.dp), ringClearsContent = false) { modifier ->
+            RisoButton(onClick = {}, modifier = modifier) { Text("Save") }
+        }
+    }
+
+    // Slightly lighter outlines leave 11dp on each side: enough for the center line of the white band, but not for all
+    // of it, so at the outlines' widths the band would meet itself across the middle and cover the label.
+    @Test
+    fun bandsThatOnlyPartlyFitKeepTheirMinimumWidths() {
+        borders.value = RisoBorders(standard = 6.dp, strong = 7.dp)
+        assertRingFollowsFocus(ring = Ring(inset = 13.dp), ringClearsContent = false) { modifier ->
+            RisoButton(onClick = {}, modifier = modifier) { Text("Save") }
+        }
+    }
+
+    // The same outlines around a dark control, where only the white band shows.
+    @Test
+    fun heavyThemeOutlinesKeepTheWhiteBandOnADarkButton() {
+        colors.value = RisoThemeDefaults.darkColors
+        borders.value = RisoBorders(standard = 6.dp, strong = 8.dp)
+        assertRingFollowsFocus(ring = Ring(inset = 14.dp), host = Color.Black, ringClearsContent = false) { modifier ->
+            RisoButton(onClick = {}, modifier = modifier) { Text("Save") }
+        }
     }
 
     // The ring's geometry is cached, but a shape that reads state still redraws the ring when that state changes —
