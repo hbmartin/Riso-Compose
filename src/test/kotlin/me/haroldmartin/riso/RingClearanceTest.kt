@@ -291,6 +291,47 @@ class RingClearanceTest {
         }
     }
 
+    @Test
+    fun ringSideClearanceMatchesExactGeometryAtVerticalPadding() {
+        val mdpi = Density(1f)
+        // CircleShape at 48dp tall (r = 24, depth = 6) with 8dp vertical padding: 24 - sqrt(18^2 - 16^2) = 15.75 -> 16.
+        assertEquals(
+            16,
+            defaultBorders.ringSideClearancePx(
+                shape = CircleShape,
+                outlineWidth = 2.dp,
+                density = mdpi,
+                heightPx = 48f,
+                verticalPaddingPx = 8f,
+            ),
+        )
+        // CutCornerShape(50%) at 48dp tall (c = 24, depth = 6) with 8dp vertical padding: 24 + 6*sqrt(2) - 8 = 24.49 -> 25.
+        assertEquals(
+            25,
+            defaultBorders.ringSideClearancePx(
+                shape = CutCornerShape(percent = 50),
+                outlineWidth = 2.dp,
+                density = mdpi,
+                heightPx = 48f,
+                verticalPaddingPx = 8f,
+            ),
+        )
+        // Non-finite inputs fall back cleanly to ring depth without NaN or overflow.
+        val depth = defaultBorders.ringClearancePx(RoundedCornerShape(0.dp), 2.dp, mdpi)
+        listOf(-10f, 0f, Float.NaN, Float.POSITIVE_INFINITY).forEach { height ->
+            assertEquals(
+                depth,
+                defaultBorders.ringSideClearancePx(
+                    shape = CircleShape,
+                    outlineWidth = 2.dp,
+                    density = mdpi,
+                    heightPx = height,
+                    verticalPaddingPx = Float.NaN,
+                ),
+            )
+        }
+    }
+
     private class CustomCornerShape(corner: CornerSize, others: CornerSize = corner) :
         CornerBasedShape(topStart = corner, topEnd = others, bottomEnd = others, bottomStart = others) {
         constructor(size: Dp) : this(CornerSize(size))

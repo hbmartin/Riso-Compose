@@ -105,7 +105,8 @@ public data class RisoSpacing(
 
 /**
  * The border widths used for outlines. The focus ring's black band follows [strong] and its white band follows
- * [standard], but they never get thinner than 2dp and 1dp, so focus stays visible however thin the outlines are.
+ * [standard], staying at least 2dp and 1dp wide unless a control's outline leaves less room, so focus stays visible
+ * however thin or heavy the outlines are.
  *
  * @property standard The width of resting outlines.
  * @property strong The width of focused, selected and strongly emphasized outlines, and of glyph strokes.

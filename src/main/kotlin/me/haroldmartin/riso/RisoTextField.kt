@@ -30,33 +30,45 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 
-// The text's width beside the error glyph in a narrow field. The field gives up corner clearance to leave room for two
-// digits of body text, and hides the glyph when there's no room for one digit and the cursor.
-private val WANTED_TEXT_WIDTH = 24.sp
-private val MINIMUM_TEXT_WIDTH = 12.sp
+// Fractions of body font size for the text beside the error glyph in a narrow field: room for two digits before
+// giving up corner clearance, and one digit plus the cursor before hiding the glyph.
+private val DEFAULT_BODY_FONT_SIZE = 16.sp
+private const val WANTED_TEXT_WIDTH_FACTOR = 1.5f
+private const val MINIMUM_TEXT_WIDTH_FACTOR = 0.75f
+private const val BOTH_SIDES = 2
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline, and the input box
  * pads its text by at least [RisoSpacing.small] plus corner clearance for fixed corners in [RisoShapes.control]
- * (percentage corners widen only the sides, by what they need in a box one minimum touch target tall, because the box
- * wraps its text height; use fixed corners for rounded or pill fields with several lines). An error shows a strong
- * outline and, unless turned off, [RisoGlyphs.Error] at the end of the input box. A narrow field gives up corner
- * clearance to leave room for the text beside the glyph, and hides the glyph when there still isn't enough. The error
- * is announced on the editable field with [supportingText], or with a generic localized message when there is none,
- * which is also shown below the box unless turned off. The label is announced with the editable field whenever any part
- * of the field is on screen, whether or not the field has text.
+ * (percentage corners widen only the sides, by what they need in a one-line box, because the box wraps its text height;
+ * use fixed corners for rounded or pill fields with several lines). An error shows a strong outline and, unless turned
+ * off, [RisoGlyphs.Error] at the end of the input box. A narrow field gives up corner clearance to leave room for the
+ * text beside the glyph, and hides the glyph when there still isn't enough. The error is announced on the editable
+ * field with [supportingText], or with a generic localized message when there is none, which is also shown below the
+ * box unless turned off. The label is announced with the editable field whenever any part of the field is on screen,
+ * whether or not the field has text.
  *
  * @param state Holds the text and selection. Create it with `rememberTextFieldState()`.
  * @param modifier The modifier applied to the whole field, including its label and supporting text.
@@ -215,11 +227,46 @@ private fun InputBox(
     isFocused: () -> Boolean,
     innerTextField: @Composable () -> Unit,
 ) {
-    val glyphSpace = if (glyphColor != null) RisoTheme.layout.glyphSize + RisoTheme.spacing.small else 0.dp
-    val contentWidths = with(LocalDensity.current) {
-        glyphSpace + MINIMUM_TEXT_WIDTH.toDp()..glyphSpace + WANTED_TEXT_WIDTH.toDp()
+    val body = RisoTheme.typography.body
+    val bodyFontSize = body.fontSize
+        .takeIf { it.isSp && it.value.isFinite() && it.value > 0f }
+        ?: DEFAULT_BODY_FONT_SIZE
+    val spacing = RisoTheme.spacing.small.nonNegativeFinite()
+    val glyphSpace = if (glyphColor != null) {
+        RisoTheme.layout.glyphSize.nonNegativeFinite() + spacing
+    } else {
+        0.dp
     }
-    Box(
+    val (percentageSides, minText, wantedText) = with(LocalDensity.current) {
+        val lineHeight = when {
+            body.lineHeight.isSp -> body.lineHeight.toDp()
+            body.lineHeight.isEm -> (bodyFontSize * body.lineHeight.value).toDp()
+            else -> bodyFontSize.toDp()
+        }.nonNegativeFinite()
+        val height = max(
+            a = RisoTheme.layout.minimumTouchTarget.nonNegativeFinite(),
+            b = lineHeight + spacing * BOTH_SIDES,
+        )
+        Triple(
+            first = PercentageSideClearance(boxHeight = height, contentHeight = lineHeight),
+            second = (bodyFontSize * MINIMUM_TEXT_WIDTH_FACTOR).toDp().nonNegativeFinite(),
+            third = (bodyFontSize * WANTED_TEXT_WIDTH_FACTOR).toDp().nonNegativeFinite(),
+        )
+    }
+    val contentWidths = glyphColor?.let { glyphSpace + minText..glyphSpace + wantedText }
+    val minimumWidth = contentWidths?.start ?: 0.dp
+    val measurePolicy = remember(key1 = glyphSpace, key2 = minimumWidth) {
+        InputBoxMeasurePolicy(glyphSpace = glyphSpace, minimumWidth = minimumWidth)
+    }
+    Layout(
+        content = {
+            // The editor comes first, so adding or removing the glyph after it never recreates it. Filling the bounded
+            // width while propagating minWidth keeps BiDi/TextAlign intact, while remaining a no-op in unbounded rows.
+            Box(modifier = Modifier.fillMaxWidth(), propagateMinConstraints = true) { innerTextField() }
+            if (glyphColor != null) {
+                RisoGlyph(glyph = RisoGlyphs.Error, color = glyphColor)
+            }
+        },
         modifier = Modifier
             .fillMaxWidth()
             .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
@@ -231,43 +278,106 @@ private fun InputBox(
                 minimumPadding = RisoTheme.spacing.small,
                 shape = shape,
                 outlineWidth = RisoTheme.borders.strong,
-                percentageHeight = RisoTheme.layout.minimumTouchTarget,
-                contentWidths = contentWidths.takeIf { glyphColor != null },
+                percentageSides = percentageSides,
+                contentWidths = contentWidths,
             ),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        // The editor comes first, so adding or removing the glyph after it never recreates it. Filling the bounded
-        // width while propagating minWidth keeps BiDi/TextAlign intact, while remaining a no-op in unbounded rows.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .endPaddingFrom(minimumWidth = contentWidths.start, padding = glyphSpace),
-            propagateMinConstraints = true,
-        ) { innerTextField() }
-        if (glyphColor != null) {
-            RisoGlyph(
-                glyph = RisoGlyphs.Error,
-                modifier = Modifier.align(Alignment.CenterEnd).hiddenBelow(minimumWidth = contentWidths.start),
-                color = glyphColor,
+        measurePolicy = measurePolicy,
+    )
+}
+
+// Lays out the editor with an optional trailing error glyph that hides below minimumWidth. Width intrinsics reserve at
+// least minimumWidth when the glyph is present so a parent sizing to intrinsic width keeps the glyph visible.
+private class InputBoxMeasurePolicy(private val glyphSpace: Dp, private val minimumWidth: Dp) : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val editor = checkNotNull(measurables.firstOrNull())
+        val glyph = measurables.getOrNull(index = 1)
+        val hasRoom = glyph != null && constraints.maxWidth >= minimumWidthPx()
+        val endPadding = if (hasRoom) glyphSpacePx() else 0
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val editorPlaceable = editor.measure(loose.offset(horizontal = -endPadding))
+        val glyphPlaceable = if (hasRoom) glyph.measure(loose) else null
+        val width = constraints.constrainWidth(
+            layoutSize(
+                total = maxOf(
+                    a = editorPlaceable.width.toLong() + endPadding,
+                    b = (glyphPlaceable?.width ?: 0).toLong(),
+                ),
+            ),
+        )
+        val height = constraints.constrainHeight(
+            maxOf(a = editorPlaceable.height, b = glyphPlaceable?.height ?: 0),
+        )
+        return layout(width = width, height = height) {
+            editorPlaceable.placeRelative(
+                x = 0,
+                y = Alignment.CenterVertically.align(size = editorPlaceable.height, space = height),
+            )
+            glyphPlaceable?.placeRelative(
+                x = width - glyphPlaceable.width,
+                y = Alignment.CenterVertically.align(size = glyphPlaceable.height, space = height),
             )
         }
     }
-}
 
-// Pads the end only when the content can be at least minimumWidth wide, which is when hiddenBelow shows its content.
-private fun Modifier.endPaddingFrom(minimumWidth: Dp, padding: Dp): Modifier = layout { measurable, constraints ->
-    val end = if (constraints.maxWidth < minimumWidth.roundToPx()) 0 else padding.roundToPx()
-    val placeable = measurable.measure(constraints.offset(horizontal = -end))
-    layout(width = constraints.constrainWidth(placeable.width + end), height = placeable.height) {
-        placeable.placeRelative(x = 0, y = 0)
-    }
-}
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        intrinsicWidth(measurables = measurables, height = height) { child, safeHeight ->
+            child.minIntrinsicWidth(safeHeight)
+        }
 
-private fun Modifier.hiddenBelow(minimumWidth: Dp): Modifier = layout { measurable, constraints ->
-    if (constraints.maxWidth < minimumWidth.roundToPx()) {
-        layout(width = 0, height = 0) {}
-    } else {
-        val placeable = measurable.measure(constraints)
-        layout(width = placeable.width, height = placeable.height) { placeable.placeRelative(x = 0, y = 0) }
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        intrinsicWidth(measurables = measurables, height = height) { child, safeHeight ->
+            child.maxIntrinsicWidth(safeHeight)
+        }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        intrinsicHeight(measurables = measurables, width = width) { child, safeWidth ->
+            child.minIntrinsicHeight(safeWidth)
+        }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        intrinsicHeight(measurables = measurables, width = width) { child, safeWidth ->
+            child.maxIntrinsicHeight(safeWidth)
+        }
+
+    private fun IntrinsicMeasureScope.intrinsicWidth(
+        measurables: List<IntrinsicMeasurable>,
+        height: Int,
+        measure: (IntrinsicMeasurable, Int) -> Int,
+    ): Int {
+        val safeHeight = intrinsicCrossAxis(height)
+        val editorWidth = measure(checkNotNull(measurables.firstOrNull()), safeHeight)
+        val glyph = measurables.getOrNull(index = 1)
+        return if (glyph == null || editorWidth == Constraints.Infinity) {
+            editorWidth
+        } else {
+            val glyphWidth = measure(glyph, safeHeight)
+            val total = maxOf(
+                a = editorWidth.toLong() + glyphSpacePx(),
+                b = maxOf(a = minimumWidthPx(), b = glyphWidth).toLong(),
+            )
+            total.coerceAtMost(maximumValue = (Constraints.Infinity - 1).toLong()).toInt()
+        }
     }
+
+    private fun IntrinsicMeasureScope.intrinsicHeight(
+        measurables: List<IntrinsicMeasurable>,
+        width: Int,
+        measure: (IntrinsicMeasurable, Int) -> Int,
+    ): Int {
+        val safeWidth = intrinsicCrossAxis(width)
+        val glyph = measurables.getOrNull(index = 1)
+        val hasRoom = glyph != null && safeWidth >= minimumWidthPx()
+        val editorWidth = if (hasRoom && safeWidth != Constraints.Infinity) {
+            (safeWidth - glyphSpacePx()).coerceAtLeast(minimumValue = 0)
+        } else {
+            safeWidth
+        }
+        val editorHeight = measure(checkNotNull(measurables.firstOrNull()), editorWidth)
+        val glyphHeight = if (hasRoom) measure(glyph, safeWidth) else 0
+        return maxOf(a = editorHeight, b = glyphHeight)
+    }
+
+    private fun Density.glyphSpacePx(): Int = glyphSpace.nonNegativeFinite().roundToPx()
+
+    private fun Density.minimumWidthPx(): Int = minimumWidth.nonNegativeFinite().roundToPx()
 }

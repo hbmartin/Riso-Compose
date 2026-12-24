@@ -79,10 +79,10 @@ showcase app. Use the terms in `GLOSSARY.md`.
   cached drawing, but Compose stops observing what the build block read.
   The ring is black with a white band inside it, visible on any background of one color, so never color it from the
   theme or compute a color for it. Its bands follow `borders.strong` and `borders.standard` but never get thinner than
-  2dp and 1dp, except in a rounded or rectangular outline with less room than that: when the bands don't fit, both take
-  those minimums, then shrink together, so focus shows both while any room is left inside the inset. An edge a caller
-  draws around a borderless control belongs on a wrapper with padding, so the ring sits inside it, and so does a rounded
-  clip, with padding of at least a third of its corner radius so the square ring stays whole.
+  2dp and 1dp, except when an outline leaves less room than that: when the bands don't fit with room inside them, both
+  take those minimums, then shrink together, so focus shows both while any room is left inside the inset. An edge a
+  caller draws around a borderless control belongs on a wrapper with padding, so the ring sits inside it, and so does a
+  rounded clip, with padding of at least a third of its corner radius so the square ring stays whole.
 - Use `RisoPickerDialog` for a localized text title, bounded panes and optional `RisoPickerAction` values.
   Dismiss and confirm invoke their own callbacks. The caller owns visibility, selection and scrolling within
   each pane. Only the title and the buttons can receive unbounded height. Keep placement in `PickerLayout.kt`
