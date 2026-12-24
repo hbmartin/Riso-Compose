@@ -59,6 +59,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -771,11 +772,19 @@ class RisoTextFieldTest {
                 trim = LineHeightStyle.Trim.None,
             ),
         )
+        val trimmedTallLine = RisoThemeDefaults.typography.body.copy(
+            lineHeight = 40.sp,
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both,
+            ),
+        )
         val cases = listOf(
             OneLineCase(name = "heavy borders", borders = RisoBorders(standard = 4.dp, strong = 6.dp)),
             OneLineCase(name = "no line height", body = TextStyle(fontSize = 32.sp)),
             OneLineCase(name = "untrimmed at 1.5x", body = untrimmed, fontScale = 1.5f),
             OneLineCase(name = "untrimmed at 2x", body = untrimmed, fontScale = 2f),
+            OneLineCase(name = "empty trimmed line", body = trimmedTallLine, text = ""),
         )
         val shapes = mapOf("pill" to CircleShape, "cut" to CutCornerShape(percent = 50))
         composeRule.setContent {
@@ -792,7 +801,7 @@ class RisoTextFieldTest {
                                 shapes = RisoShapes(control = shape),
                             ) {
                                 RisoTextField(
-                                    state = rememberTextFieldState("Page"),
+                                    state = rememberTextFieldState(case.text),
                                     modifier = Modifier.width(400.dp).testTag("$shapeName ${case.name}"),
                                 )
                             }
@@ -812,23 +821,121 @@ class RisoTextFieldTest {
                 val box = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
                 val corner = box.height / 2f
                 val x = (box.width - text.width) / 2f
+                val y = (box.height - text.height) / 2f
                 val isClear = if (shapeName == "pill") {
-                    hypot(corner - x, text.height / 2f) <= corner - ringPx
+                    x >= ringPx && y >= ringPx &&
+                        hypot((corner - x).coerceAtLeast(0f), text.height / 2f) <= corner - ringPx
                 } else {
-                    x + (box.height - text.height) / 2f >= corner + ringPx * sqrt(2f)
+                    x + y >= corner + ringPx * sqrt(2f)
                 }
                 assertTrue("$tag text reaches the ring: $text, $x from the side of $box", isClear)
             }
         }
     }
 
+    // When the circular error glyph is tall enough relative to one line of body text to approach a 45-degree cut
+    // corner, percentage-corner fields widen their sides to keep the glyph clear of the focus ring, and revert to the
+    // text-only clearance when narrow enough to hide the glyph.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun errorGlyphTallerThanTextClearsTheRingInPercentageCornerFields() {
+        val smallBody = RisoThemeDefaults.typography.body.copy(fontSize = 12.sp, lineHeight = 16.sp)
+        val cases = listOf(
+            GlyphClearanceCase(name = "small body tall glyph", body = smallBody, glyphSize = 40.dp),
+            GlyphClearanceCase(name = "tall glyph", glyphSize = 56.dp),
+            GlyphClearanceCase(
+                name = "tall glyph heavy borders",
+                glyphSize = 56.dp,
+                borders = RisoBorders(standard = 4.dp, strong = 6.dp),
+            ),
+        )
+        val shapes = mapOf("pill" to CircleShape, "cut" to CutCornerShape(percent = 50))
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                cases.forEach { case ->
+                    shapes.forEach { (shapeName, shape) ->
+                        RisoTheme(
+                            typography = RisoTypography(body = case.body),
+                            borders = case.borders,
+                            shapes = RisoShapes(control = shape),
+                            layout = RisoLayoutTokens(glyphSize = case.glyphSize),
+                        ) {
+                            RisoTextField(
+                                state = rememberTextFieldState("Page"),
+                                modifier = Modifier.width(400.dp).testTag("$shapeName ${case.name}"),
+                                isError = true,
+                                showFallbackError = false,
+                            )
+                        }
+                    }
+                }
+                shapes.forEach { (shapeName, shape) ->
+                    RisoTheme(
+                        shapes = RisoShapes(control = shape),
+                        layout = RisoLayoutTokens(glyphSize = 56.dp),
+                    ) {
+                        listOf(true, false).forEach { show ->
+                            RisoTextField(
+                                state = rememberTextFieldState("7"),
+                                modifier = Modifier.width(64.dp).testTag("hidden $shapeName $show"),
+                                isError = true,
+                                showErrorGlyph = show,
+                                showFallbackError = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        cases.forEach { case ->
+            val ringPx = with(composeRule.density) {
+                (case.borders.outlineRingInset(case.borders.strong) + case.borders.ringDepth()).toPx()
+            }
+            val glyphPx = with(composeRule.density) { case.glyphSize.roundToPx() }
+            val glyphSpacePx = with(composeRule.density) {
+                (case.glyphSize + RisoThemeDefaults.spacing.small).roundToPx()
+            }
+            shapes.keys.forEach { shapeName ->
+                val tag = "$shapeName ${case.name}"
+                val text = textLayout(tag).size
+                val box = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
+                val corner = box.height / 2f
+                val x = (box.width - text.width - glyphSpacePx) / 2f
+                val y = (box.height - glyphPx) / 2f
+                val radius = glyphPx / 2f
+                val isClear = if (shapeName == "pill") {
+                    x >= ringPx && y >= ringPx &&
+                        (corner - x - radius).coerceAtLeast(0f) + radius <= corner - ringPx
+                } else {
+                    x >= ringPx && y >= ringPx &&
+                        (x + radius + corner - (corner + ringPx * sqrt(2f))) / sqrt(2f) >= radius
+                }
+                assertTrue("$tag glyph ($glyphPx px) reaches the ring: x=$x y=$y in $box", isClear)
+            }
+        }
+        shapes.keys.forEach { shapeName ->
+            assertEquals(
+                "hidden $shapeName tall glyph matches glyph-off editor width",
+                textLayout("hidden $shapeName false").size.width,
+                textLayout("hidden $shapeName true").size.width,
+            )
+        }
+    }
+
     // A field narrower than its text and corner clearance gives up the clearance whether or not it has an error glyph,
-    // so a two-digit count stays on one line.
+    // so a two-digit count stays on one line, including under larger body typography.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
     fun narrowFieldsWithoutAGlyphKeepRoomForTwoDigits() {
         val widths = listOf(48, 56, 64)
+        val largeMono = RisoThemeDefaults.typography.body.copy(
+            fontFamily = FontFamily.Monospace,
+            fontSize = 32.sp,
+            lineHeight = 40.sp,
+        )
         composeRule.setContent {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 largeCorners.forEach { (name, shape) ->
@@ -843,6 +950,17 @@ class RisoTextFieldTest {
                         }
                     }
                 }
+                RisoTheme(
+                    typography = RisoTypography(body = largeMono),
+                    shapes = RisoShapes(control = CutCornerShape(percent = 50)),
+                ) {
+                    Row(modifier = Modifier.width(64.dp).height(IntrinsicSize.Min)) {
+                        RisoTextField(
+                            state = rememberTextFieldState("42"),
+                            modifier = Modifier.weight(1f).testTag("large mono 64"),
+                        )
+                    }
+                }
             }
         }
 
@@ -854,6 +972,13 @@ class RisoTextFieldTest {
                 assertTrue("$name $width text ${layout.size} doesn't fit in $box", layout.size.height <= box.height)
             }
         }
+        val largeLayout = textLayout("large mono 64")
+        val largeBox = composeRule.onNodeWithTag("large mono 64").fetchSemanticsNode().size
+        assertEquals("large mono 64 lines in ${largeLayout.size} of $largeBox", 1, largeLayout.lineCount)
+        assertTrue(
+            "large mono 64 text ${largeLayout.size} doesn't fit in $largeBox",
+            largeLayout.size.height <= largeBox.height,
+        )
     }
 
     // A field asked for its natural width asks for enough to keep its corner clearance, even around a single digit.
@@ -891,6 +1016,88 @@ class RisoTextFieldTest {
                 texts.forEach { text ->
                     val tag = "$name $sizeName '$text'"
                     assertEquals("$tag side padding", bothSides("$name wide"), bothSides(tag))
+                }
+            }
+        }
+    }
+
+    // Heavy borders can make percentage-corner side clearance exceed 3/8 of wanted + 2 * clearance; intrinsic width
+    // still asks for enough width that the width cap doesn't shave off clearance when the field is measured.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun heavyBorderPercentageFieldsKeepTheirCornerClearanceAtIntrinsicWidth() {
+        val borderPresets = mapOf(
+            "medium heavy" to RisoBorders(standard = 4.dp, strong = 6.dp),
+            "very heavy" to RisoBorders(standard = 6.dp, strong = 10.dp),
+        )
+        val shapes = mapOf("pill" to CircleShape, "cut" to CutCornerShape(percent = 50))
+        val sizes = mapOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max)
+        val texts = listOf("", "7", "42")
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                borderPresets.forEach { (borderName, borders) ->
+                    shapes.forEach { (shapeName, shape) ->
+                        RisoTheme(borders = borders, shapes = RisoShapes(control = shape)) {
+                            listOf(false, true).forEach { isError ->
+                                RisoTextField(
+                                    state = rememberTextFieldState("7"),
+                                    modifier = Modifier.width(400.dp).testTag("$borderName $shapeName $isError wide"),
+                                    isError = isError,
+                                    showFallbackError = false,
+                                )
+                                sizes.forEach { (sizeName, size) ->
+                                    texts.forEach { text ->
+                                        RisoTextField(
+                                            state = rememberTextFieldState(text),
+                                            modifier = Modifier.width(size)
+                                                .testTag("$borderName $shapeName $isError $sizeName '$text'"),
+                                            isError = isError,
+                                            showFallbackError = false,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val glyphSpacePx = with(composeRule.density) {
+            (RisoThemeDefaults.layout.glyphSize + RisoThemeDefaults.spacing.small).roundToPx()
+        }
+        fun bothSides(tag: String, isError: Boolean): Int {
+            val glyphOffset = if (isError) glyphSpacePx else 0
+            return composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.width -
+                textLayout(tag).size.width - glyphOffset
+        }
+        borderPresets.forEach { (borderName, borders) ->
+            val ringPx = with(composeRule.density) {
+                (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx()
+            }
+            shapes.keys.forEach { shapeName ->
+                listOf(false, true).forEach { isError ->
+                    val widePadding = bothSides("$borderName $shapeName $isError wide", isError)
+                    sizes.keys.forEach { sizeName ->
+                        texts.forEach { text ->
+                            val tag = "$borderName $shapeName $isError $sizeName '$text'"
+                            val sidePadding = bothSides(tag, isError)
+                            assertEquals("$tag side padding", widePadding, sidePadding)
+                            val box = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
+                            val layoutSize = textLayout(tag).size
+                            val corner = box.height / 2f
+                            val x = sidePadding / 2f
+                            val y = (box.height - layoutSize.height) / 2f
+                            val isClear = if (shapeName == "pill") {
+                                x >= ringPx && y >= ringPx &&
+                                    hypot((corner - x).coerceAtLeast(0f), layoutSize.height / 2f) <= corner - ringPx
+                            } else {
+                                x + y >= corner + ringPx * sqrt(2f)
+                            }
+                            assertTrue("$tag text reaches the ring: x=$x y=$y in $box", isClear)
+                        }
+                    }
                 }
             }
         }
@@ -1310,6 +1517,14 @@ class RisoTextFieldTest {
         val body: TextStyle = RisoThemeDefaults.typography.body,
         val borders: RisoBorders = RisoThemeDefaults.borders,
         val fontScale: Float = 1f,
+        val text: String = "Page",
+    )
+
+    private data class GlyphClearanceCase(
+        val name: String,
+        val body: TextStyle = RisoThemeDefaults.typography.body,
+        val borders: RisoBorders = RisoThemeDefaults.borders,
+        val glyphSize: Dp = RisoThemeDefaults.layout.glyphSize,
     )
 
     private fun textLayout(tag: String): TextLayoutResult {
