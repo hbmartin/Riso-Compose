@@ -337,8 +337,12 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             } else {
                 (maxHeight - bothSides(verticalPadding)).coerceAtLeast(minimumValue = 0)
             }
-            val diameter = minOf(a = spec.glyphDiameter.nonNegativeFinite().roundToPx(), b = available)
-            maxOf(a = line, b = ceil(diameter * CIRCULAR_GLYPH_HEIGHT_FACTOR))
+            val canvasWidth = spec.glyphDiameter.nonNegativeFinite().roundToPx()
+            val diameter = minOf(a = canvasWidth, b = available)
+            // The circle stays centered in the full glyph slot. At 45 degrees, each pixel of end inset
+            // replaces a pixel of clearance above and below the equivalent rectangle.
+            val twiceEndInset = canvasWidth - diameter
+            maxOf(a = line, b = ceil(diameter * CIRCULAR_GLYPH_HEIGHT_FACTOR - twiceEndInset))
         }
     }
 }

@@ -941,13 +941,18 @@ class RisoTextFieldTest {
             fontSize = 12.sp,
             lineHeight = 16.sp,
         )
-        val shapes = mapOf("pill" to CircleShape, "cut" to CutCornerShape(percent = 50))
+        val cut = CutCornerShape(percent = 50)
+        val cases = listOf(
+            CappedGlyphCase("pill", CircleShape, Modifier, 80.dp, 60.dp),
+            CappedGlyphCase("cut", cut, Modifier.height(48.dp), 56.dp, 74.dp),
+            CappedGlyphCase("cut 68", cut, Modifier.height(68.dp), 80.dp, 82.dp),
+            CappedGlyphCase("custom", CustomPercentageCornerShape(50), Modifier.height(68.dp), 80.dp, 82.dp),
+        )
+        lateinit var inputModeManager: InputModeManager
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                shapes.forEach { (name, shape) ->
-                    val tall = if (name == "pill") 80.dp else 56.dp
-                    val base = if (name == "pill") Modifier else Modifier.height(48.dp)
-                    val editorAndPadding = if (name == "pill") 60.dp else 74.dp
+                cases.forEach { (name, shape, base, tall, editorAndPadding) ->
                     listOf(24.dp, tall).forEach { diameter ->
                         RisoTheme(
                             typography = RisoTypography(body = body),
@@ -970,13 +975,14 @@ class RisoTextFieldTest {
                         }
                     }
                 }
-                // 68dp tall leaves 52dp inside 8dp top/bottom padding: ceil(52 * (sqrt(2) - 1)) = 22dp > 16dp line,
-                // strictly between a 24dp glyph and an unbounded 80dp glyph.
+                // At 92dp the 76dp circle has just 2dp of end inset. It still needs extra clearance.
                 listOf(
-                    Triple("cut mid ref", 24.dp, Modifier.height(68.dp).width(400.dp)),
-                    Triple("cut mid capped", 80.dp, Modifier.height(68.dp).width(400.dp)),
-                    Triple("cut mid min", 80.dp, Modifier.height(68.dp).width(IntrinsicSize.Min)),
-                    Triple("cut mid max", 80.dp, Modifier.height(68.dp).width(IntrinsicSize.Max)),
+                    Triple("cut mid ref", 24.dp, Modifier.height(92.dp).width(400.dp)),
+                    Triple("cut mid capped", 80.dp, Modifier.height(92.dp).width(400.dp)),
+                    Triple("cut mid ref min", 24.dp, Modifier.height(92.dp).width(IntrinsicSize.Min)),
+                    Triple("cut mid ref max", 24.dp, Modifier.height(92.dp).width(IntrinsicSize.Max)),
+                    Triple("cut mid min", 80.dp, Modifier.height(92.dp).width(IntrinsicSize.Min)),
+                    Triple("cut mid max", 80.dp, Modifier.height(92.dp).width(IntrinsicSize.Max)),
                     Triple("cut mid unbounded", 80.dp, Modifier.width(400.dp)),
                 ).forEach { (tag, diameter, modifier) ->
                     RisoTheme(
@@ -1006,7 +1012,7 @@ class RisoTextFieldTest {
                 textLayout(tag).size.width - glyphSpacePx
         }
 
-        mapOf("pill" to 80.dp, "cut" to 56.dp).forEach { (name, tall) ->
+        cases.forEach { (name, shape, _, tall) ->
             val reference = 24.dp
             val tag = "$name $tall fixed"
             val layout = textLayout(tag)
@@ -1025,14 +1031,19 @@ class RisoTextFieldTest {
             val drawnDiameter = minOf(glyphPx, (box.height - verticalPadPx).coerceAtLeast(0))
             val radius = drawnDiameter / 2f
             val corner = box.height / 2f
-            val x = sidePaddingPx(tag, tall) / 2f
+            val x = (sidePaddingPx(tag, tall) + glyphPx - drawnDiameter) / 2f
             val y = (box.height - drawnDiameter) / 2f
-            val isClear = if (name == "pill") {
+            val isClear = if (shape == CircleShape) {
                 x >= ringPx && y >= ringPx &&
                     (corner - x - radius).coerceAtLeast(0f) + radius <= corner - ringPx
             } else {
-                x >= ringPx && y >= ringPx &&
-                    (x + radius + corner - (corner + ringPx * sqrt(2f))) / sqrt(2f) >= radius
+                val diagonal = if (shape is CustomPercentageCornerShape) {
+                    val halo = with(composeRule.density) { RisoThemeDefaults.borders.haloWidth().toPx() }
+                    ringPx * 2f + halo * (sqrt(2f) - 1f)
+                } else {
+                    ringPx * sqrt(2f)
+                }
+                x >= ringPx && y >= ringPx && (x + radius - diagonal) / sqrt(2f) >= radius
             }
             assertTrue("$tag glyph ($drawnDiameter px) reaches the ring: x=$x y=$y in $box", isClear)
         }
@@ -1040,22 +1051,37 @@ class RisoTextFieldTest {
         val midRef = sidePaddingPx("cut mid ref", 24.dp)
         val midCapped = sidePaddingPx("cut mid capped", 80.dp)
         val midUnbounded = sidePaddingPx("cut mid unbounded", 80.dp)
-        assertTrue("capped 68dp cut ($midCapped) should pad more than 24dp ref ($midRef)", midCapped > midRef)
+        assertTrue("capped 92dp cut ($midCapped) should pad more than 24dp ref ($midRef)", midCapped > midRef)
         assertTrue(
-            "capped 68dp cut ($midCapped) should pad less than unbounded 80dp ($midUnbounded)",
+            "capped 92dp cut ($midCapped) should pad less than unbounded 80dp ($midUnbounded)",
             midCapped < midUnbounded,
         )
-        assertEquals("cut mid min matches measured padding", midCapped, sidePaddingPx("cut mid min", 80.dp))
-        assertEquals("cut mid max matches measured padding", midCapped, sidePaddingPx("cut mid max", 80.dp))
+        val extraGlyphWidth = with(composeRule.density) { (80.dp - 24.dp).roundToPx() }
+        listOf("min", "max").forEach { kind ->
+            val refWidth = composeRule.onNodeWithTag("cut mid ref $kind").fetchSemanticsNode().size.width
+            val cappedWidth = composeRule.onNodeWithTag("cut mid $kind").fetchSemanticsNode().size.width
+            assertEquals("cut mid $kind outer width", refWidth + extraGlyphWidth + midCapped - midRef, cappedWidth)
+            assertEquals("cut mid $kind matches measured padding", midCapped, sidePaddingPx("cut mid $kind", 80.dp))
+        }
         val midBox = composeRule.onNodeWithTag("cut mid capped").fetchSemanticsNode().size
         val midDiameter = minOf(with(composeRule.density) { 80.dp.roundToPx() }, midBox.height - verticalPadPx)
         val midRadius = midDiameter / 2f
-        val midX = midCapped / 2f
-        val midCorner = midBox.height / 2f
+        val midX = (midCapped + with(composeRule.density) { 80.dp.roundToPx() } - midDiameter) / 2f
         assertTrue(
             "cut mid capped glyph ($midDiameter px) reaches the ring: x=$midX in $midBox",
-            (midX + midRadius + midCorner - (midCorner + ringPx * sqrt(2f))) / sqrt(2f) >= midRadius,
+            (midX + midRadius - ringPx * sqrt(2f)) / sqrt(2f) >= midRadius,
         )
+
+        val customTag = "custom ${80.dp} fixed"
+        val custom = composeRule.onNodeWithTag(customTag).performScrollTo()
+        val side = sidePaddingPx(customTag, 80.dp) / 2
+        composeRule.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
+        custom.requestFocus().assertIsFocused()
+        val pixels = custom.captureToImage().toPixelMap()
+        val centerX = pixels.width - side - with(composeRule.density) { 40.dp.roundToPx() }
+        val strokeCenter = with(composeRule.density) { 1.dp.roundToPx() }
+        assertTrue("centered glyph top", pixels[centerX, verticalPadPx / 2 + strokeCenter].luminance() < 0.2f)
+        assertTrue("gap above glyph", pixels[centerX, verticalPadPx / 2 - strokeCenter].luminance() > 0.8f)
     }
 
     // Both AbsoluteCutCornerShape and unrecognized CornerBasedShape subclasses keep diagonal glyph clearance so tall
@@ -1864,9 +1890,21 @@ class RisoTextFieldTest {
         val glyphSize: Dp = RisoThemeDefaults.layout.glyphSize,
     )
 
-    private class CustomPercentageCornerShape(corner: CornerSize) :
-        CornerBasedShape(topStart = corner, topEnd = corner, bottomEnd = corner, bottomStart = corner) {
-        constructor(percent: Int) : this(CornerSize(percent))
+    private data class CappedGlyphCase(
+        val name: String,
+        val shape: CornerBasedShape,
+        val base: Modifier,
+        val tall: Dp,
+        val editorAndPadding: Dp,
+    )
+
+    private class CustomPercentageCornerShape(
+        topStart: CornerSize,
+        topEnd: CornerSize,
+        bottomEnd: CornerSize,
+        bottomStart: CornerSize,
+    ) : CornerBasedShape(topStart, topEnd, bottomEnd, bottomStart) {
+        constructor(percent: Int) : this(CornerSize(percent), CornerSize(percent), CornerSize(percent), CornerSize(percent))
 
         override fun createOutline(
             size: Size,
@@ -1895,7 +1933,7 @@ class RisoTextFieldTest {
             topEnd: CornerSize,
             bottomEnd: CornerSize,
             bottomStart: CornerSize,
-        ): CornerBasedShape = CustomPercentageCornerShape(topStart)
+        ): CornerBasedShape = CustomPercentageCornerShape(topStart, topEnd, bottomEnd, bottomStart)
     }
 
     private fun textLayout(tag: String): TextLayoutResult {
