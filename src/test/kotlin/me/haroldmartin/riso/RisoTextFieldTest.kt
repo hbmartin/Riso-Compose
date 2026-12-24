@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.AbsoluteCutCornerShape
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
@@ -929,9 +930,9 @@ class RisoTextFieldTest {
         }
     }
 
-    // Give each larger glyph exactly the extra width it requests. Neither a pill nor a cut field whose height
-    // limits the circle to 32dp needs more side padding than the same field with a 24dp glyph, while an intermediate
-    // height still widens cut-corner clearance above a single text line without asking for the unbounded diameter.
+    // Give each larger glyph exactly the extra width it requests. A pill or a cut field whose height caps the circle
+    // (32dp in a 48dp box, or 52dp in a 68dp built-in or custom cut box) needs no more side padding than a 24dp glyph,
+    // while a 92dp field (76dp circle, 2dp end inset) widens cut-corner clearance without asking for the unbounded size.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
@@ -1001,10 +1002,11 @@ class RisoTextFieldTest {
             }
         }
 
-        val ringPx = with(composeRule.density) {
-            (RisoThemeDefaults.borders.outlineRingInset(RisoThemeDefaults.borders.strong) +
-                RisoThemeDefaults.borders.ringDepth()).toPx()
-        }
+        val borders = RisoThemeDefaults.borders
+        val ringInsetPx = with(composeRule.density) { borders.outlineRingInset(borders.strong).toPx() }
+        val ringPx = with(composeRule.density) { (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx() }
+        val haloPx = with(composeRule.density) { borders.haloWidth().toPx() }
+        val ringWidthPx = with(composeRule.density) { (borders.ringDepth() - borders.haloWidth()).toPx() }
         val verticalPadPx = with(composeRule.density) { RisoThemeDefaults.spacing.small.roundToPx() } * 2
         fun sidePaddingPx(tag: String, glyphSize: Dp): Int {
             val glyphSpacePx = with(composeRule.density) { (glyphSize + RisoThemeDefaults.spacing.small).roundToPx() }
@@ -1030,20 +1032,23 @@ class RisoTextFieldTest {
             val glyphPx = with(composeRule.density) { tall.roundToPx() }
             val drawnDiameter = minOf(glyphPx, (box.height - verticalPadPx).coerceAtLeast(0))
             val radius = drawnDiameter / 2f
-            val corner = box.height / 2f
+            val centerY = box.height / 2f
+            val actualCorner = shape.topEnd.toPx(
+                shapeSize = Size(box.width.toFloat(), box.height.toFloat()),
+                density = composeRule.density,
+            )
             val x = (sidePaddingPx(tag, tall) + glyphPx - drawnDiameter) / 2f
             val y = (box.height - drawnDiameter) / 2f
             val isClear = if (shape == CircleShape) {
                 x >= ringPx && y >= ringPx &&
-                    (corner - x - radius).coerceAtLeast(0f) + radius <= corner - ringPx
+                    (actualCorner - x - radius).coerceAtLeast(0f) + radius <= actualCorner - ringPx
             } else {
                 val diagonal = if (shape is CustomPercentageCornerShape) {
-                    val halo = with(composeRule.density) { RisoThemeDefaults.borders.haloWidth().toPx() }
-                    ringPx * 2f + halo * (sqrt(2f) - 1f)
+                    ringPx * 2f + haloPx * (sqrt(2f) - 1f)
                 } else {
                     ringPx * sqrt(2f)
                 }
-                x >= ringPx && y >= ringPx && (x + radius - diagonal) / sqrt(2f) >= radius
+                x >= ringPx && y >= ringPx && (x + radius + centerY - (actualCorner + diagonal)) / sqrt(2f) >= radius
             }
             assertTrue("$tag glyph ($drawnDiameter px) reaches the ring: x=$x y=$y in $box", isClear)
         }
@@ -1064,68 +1069,180 @@ class RisoTextFieldTest {
             assertEquals("cut mid $kind matches measured padding", midCapped, sidePaddingPx("cut mid $kind", 80.dp))
         }
         val midBox = composeRule.onNodeWithTag("cut mid capped").fetchSemanticsNode().size
-        val midDiameter = minOf(with(composeRule.density) { 80.dp.roundToPx() }, midBox.height - verticalPadPx)
+        val midSlotPx = with(composeRule.density) { 80.dp.roundToPx() }
+        val midDiameter = minOf(midSlotPx, midBox.height - verticalPadPx)
         val midRadius = midDiameter / 2f
-        val midX = (midCapped + with(composeRule.density) { 80.dp.roundToPx() } - midDiameter) / 2f
+        val midX = (midCapped + midSlotPx - midDiameter) / 2f
+        val midCorner = midBox.height / 2f
+        val midDistance = (midX + midRadius + midBox.height / 2f - midCorner) / sqrt(2f)
         assertTrue(
-            "cut mid capped glyph ($midDiameter px) reaches the ring: x=$midX in $midBox",
-            (midX + midRadius - ringPx * sqrt(2f)) / sqrt(2f) >= midRadius,
+            "cut mid capped glyph ($midDiameter px) reaches the ring: x=$midX dist=$midDistance in $midBox",
+            midDistance >= midRadius + ringPx,
         )
 
+        // Verify the centered circle diameter and 14dp horizontal end inset inside the 80dp glyph slot on custom 68dp.
         val customTag = "custom ${80.dp} fixed"
         val custom = composeRule.onNodeWithTag(customTag).performScrollTo()
         val side = sidePaddingPx(customTag, 80.dp) / 2
         composeRule.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
         custom.requestFocus().assertIsFocused()
-        val pixels = custom.captureToImage().toPixelMap()
-        val centerX = pixels.width - side - with(composeRule.density) { 40.dp.roundToPx() }
-        val strokeCenter = with(composeRule.density) { 1.dp.roundToPx() }
-        assertTrue("centered glyph top", pixels[centerX, verticalPadPx / 2 + strokeCenter].luminance() < 0.2f)
-        assertTrue("gap above glyph", pixels[centerX, verticalPadPx / 2 - strokeCenter].luminance() > 0.8f)
+        val customPixels = custom.captureToImage().toPixelMap()
+        val halfSlot = with(composeRule.density) { (80.dp / 2f).roundToPx() }
+        val halfStroke = with(composeRule.density) { (borders.strong / 2f).roundToPx() }
+        val customCenterX = customPixels.width - side - halfSlot
+        val customCenterY = customPixels.height / 2
+        val customDrawnRadius = (customPixels.height - verticalPadPx) / 2
+        assertTrue("centered glyph top", customPixels[customCenterX, verticalPadPx / 2 + halfStroke].luminance() < 0.2f)
+        assertTrue("gap above glyph", customPixels[customCenterX, verticalPadPx / 2 - halfStroke].luminance() > 0.8f)
+        assertTrue(
+            "circle 3 o'clock stroke",
+            customPixels[customCenterX + customDrawnRadius - halfStroke, customCenterY].luminance() < 0.2f,
+        )
+        assertTrue(
+            "gap outside circle 3 o'clock stroke",
+            customPixels[customCenterX + customDrawnRadius + halfStroke, customCenterY].luminance() > 0.8f,
+        )
+        assertTrue(
+            "white end inset inside glyph slot",
+            customPixels[customPixels.width - side - 1, customCenterY].luminance() > 0.8f,
+        )
+
+        // Verify focused 45-degree diagonal clearance and rendered focus ring on the tightest case (cut mid capped).
+        val midField = composeRule.onNodeWithTag("cut mid capped").performScrollTo()
+        midField.requestFocus().assertIsFocused()
+        val midPixels = midField.captureToImage().toPixelMap()
+        val midCenterFromEnd = midCapped / 2f + midSlotPx / 2f
+        val midCenterY = midBox.height / 2f
+        fun midDiagonalLuminance(offset: Float): Float {
+            val delta = offset / sqrt(2f)
+            return midPixels[(midBox.width - midCenterFromEnd + delta).toInt(), (midCenterY - delta).toInt()]
+                .luminance()
+        }
+        val halfStrokePx = with(composeRule.density) { borders.strong.toPx() / 2f }
+        assertTrue("cut mid diagonal glyph stroke", midDiagonalLuminance(midRadius - halfStrokePx) < 0.2f)
+        assertTrue("cut mid diagonal gap/halo", midDiagonalLuminance(midRadius + haloPx / 2f) > 0.8f)
+        assertTrue(
+            "cut mid diagonal focus ring black band",
+            midDiagonalLuminance(midDistance - ringInsetPx - ringWidthPx / 2f) < 0.2f,
+        )
     }
 
+    // Percentage cuts resolve against the full drawn glyph height (fixing oversized >50% single cuts whether text or
+    // the circular glyph sets the equivalent clearance, and avoiding over-padding on shallower <50% cuts).
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
     fun heightLimitedGlyphClearsSingleOversizedEndCut() {
         val body = RisoThemeDefaults.typography.body.copy(fontSize = 12.sp, lineHeight = 16.sp)
-        val shape = CutCornerShape(
+        val endCut63 = CutCornerShape(topEndPercent = 63)
+        val endCut60 = CutCornerShape(topEndPercent = 60)
+        val absoluteEndCut63 = AbsoluteCutCornerShape(topRightPercent = 63)
+        val customEndCut63 = CustomPercentageCornerShape(
             topStart = CornerSize(0),
             topEnd = CornerSize(63),
             bottomEnd = CornerSize(0),
             bottomStart = CornerSize(0),
         )
+        val shallowCut35 = CutCornerShape(percent = 35)
         lateinit var inputModeManager: InputModeManager
         composeRule.setContent {
             inputModeManager = LocalInputModeManager.current
-            RisoTheme(
-                typography = RisoTypography(body = body),
-                shapes = RisoShapes(control = shape),
-                layout = RisoLayoutTokens(glyphSize = 132.dp),
-            ) {
-                RisoTextField(
-                    state = rememberTextFieldState("Page"),
-                    modifier = Modifier.size(400.dp, 116.dp).testTag("end cut"),
-                    isError = true,
-                    showFallbackError = false,
-                )
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                // 63% cut, 132dp glyph in 116dp box: text line drives equivalent clearance (fixed + intrinsics).
+                listOf(
+                    "end cut" to Modifier.size(400.dp, 116.dp),
+                    "end cut min" to Modifier.height(116.dp).width(IntrinsicSize.Min),
+                    "end cut max" to Modifier.height(116.dp).width(IntrinsicSize.Max),
+                    "end cut unbounded" to Modifier.width(400.dp),
+                ).forEach { (tag, modifier) ->
+                    RisoTheme(
+                        typography = RisoTypography(body = body),
+                        shapes = RisoShapes(control = endCut63),
+                        layout = RisoLayoutTokens(glyphSize = 132.dp),
+                    ) {
+                        RisoTextField(
+                            state = rememberTextFieldState("Page"),
+                            modifier = modifier.testTag(tag),
+                            isError = true,
+                            showFallbackError = false,
+                        )
+                    }
+                }
+                // 60% cut, 80dp glyph in 92dp box: glyph drives equivalent clearance (fixed + intrinsics).
+                listOf(
+                    "cut 60 fixed" to Modifier.size(400.dp, 92.dp),
+                    "cut 60 min" to Modifier.height(92.dp).width(IntrinsicSize.Min),
+                    "cut 60 max" to Modifier.height(92.dp).width(IntrinsicSize.Max),
+                ).forEach { (tag, modifier) ->
+                    RisoTheme(
+                        typography = RisoTypography(body = body),
+                        shapes = RisoShapes(control = endCut60),
+                        layout = RisoLayoutTokens(glyphSize = 80.dp),
+                    ) {
+                        RisoTextField(
+                            state = rememberTextFieldState("Page"),
+                            modifier = modifier.testTag(tag),
+                            isError = true,
+                            showFallbackError = false,
+                        )
+                    }
+                }
+                // AbsoluteCutCornerShape and custom CornerBasedShape with 63% trailing cut.
+                listOf("abs 63" to absoluteEndCut63, "custom 63" to customEndCut63).forEach { (tag, shape) ->
+                    RisoTheme(
+                        typography = RisoTypography(body = body),
+                        shapes = RisoShapes(control = shape),
+                        layout = RisoLayoutTokens(glyphSize = 132.dp),
+                    ) {
+                        RisoTextField(
+                            state = rememberTextFieldState("Page"),
+                            modifier = Modifier.size(400.dp, 116.dp).testTag(tag),
+                            isError = true,
+                            showFallbackError = false,
+                        )
+                    }
+                }
+                // Sub-50% cut (35%) with 80dp glyph in 92dp box avoids over-padding while staying clear.
+                RisoTheme(
+                    typography = RisoTypography(body = body),
+                    shapes = RisoShapes(control = shallowCut35),
+                    layout = RisoLayoutTokens(glyphSize = 80.dp),
+                ) {
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.size(400.dp, 92.dp).testTag("cut 35"),
+                        isError = true,
+                        showFallbackError = false,
+                    )
+                }
             }
+        }
+
+        val borders = RisoThemeDefaults.borders
+        val spacing = RisoThemeDefaults.spacing.small
+        val spacingPx = with(composeRule.density) { spacing.roundToPx() }
+        val ringInsetPx = with(composeRule.density) { borders.outlineRingInset(borders.strong).toPx() }
+        val ring = with(composeRule.density) { (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx() }
+        val haloPx = with(composeRule.density) { borders.haloWidth().toPx() }
+        val ringWidthPx = with(composeRule.density) { (borders.ringDepth() - borders.haloWidth()).toPx() }
+        fun sidePx(tag: String, glyph: Dp): Float {
+            val box = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
+            val glyphSpace = with(composeRule.density) { (glyph + spacing).roundToPx() }
+            return (box.width - textLayout(tag).size.width - glyphSpace) / 2f
         }
 
         val field = composeRule.onNodeWithTag("end cut")
         val box = field.fetchSemanticsNode().size
-        val borders = RisoThemeDefaults.borders
-        val spacing = RisoThemeDefaults.spacing.small
-        val glyphSpace = with(composeRule.density) { (132.dp + spacing).roundToPx() }
-        val side = (box.width - textLayout("end cut").size.width - glyphSpace) / 2f
-        val centerFromEnd = side + with(composeRule.density) { 66.dp.toPx() }
+        val side = sidePx("end cut", 132.dp)
+        val centerFromEnd = side + with(composeRule.density) { (132.dp / 2f).toPx() }
         val centerY = box.height / 2f
-        val radius = centerY - with(composeRule.density) { spacing.roundToPx() }
-        val ring = with(composeRule.density) { (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx() }
+        val radius = centerY - spacingPx
         val distance = (centerFromEnd + centerY - box.height * 0.63f) / sqrt(2f)
-        assertTrue("circle reaches the diagonal ring", distance >= radius + ring)
+        assertTrue("circle reaches the diagonal ring: dist=$distance need=${radius + ring} side=$side", distance >= radius + ring)
+        assertEquals("end cut min matches measured side", side, sidePx("end cut min", 132.dp))
+        assertEquals("end cut max matches measured side", side, sidePx("end cut max", 132.dp))
 
-        // Sample the glyph stroke nearest the cut and the white gap between the stroke and the ring.
+        // Sample the glyph stroke nearest the cut, the white gap, and the black focus ring band beyond it.
         composeRule.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
         field.requestFocus().assertIsFocused()
         val pixels = field.captureToImage().toPixelMap()
@@ -1136,6 +1253,206 @@ class RisoTextFieldTest {
         val halfStroke = with(composeRule.density) { borders.strong.toPx() / 2f }
         assertTrue("glyph stroke", luminanceAt(radius - halfStroke) < 0.2f)
         assertTrue("clear gap", luminanceAt(radius + halfStroke) > 0.8f)
+        assertTrue("focus ring black band", luminanceAt(distance - ringInsetPx - ringWidthPx / 2f) < 0.2f)
+
+        // Unbounded 63% cut with 132dp glyph (glyph drives equivalent clearance).
+        val unboundedBox = composeRule.onNodeWithTag("end cut unbounded").fetchSemanticsNode().size
+        val unboundedSide = sidePx("end cut unbounded", 132.dp)
+        val unboundedRadius = with(composeRule.density) { (132.dp / 2f).toPx() }
+        val unboundedDist = (unboundedSide + unboundedRadius + unboundedBox.height / 2f - unboundedBox.height * 0.63f) /
+            sqrt(2f)
+        assertTrue(
+            "unbounded 63% cut reaches ring: dist=$unboundedDist need=${unboundedRadius + ring}",
+            unboundedDist >= unboundedRadius + ring,
+        )
+
+        // 60% cut at 92dp with 80dp glyph (glyph drives equivalent clearance + intrinsic parity).
+        val cut60Box = composeRule.onNodeWithTag("cut 60 fixed").fetchSemanticsNode().size
+        val cut60Side = sidePx("cut 60 fixed", 80.dp)
+        val cut60Radius = cut60Box.height / 2f - spacingPx
+        val cut60CenterFromEnd = cut60Side + with(composeRule.density) { (80.dp / 2f).toPx() }
+        val cut60Dist = (cut60CenterFromEnd + cut60Box.height / 2f - cut60Box.height * 0.60f) / sqrt(2f)
+        assertTrue(
+            "60% 92dp cut reaches ring: dist=$cut60Dist need=${cut60Radius + ring} side=$cut60Side",
+            cut60Dist >= cut60Radius + ring,
+        )
+        assertEquals("cut 60 min matches measured side", cut60Side, sidePx("cut 60 min", 80.dp))
+        assertEquals("cut 60 max matches measured side", cut60Side, sidePx("cut 60 max", 80.dp))
+
+        // Absolute and custom 63% cuts clear their respective focus-ring bounds.
+        assertEquals("abs 63 matches CutCornerShape", side, sidePx("abs 63", 132.dp))
+        val customSide = sidePx("custom 63", 132.dp)
+        val customCutoff = box.height * 0.63f + ring * 2f + haloPx * (sqrt(2f) - 1f)
+        val customCenterFromEnd = customSide + with(composeRule.density) { (132.dp / 2f).toPx() }
+        assertTrue(
+            "custom 63% cut reaches conservative ring: side=$customSide",
+            (customCenterFromEnd + centerY - customCutoff) / sqrt(2f) >= radius,
+        )
+
+        // 35% cut at 92dp with 80dp glyph avoids over-padding (<= 9dp vs 15.5dp when estimated at 48dp) while clear.
+        val cut35Box = composeRule.onNodeWithTag("cut 35").fetchSemanticsNode().size
+        val cut35Side = sidePx("cut 35", 80.dp)
+        val cut35Radius = cut35Box.height / 2f - spacingPx
+        val cut35CenterFromEnd = cut35Side + with(composeRule.density) { (80.dp / 2f).toPx() }
+        val cut35Dist = (cut35CenterFromEnd + cut35Box.height / 2f - cut35Box.height * 0.35f) / sqrt(2f)
+        assertTrue("35% cut stays clear: dist=$cut35Dist need=${cut35Radius + ring}", cut35Dist >= cut35Radius + ring)
+        assertTrue(
+            "35% cut should not over-pad: side=$cut35Side",
+            cut35Side <= with(composeRule.density) { 9.dp.toPx() },
+        )
+    }
+
+    // Oversized single rounded corners (> 50%) resolve against the full drawn height and keep both centered error
+    // glyphs and text clear of the corner arc and focus ring, while tall symmetric pills avoid over-padding.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun tallGlyphClearsOversizedRoundedCornersAndTightensTallPills() {
+        val body = RisoThemeDefaults.typography.body.copy(fontSize = 12.sp, lineHeight = 16.sp)
+        val endRound63 = RoundedCornerShape(topEndPercent = 63)
+        val endRound80 = RoundedCornerShape(topEndPercent = 80)
+        val absEndRound80 = AbsoluteRoundedCornerShape(topRightPercent = 80)
+        val startRound80 = RoundedCornerShape(topStartPercent = 80)
+        lateinit var inputModeManager: InputModeManager
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                listOf(
+                    Triple("round 63 fixed", endRound63, Modifier.size(400.dp, 116.dp)),
+                    Triple("round 63 min", endRound63, Modifier.height(116.dp).width(IntrinsicSize.Min)),
+                    Triple("round 63 max", endRound63, Modifier.height(116.dp).width(IntrinsicSize.Max)),
+                    Triple("round 80 fixed", endRound80, Modifier.size(400.dp, 116.dp)),
+                    Triple("round 80 min", endRound80, Modifier.height(116.dp).width(IntrinsicSize.Min)),
+                    Triple("round 80 max", endRound80, Modifier.height(116.dp).width(IntrinsicSize.Max)),
+                    Triple("abs round 80", absEndRound80, Modifier.size(400.dp, 116.dp)),
+                    Triple("start round 80", startRound80, Modifier.size(400.dp, 116.dp)),
+                ).forEach { (tag, shape, modifier) ->
+                    RisoTheme(
+                        typography = RisoTypography(body = body),
+                        shapes = RisoShapes(control = shape),
+                        layout = RisoLayoutTokens(glyphSize = 100.dp),
+                    ) {
+                        RisoTextField(
+                            state = rememberTextFieldState("Page"),
+                            modifier = modifier.testTag(tag),
+                            isError = true,
+                            showFallbackError = false,
+                        )
+                    }
+                }
+                RisoTheme(
+                    typography = RisoTypography(body = body),
+                    shapes = RisoShapes(control = endRound80),
+                    layout = RisoLayoutTokens(glyphSize = 132.dp),
+                ) {
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.width(400.dp).testTag("round 80 unbounded"),
+                        isError = true,
+                        showFallbackError = false,
+                    )
+                }
+                // Tall symmetric pill with default 24sp body tightens horizontal padding compared to a 24dp glyph.
+                listOf("pill default 24" to 24.dp, "pill default 80" to 80.dp).forEach { (tag, glyph) ->
+                    RisoTheme(
+                        shapes = RisoShapes(control = CircleShape),
+                        layout = RisoLayoutTokens(glyphSize = glyph),
+                    ) {
+                        RisoTextField(
+                            state = rememberTextFieldState("Page"),
+                            modifier = Modifier.width(400.dp).testTag(tag),
+                            isError = true,
+                            showFallbackError = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        val borders = RisoThemeDefaults.borders
+        val spacing = RisoThemeDefaults.spacing.small
+        val ringInsetPx = with(composeRule.density) { borders.outlineRingInset(borders.strong).toPx() }
+        val ringPx = with(composeRule.density) { (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx() }
+        val haloPx = with(composeRule.density) { borders.haloWidth().toPx() }
+        val ringWidthPx = with(composeRule.density) { (borders.ringDepth() - borders.haloWidth()).toPx() }
+        fun sidePx(tag: String, glyph: Dp): Float {
+            val box = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
+            val glyphSpace = with(composeRule.density) { (glyph + spacing).roundToPx() }
+            return (box.width - textLayout(tag).size.width - glyphSpace) / 2f
+        }
+
+        fun assertRoundedGlyphClear(tag: String, percent: Float, glyph: Dp) {
+            val box = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
+            val side = sidePx(tag, glyph)
+            val corner = box.height * percent
+            val radius = with(composeRule.density) { (glyph / 2f).toPx() }
+            val centerFromEnd = side + radius
+            val centerY = box.height / 2f
+            val dist = hypot((corner - centerFromEnd).coerceAtLeast(0f), (corner - centerY).coerceAtLeast(0f))
+            assertTrue(
+                "$tag circle reaches rounded ring: dist+r=${dist + radius} inner=${corner - ringPx} side=$side",
+                dist + radius <= corner - ringPx,
+            )
+        }
+
+        assertRoundedGlyphClear("round 63 fixed", 0.63f, 100.dp)
+        assertEquals("round 63 min matches measured side", sidePx("round 63 fixed", 100.dp), sidePx("round 63 min", 100.dp))
+        assertEquals("round 63 max matches measured side", sidePx("round 63 fixed", 100.dp), sidePx("round 63 max", 100.dp))
+
+        assertRoundedGlyphClear("round 80 fixed", 0.80f, 100.dp)
+        assertEquals("round 80 min matches measured side", sidePx("round 80 fixed", 100.dp), sidePx("round 80 min", 100.dp))
+        assertEquals("round 80 max matches measured side", sidePx("round 80 fixed", 100.dp), sidePx("round 80 max", 100.dp))
+        assertEquals("abs round 80 matches RoundedCornerShape", sidePx("round 80 fixed", 100.dp), sidePx("abs round 80", 100.dp))
+        assertRoundedGlyphClear("round 80 unbounded", 0.80f, 132.dp)
+
+        // Text top-start corner clears the 80% rounded corner arc when tall glyph drives box height.
+        val startBox = composeRule.onNodeWithTag("start round 80").fetchSemanticsNode().size
+        val startSide = sidePx("start round 80", 100.dp)
+        val startText = textLayout("start round 80").size
+        val startCorner = startBox.height * 0.80f
+        val startTop = (startBox.height - startText.height) / 2f
+        val startDist = hypot((startCorner - startSide).coerceAtLeast(0f), (startCorner - startTop).coerceAtLeast(0f))
+        assertTrue(
+            "start round 80 text reaches ring: dist=$startDist inner=${startCorner - ringPx} side=$startSide",
+            startDist <= startCorner - ringPx,
+        )
+
+        // Rendered pixel verification on focused 80% rounded end cut along closest approach from arc center.
+        val round80Field = composeRule.onNodeWithTag("round 80 fixed").performScrollTo()
+        composeRule.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
+        round80Field.requestFocus().assertIsFocused()
+        val round80Box = round80Field.fetchSemanticsNode().size
+        val round80Pixels = round80Field.captureToImage().toPixelMap()
+        val round80Corner = round80Box.height * 0.80f
+        val round80Radius = with(composeRule.density) { 50.dp.toPx() }
+        val round80CenterFromEnd = sidePx("round 80 fixed", 100.dp) + round80Radius
+        val round80CenterY = round80Box.height / 2f
+        val dx = round80Corner - round80CenterFromEnd
+        val dy = round80Corner - round80CenterY
+        val centerDist = hypot(dx, dy)
+        val outerRayDist = round80Corner - centerDist
+        fun round80Luminance(offset: Float): Float {
+            val px = (round80Box.width - round80CenterFromEnd + offset * (dx / centerDist)).toInt()
+            val py = (round80CenterY - offset * (dy / centerDist)).toInt()
+            return round80Pixels[px, py].luminance()
+        }
+        val halfStroke = with(composeRule.density) { borders.strong.toPx() / 2f }
+        assertTrue("round 80 glyph stroke", round80Luminance(round80Radius - halfStroke) < 0.2f)
+        assertTrue("round 80 gap/halo", round80Luminance(round80Radius + haloPx / 2f) > 0.8f)
+        assertTrue(
+            "round 80 focus ring black band",
+            round80Luminance(outerRayDist - ringInsetPx - ringWidthPx / 2f) < 0.2f,
+        )
+
+        // Tall symmetric pill with default 24sp body uses less horizontal padding than the 48dp-tall 24dp-glyph pill.
+        val pill24Side = sidePx("pill default 24", 24.dp)
+        val pill80Side = sidePx("pill default 80", 80.dp)
+        assertTrue("tall pill ($pill80Side) should not over-pad like 48dp pill ($pill24Side)", pill80Side < pill24Side)
+        val pill80Box = composeRule.onNodeWithTag("pill default 80").fetchSemanticsNode().size
+        val pill80Text = textLayout("pill default 80").size
+        val pill80Radius = pill80Box.height / 2f
+        val pill80Dist = hypot((pill80Radius - pill80Side).coerceAtLeast(0f), pill80Text.height / 2f)
+        assertTrue("tall pill text clears ring", pill80Dist <= pill80Radius - ringPx)
     }
 
     // Both AbsoluteCutCornerShape and unrecognized CornerBasedShape subclasses keep diagonal glyph clearance so tall
