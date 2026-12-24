@@ -1089,12 +1089,18 @@ class RisoTextFieldTest {
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
     fun heightLimitedGlyphClearsSingleOversizedEndCut() {
         val body = RisoThemeDefaults.typography.body.copy(fontSize = 12.sp, lineHeight = 16.sp)
+        val shape = CutCornerShape(
+            topStart = CornerSize(0),
+            topEnd = CornerSize(63),
+            bottomEnd = CornerSize(0),
+            bottomStart = CornerSize(0),
+        )
         lateinit var inputModeManager: InputModeManager
         composeRule.setContent {
             inputModeManager = LocalInputModeManager.current
             RisoTheme(
                 typography = RisoTypography(body = body),
-                shapes = RisoShapes(control = CutCornerShape(topEnd = CornerSize(63))),
+                shapes = RisoShapes(control = shape),
                 layout = RisoLayoutTokens(glyphSize = 132.dp),
             ) {
                 RisoTextField(
