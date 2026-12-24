@@ -1094,7 +1094,7 @@ class RisoTextFieldTest {
             inputModeManager = LocalInputModeManager.current
             RisoTheme(
                 typography = RisoTypography(body = body),
-                shapes = RisoShapes(control = CutCornerShape(topEnd = 63)),
+                shapes = RisoShapes(control = CutCornerShape(topEnd = CornerSize(63))),
                 layout = RisoLayoutTokens(glyphSize = 132.dp),
             ) {
                 RisoTextField(
