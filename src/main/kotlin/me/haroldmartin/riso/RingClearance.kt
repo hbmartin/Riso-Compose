@@ -93,28 +93,6 @@ private data class RingClearancePaddingElement(
     // The least the sides of a narrow control pad, so its content never draws on the outline.
     val leastSides: Dp get() = max(a = minimumPadding.nonNegativeFinite(), b = outlineWidth.nonNegativeFinite())
 
-    fun hasRoomForGlyph(density: Density, maxWidth: Int): Boolean = with(density) {
-        val widths = contentWidths ?: return true
-        maxWidth - bothSides(leastSides.roundToPx()) >= widths.required.nonNegativeFinite().roundToPx()
-    }
-
-    fun clearanceHeight(
-        density: Density,
-        spec: PercentageSideClearance,
-        maxWidth: Int,
-        maxHeight: Int,
-        verticalPadding: Int,
-    ): Float = with(density) {
-        val line = spec.lineHeight.nonNegativeFinite().roundToPx().toFloat()
-        val isCut = shape is CutCornerShape || shape is AbsoluteCutCornerShape
-        if (!isCut || !hasRoomForGlyph(density = this, maxWidth = maxWidth)) return line
-
-        // drawError uses the smaller canvas dimension. The glyph receives the height left after vertical padding.
-        val available = (maxHeight - bothSides(verticalPadding)).coerceAtLeast(minimumValue = 0)
-        val diameter = minOf(a = spec.glyphDiameter.roundToPx(), b = available)
-        maxOf(a = line, b = ceil(diameter * CIRCULAR_GLYPH_HEIGHT_FACTOR))
-    }
-
     override fun create(): RingClearancePaddingNode = RingClearancePaddingNode(this)
 
     override fun update(node: RingClearancePaddingNode) {
@@ -332,6 +310,30 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             0L
         }
         return PercentageSides(padding = padding, uncappedWidth = uncappedWidth)
+    }
+
+    private companion object {
+        fun RingClearancePaddingElement.hasRoomForGlyph(density: Density, maxWidth: Int): Boolean = with(density) {
+            val widths = contentWidths ?: return true
+            maxWidth - bothSides(leastSides.roundToPx()) >= widths.required.nonNegativeFinite().roundToPx()
+        }
+
+        fun RingClearancePaddingElement.clearanceHeight(
+            density: Density,
+            spec: PercentageSideClearance,
+            maxWidth: Int,
+            maxHeight: Int,
+            verticalPadding: Int,
+        ): Float = with(density) {
+            val line = spec.lineHeight.nonNegativeFinite().roundToPx().toFloat()
+            val isCut = shape is CutCornerShape || shape is AbsoluteCutCornerShape
+            if (!isCut || !hasRoomForGlyph(density = this, maxWidth = maxWidth)) return line
+
+            // drawError uses the smaller canvas dimension. The glyph receives the height left after vertical padding.
+            val available = (maxHeight - bothSides(verticalPadding)).coerceAtLeast(minimumValue = 0)
+            val diameter = minOf(a = spec.glyphDiameter.roundToPx(), b = available)
+            maxOf(a = line, b = ceil(diameter * CIRCULAR_GLYPH_HEIGHT_FACTOR))
+        }
     }
 }
 
