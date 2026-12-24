@@ -924,6 +924,64 @@ class RisoTextFieldTest {
         }
     }
 
+    // Give each larger glyph exactly the extra width it requests. Neither a pill nor a cut field whose height
+    // limits the circle to 32dp needs more side padding than the same field with a 24dp glyph.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun tallGlyphKeepsEditorWidthInPillsAndHeightLimitedCuts() {
+        val body = RisoThemeDefaults.typography.body.copy(
+            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+        )
+        val shapes = mapOf("pill" to CircleShape, "cut" to CutCornerShape(percent = 50))
+        composeRule.setContent {
+            Column {
+                shapes.forEach { (name, shape) ->
+                    val tall = if (name == "pill") 80.dp else 56.dp
+                    val base = if (name == "pill") Modifier else Modifier.height(48.dp)
+                    val editorAndPadding = if (name == "pill") 60.dp else 74.dp
+                    listOf(24.dp, tall).forEach { diameter ->
+                        RisoTheme(
+                            typography = RisoTypography(body = body),
+                            shapes = RisoShapes(control = shape),
+                            layout = RisoLayoutTokens(glyphSize = diameter),
+                        ) {
+                            val widths = mapOf(
+                                "fixed" to base.width(editorAndPadding + diameter),
+                                "min" to base.width(IntrinsicSize.Min),
+                                "max" to base.width(IntrinsicSize.Max),
+                            )
+                            widths.forEach { (width, modifier) ->
+                                RisoTextField(
+                                    state = rememberTextFieldState("1234"),
+                                    modifier = modifier.testTag("$name $diameter $width"),
+                                    isError = true,
+                                    showFallbackError = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        mapOf("pill" to 80.dp, "cut" to 56.dp).forEach { (name, tall) ->
+            val reference = 24.dp
+            val layout = textLayout("$name $tall fixed")
+            assertEquals(name, textLayout("$name $reference fixed").size.width, layout.size.width)
+            assertEquals(name, 1, layout.lineCount)
+            listOf("min", "max").forEach { width ->
+                fun boxWidth(size: Dp): Int =
+                    composeRule.onNodeWithTag("$name $size $width").fetchSemanticsNode().size.width
+
+                val extra = with(composeRule.density) { (tall - reference).roundToPx() }
+                assertEquals("$name $width", boxWidth(reference) + extra, boxWidth(tall))
+            }
+        }
+    }
+
     // A field narrower than its text and corner clearance gives up the clearance whether or not it has an error glyph,
     // so a two-digit count stays on one line, including under larger body typography.
     @Test
