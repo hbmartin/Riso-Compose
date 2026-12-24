@@ -1102,8 +1102,9 @@ class RisoTextFieldTest {
                 textLayout(tag).size.width - glyphSpacePx
         }
 
+        val reference = 24.dp
         shapes.keys.forEach { name ->
-            val refPadding = sidePaddingPx("$name 24.dp", 24.dp)
+            val refPadding = sidePaddingPx("$name $reference", reference)
             listOf(56.dp, 80.dp).forEach { diameter ->
                 val tag = "$name $diameter"
                 val padding = sidePaddingPx(tag, diameter)
@@ -1874,7 +1875,20 @@ class RisoTextFieldTest {
             bottomEnd: Float,
             bottomStart: Float,
             layoutDirection: LayoutDirection,
-        ): Outline = Outline.Generic(Path())
+        ): Outline {
+            val path = Path().apply {
+                moveTo(x = topStart, y = 0f)
+                lineTo(x = size.width - topEnd, y = 0f)
+                lineTo(x = size.width, y = topEnd)
+                lineTo(x = size.width, y = size.height - bottomEnd)
+                lineTo(x = size.width - bottomEnd, y = size.height)
+                lineTo(x = bottomStart, y = size.height)
+                lineTo(x = 0f, y = size.height - bottomStart)
+                lineTo(x = 0f, y = topStart)
+                close()
+            }
+            return Outline.Generic(path)
+        }
 
         override fun copy(
             topStart: CornerSize,
