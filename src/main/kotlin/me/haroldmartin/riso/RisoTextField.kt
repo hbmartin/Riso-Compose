@@ -42,33 +42,34 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 
-// Fractions of body font size for the text beside the error glyph in a narrow field: room for two digits before
-// giving up corner clearance, and one digit plus the cursor before hiding the glyph.
+// Fractions of the body font size for the text in a narrow field: room for two digits, for which the field gives up
+// corner clearance, and one digit plus the cursor, without which it hides the error glyph.
 private val DEFAULT_BODY_FONT_SIZE = 16.sp
 private const val WANTED_TEXT_WIDTH_FACTOR = 1.5f
 private const val MINIMUM_TEXT_WIDTH_FACTOR = 0.75f
-private const val BOTH_SIDES = 2
+private val SAMPLE_LINES = listOf("", "0")
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline, and the input box
  * pads its text by at least [RisoSpacing.small] plus corner clearance for fixed corners in [RisoShapes.control]
  * (percentage corners widen only the sides, by what they need in a one-line box, because the box wraps its text height;
  * use fixed corners for rounded or pill fields with several lines). An error shows a strong outline and, unless turned
- * off, [RisoGlyphs.Error] at the end of the input box. A narrow field gives up corner clearance to leave room for the
- * text beside the glyph, and hides the glyph when there still isn't enough. The error is announced on the editable
- * field with [supportingText], or with a generic localized message when there is none, which is also shown below the
- * box unless turned off. The label is announced with the editable field whenever any part of the field is on screen,
- * whether or not the field has text.
+ * off, [RisoGlyphs.Error] at the end of the input box. A narrow field gives up corner clearance to leave room for its
+ * text and the glyph beside it, and hides the glyph when there still isn't enough. The error is announced on the
+ * editable field with [supportingText], or with a generic localized message when there is none, which is also shown
+ * below the box unless turned off. The label is announced with the editable field whenever any part of the field is on
+ * screen, whether or not the field has text.
  *
  * @param state Holds the text and selection. Create it with `rememberTextFieldState()`.
  * @param modifier The modifier applied to the whole field, including its label and supporting text.
@@ -218,6 +219,15 @@ private fun TextFieldDecoration(
     }
 }
 
+// The height of one line of text. It's measured because it depends on the font, on how the style trims its line height
+// and on Android's non-linear font scaling. Compose doesn't trim below an empty line, which can make it the taller one.
+@Composable
+private fun oneLineHeight(style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer(cacheSize = SAMPLE_LINES.size)
+    val height = SAMPLE_LINES.maxOf { line -> measurer.measure(text = line, style = style).size.height }
+    return with(LocalDensity.current) { height.toDp() }
+}
+
 // The outlined box around the editor, with the error glyph at its end when glyphColor isn't null and there's room.
 @Composable
 private fun InputBox(
@@ -231,32 +241,21 @@ private fun InputBox(
     val bodyFontSize = body.fontSize
         .takeIf { it.isSp && it.value.isFinite() && it.value > 0f }
         ?: DEFAULT_BODY_FONT_SIZE
-    val spacing = RisoTheme.spacing.small.nonNegativeFinite()
     val glyphSpace = if (glyphColor != null) {
-        RisoTheme.layout.glyphSize.nonNegativeFinite() + spacing
+        RisoTheme.layout.glyphSize.nonNegativeFinite() + RisoTheme.spacing.small.nonNegativeFinite()
     } else {
         0.dp
     }
-    val (percentageSides, minText, wantedText) = with(LocalDensity.current) {
-        val lineHeight = when {
-            body.lineHeight.isSp -> body.lineHeight.toDp()
-            body.lineHeight.isEm -> (bodyFontSize * body.lineHeight.value).toDp()
-            else -> bodyFontSize.toDp()
-        }.nonNegativeFinite()
-        val height = max(
-            a = RisoTheme.layout.minimumTouchTarget.nonNegativeFinite(),
-            b = lineHeight + spacing * BOTH_SIDES,
-        )
-        Triple(
-            first = PercentageSideClearance(boxHeight = height, contentHeight = lineHeight),
-            second = (bodyFontSize * MINIMUM_TEXT_WIDTH_FACTOR).toDp().nonNegativeFinite(),
-            third = (bodyFontSize * WANTED_TEXT_WIDTH_FACTOR).toDp().nonNegativeFinite(),
-        )
-    }
-    val contentWidths = glyphColor?.let { glyphSpace + minText..glyphSpace + wantedText }
-    val minimumWidth = contentWidths?.start ?: 0.dp
-    val measurePolicy = remember(key1 = glyphSpace, key2 = minimumWidth) {
-        InputBoxMeasurePolicy(glyphSpace = glyphSpace, minimumWidth = minimumWidth)
+    // Scale the font size before taking fractions of it: Android's non-linear font scaling isn't proportional.
+    val emWidth = with(LocalDensity.current) { bodyFontSize.toDp() }
+    val wantedText = emWidth * WANTED_TEXT_WIDTH_FACTOR
+    val contentWidths = ContentWidths(
+        required = glyphSpace + emWidth * MINIMUM_TEXT_WIDTH_FACTOR,
+        wanted = glyphSpace + wantedText,
+        reduced = wantedText,
+    )
+    val measurePolicy = remember(key1 = glyphSpace, key2 = contentWidths.required) {
+        InputBoxMeasurePolicy(glyphSpace = glyphSpace, minimumWidth = contentWidths.required)
     }
     Layout(
         content = {
@@ -278,7 +277,10 @@ private fun InputBox(
                 minimumPadding = RisoTheme.spacing.small,
                 shape = shape,
                 outlineWidth = RisoTheme.borders.strong,
-                percentageSides = percentageSides,
+                percentageSides = PercentageSideClearance(
+                    minimumHeight = RisoTheme.layout.minimumTouchTarget,
+                    contentHeight = oneLineHeight(style = body),
+                ),
                 contentWidths = contentWidths,
             ),
         measurePolicy = measurePolicy,

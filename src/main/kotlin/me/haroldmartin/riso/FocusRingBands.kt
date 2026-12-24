@@ -70,8 +70,8 @@ private fun Outline.concentricRingPath(whiteOffset: Float): Path? = when (this) 
             b = shrunk.bottomLeftCornerRadius.x + shrunk.bottomRightCornerRadius.x,
         )
         val maxVertical = maxOf(
-            a = shrunk.topLeftCornerRadius.y + shrunk.topRightCornerRadius.y,
-            b = shrunk.bottomLeftCornerRadius.y + shrunk.bottomRightCornerRadius.y,
+            a = shrunk.topLeftCornerRadius.y + shrunk.bottomLeftCornerRadius.y,
+            b = shrunk.topRightCornerRadius.y + shrunk.bottomRightCornerRadius.y,
         )
         val isClamped = maxHorizontal > shrunk.width + CLAMP_EPSILON || maxVertical > shrunk.height + CLAMP_EPSILON
         if (shrunk.width > 0f && shrunk.height > 0f && isClamped) {
