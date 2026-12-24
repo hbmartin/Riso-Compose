@@ -725,6 +725,7 @@ class RisoTextFieldTest {
             }
         }
 
+        val paddingPx = with(composeRule.density) { RisoThemeDefaults.spacing.small.roundToPx() } * 2
         val lineCounts = widths.map { width ->
             val field = composeRule.onNodeWithTag("$width field")
             val layouts = mutableListOf<TextLayoutResult>()
@@ -733,7 +734,7 @@ class RisoTextFieldTest {
             }
             val layout = layouts.single()
             val box = field.fetchSemanticsNode().size
-            assertTrue("$width text ${layout.size} doesn't fit in $box", layout.size.height < box.height)
+            assertTrue("$width text ${layout.size} doesn't fit in $box", layout.size.height + paddingPx <= box.height)
             assertEquals(
                 "$width row height matches field",
                 box.height,
