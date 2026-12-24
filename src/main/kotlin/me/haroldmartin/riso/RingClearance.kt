@@ -8,7 +8,6 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -310,26 +309,26 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             outlineWidth = config.outlineWidth,
             density = this,
             heightPx = box.height,
-            verticalPaddingPx = maxOf(a = box.vertical.toFloat(), b = (box.height - content.equivalent) * HALF),
+            verticalPaddingPx = maxOf(a = box.vertical.toFloat(), b = (box.height - content.line) * HALF),
         )
 
         val box = boxAround(contentHeight = content.measured)
         val vertical = box.vertical
-        // One line can need less room inside rounded corners in the glyph's taller box than in its own. But more lines
-        // fit beside the glyph without making the box any taller, and they reach closer to the corners. So unless the
-        // control never shows a second line, it keeps the room that one line needs without the glyph.
-        val isOneLineBoxCleared = content.roundedGlyph != null && !spec.isOneLine
+        // One line can need less room inside rounded or shallower (< 50%) cut corners in the glyph's taller box than in
+        // its own. More lines fit beside the glyph without making the box any taller and reach closer to the corners,
+        // so unless the control never shows a second line, keep at least the room one line needs without the glyph.
+        val isOneLineBoxCleared = !spec.isOneLine && content.measured > content.line && box.height > minimumHeight
         val textClearance = maxOf(
             a = textClearanceIn(box),
-            b = if (isOneLineBoxCleared) textClearanceIn(boxAround(contentHeight = content.equivalent)) else 0,
+            b = if (isOneLineBoxCleared) textClearanceIn(boxAround(contentHeight = content.line)) else 0,
         )
         val clearance = maxOf(
             a = textClearance,
-            b = config.roundedGlyphClearancePx(
+            b = config.glyphClearancePx(
                 density = this,
                 layoutDirection = layoutDirection,
-                heightPx = box.height,
-                glyph = content.roundedGlyph,
+                box = box,
+                glyph = content.glyph,
             ),
         )
         val widthCap = if (maxWidth != Constraints.Infinity) {
@@ -361,7 +360,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         ): ClearanceHeights = with(density) {
             val line = spec.lineHeight.nonNegativeFinite().roundToPx().toFloat()
             if (!fitsRequiredWidth(density = this, maxWidth = maxWidth)) {
-                return ClearanceHeights(measured = line, equivalent = line)
+                return ClearanceHeights(measured = line, line = line)
             }
 
             // drawError uses the smaller canvas dimension. The glyph receives the height left after vertical padding.
@@ -373,50 +372,52 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             val canvasWidth = spec.glyphDiameter.nonNegativeFinite().roundToPx()
             val diameter = minOf(a = canvasWidth, b = available)
             val measured = maxOf(a = line, b = diameter.toFloat())
-            val twiceEndInset = canvasWidth - diameter
-            val isRounded = shape is RoundedCornerShape || shape is AbsoluteRoundedCornerShape
-            if (isRounded) {
-                // Rounded corners up to half the height never intrude on a centered circle; oversized corners (> 50%)
-                // are checked directly against the circle arc using the full drawn height.
-                val glyph = if (diameter > 0) {
-                    CenteredCircle(radius = diameter * HALF, endInset = twiceEndInset * HALF)
-                } else {
-                    null
-                }
-                ClearanceHeights(measured = measured, equivalent = line, roundedGlyph = glyph)
+            val glyph = if (diameter > 0) {
+                CenteredCircle(radius = diameter * HALF, endInset = (canvasWidth - diameter) * HALF)
             } else {
-                // The circle stays centered in the full glyph slot. At 45 degrees, each pixel of end inset reduces the
-                // equivalent rectangle's height by two pixels (one above center and one below). Resolve corners against
-                // the full drawn height for both oversized (> 50%) and shallower (< 50%) cuts, even when text sets the
-                // equivalent clearance height.
-                ClearanceHeights(
-                    measured = measured,
-                    equivalent = maxOf(a = line, b = ceil(diameter * CIRCULAR_GLYPH_HEIGHT_FACTOR - twiceEndInset)),
+                null
+            }
+            ClearanceHeights(measured = measured, line = line, glyph = glyph)
+        }
+
+        fun RingClearancePaddingElement.glyphClearancePx(
+            density: Density,
+            layoutDirection: LayoutDirection,
+            box: WrappedBox,
+            glyph: CenteredCircle?,
+        ): Int {
+            val bound = box.height.takeIf { it.isFinite() && it > 0f }
+            if (glyph == null || bound == null) return 0
+            val corner = endCornerPx(
+                shape = shape,
+                layoutDirection = layoutDirection,
+                shapeSize = Size(width = bound, height = bound),
+                density = density,
+                bound = bound,
+            )
+            return when (shape) {
+                is RoundedCornerShape, is AbsoluteRoundedCornerShape -> roundedGlyphClearancePx(
+                    density = density,
+                    corner = corner,
+                    bound = bound,
+                    glyph = glyph,
+                )
+
+                else -> diagonalGlyphClearancePx(
+                    density = density,
+                    corner = corner,
+                    box = box,
+                    glyph = glyph,
                 )
             }
         }
 
         fun RingClearancePaddingElement.roundedGlyphClearancePx(
             density: Density,
-            layoutDirection: LayoutDirection,
-            heightPx: Float,
-            glyph: CenteredCircle?,
+            corner: Float,
+            bound: Float,
+            glyph: CenteredCircle,
         ): Int = with(density) {
-            val bound = heightPx.takeIf { it.isFinite() && it > 0f }
-            if (glyph == null || bound == null) return 0
-            // The corners at the control's start never come near the glyph at its end. An absolute shape doesn't
-            // mirror, so in a right-to-left layout its left corners are the ones at the end.
-            val endCorners = if (shape is AbsoluteRoundedCornerShape && layoutDirection == LayoutDirection.Rtl) {
-                shape.copy(topEnd = ZeroCornerSize, bottomEnd = ZeroCornerSize)
-            } else {
-                shape.copy(topStart = ZeroCornerSize, bottomStart = ZeroCornerSize)
-            }
-            val corner = maxCornerPx(
-                shape = endCorners,
-                shapeSize = Size(width = bound, height = bound),
-                density = density,
-                bound = bound,
-            )
             // Rounded corners up to half the height stay clear of a centered circle once it clears the straight ring.
             if (corner <= bound * HALF) {
                 0
@@ -435,14 +436,80 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
                 ceil(maxOf(a = depth, b = cornerClearance)).toInt().coerceAtLeast(minimumValue = 0)
             }
         }
+
+        // The circle stays centered in the full glyph slot. At 45 degrees, each pixel of end inset reduces the
+        // equivalent rectangle's height by two pixels (one above center and one below).
+        fun RingClearancePaddingElement.diagonalGlyphClearancePx(
+            density: Density,
+            corner: Float,
+            box: WrappedBox,
+            glyph: CenteredCircle,
+        ): Int = with(density) {
+            if (corner <= 0f) return 0
+            val bound = box.height
+            val depth = (borders.outlineRingInset(outlineWidth) + borders.ringDepth()).toPx()
+            val halo = borders.haloWidth().toPx()
+            val equivalent = ceil(glyph.radius * TWO * CIRCULAR_GLYPH_HEIGHT_FACTOR - glyph.endInset * TWO)
+            val verticalInset = maxOf(
+                a = depth,
+                b = maxOf(a = box.vertical.toFloat(), b = (bound - equivalent) * HALF),
+            )
+
+            fun clearanceOf(cornerPx: Float): Float = when (shape) {
+                is CutCornerShape, is AbsoluteCutCornerShape -> cornerPx + depth * SQRT_TWO - verticalInset
+                else -> cornerPx + depth * TWO + halo * (SQRT_TWO - 1f) - verticalInset
+            }
+
+            val cornerClearance = cappedCornerClearance(
+                corner = corner,
+                bound = bound,
+                raw = clearanceOf(corner),
+                halfBound = clearanceOf(bound * HALF),
+            )
+            ceil(maxOf(a = depth, b = cornerClearance)).toInt().coerceAtLeast(minimumValue = 0)
+        }
+
+        // The corners at the control's start never come near the glyph at its end. Absolute shapes don't mirror, so in
+        // a right-to-left layout their left corners are the ones at the end. Unrecognized subclasses keep all corners.
+        fun endCornerPx(
+            shape: CornerBasedShape,
+            layoutDirection: LayoutDirection,
+            shapeSize: Size,
+            density: Density,
+            bound: Float,
+        ): Float = when (shape) {
+            is RoundedCornerShape, is CutCornerShape -> largerCornerPx(
+                first = shape.topEnd,
+                second = shape.bottomEnd,
+                shapeSize = shapeSize,
+                density = density,
+                limit = bound,
+            )
+
+            is AbsoluteRoundedCornerShape, is AbsoluteCutCornerShape -> if (layoutDirection == LayoutDirection.Rtl) {
+                largerCornerPx(
+                    first = shape.topStart,
+                    second = shape.bottomStart,
+                    shapeSize = shapeSize,
+                    density = density,
+                    limit = bound,
+                )
+            } else {
+                largerCornerPx(
+                    first = shape.topEnd,
+                    second = shape.bottomEnd,
+                    shapeSize = shapeSize,
+                    density = density,
+                    limit = bound,
+                )
+            }
+
+            else -> maxCornerPx(shape = shape, shapeSize = shapeSize, density = density, bound = bound)
+        }
     }
 }
 
-private data class ClearanceHeights(
-    val measured: Float,
-    val equivalent: Float,
-    val roundedGlyph: CenteredCircle? = null,
-)
+private data class ClearanceHeights(val measured: Float, val line: Float, val glyph: CenteredCircle? = null)
 
 private data class WrappedBox(val height: Float, val vertical: Int)
 
@@ -550,17 +617,22 @@ internal fun Dp.nonNegativeFinite(): Dp = if (isSpecified && value.isFinite()) {
     0.dp
 }
 
-private fun maxCornerPx(shape: CornerBasedShape, shapeSize: Size, density: Density, bound: Float?): Float {
-    val isBounded = bound != null
-
-    fun resolve(corner: CornerSize): Float =
-        corner.resolvedPx(shapeSize = shapeSize, density = density, isBounded = isBounded)
-
-    return maxOf(
-        a = largerCornerPx(first = resolve(shape.topStart), second = resolve(shape.bottomStart), limit = bound),
-        b = largerCornerPx(first = resolve(shape.topEnd), second = resolve(shape.bottomEnd), limit = bound),
-    )
-}
+private fun maxCornerPx(shape: CornerBasedShape, shapeSize: Size, density: Density, bound: Float?): Float = maxOf(
+    a = largerCornerPx(
+        first = shape.topStart,
+        second = shape.bottomStart,
+        shapeSize = shapeSize,
+        density = density,
+        limit = bound,
+    ),
+    b = largerCornerPx(
+        first = shape.topEnd,
+        second = shape.bottomEnd,
+        shapeSize = shapeSize,
+        density = density,
+        limit = bound,
+    ),
+)
 
 private fun roundedSideClearance(corner: Float, depth: Float, verticalInset: Float): Float {
     if (corner <= verticalInset) return depth
@@ -578,9 +650,18 @@ private fun cappedCornerClearance(corner: Float, bound: Float?, raw: Float, half
 
 // The larger of the two corners on the start or the end side. Compose scales both down together, and only when they add
 // up to more than the control's smaller dimension.
-private fun largerCornerPx(first: Float, second: Float, limit: Float?): Float {
-    val larger = maxOf(a = first, b = second)
-    val total = first + second
+private fun largerCornerPx(
+    first: CornerSize,
+    second: CornerSize,
+    shapeSize: Size,
+    density: Density,
+    limit: Float?,
+): Float {
+    val isBounded = limit != null
+    val firstPx = first.resolvedPx(shapeSize = shapeSize, density = density, isBounded = isBounded)
+    val secondPx = second.resolvedPx(shapeSize = shapeSize, density = density, isBounded = isBounded)
+    val larger = maxOf(a = firstPx, b = secondPx)
+    val total = firstPx + secondPx
     val safeLimit = limit?.coerceAtLeast(minimumValue = 0f)
     return if (safeLimit == null || total <= safeLimit) larger else safeLimit * (larger / total)
 }
