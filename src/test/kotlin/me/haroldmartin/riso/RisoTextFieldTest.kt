@@ -1713,8 +1713,10 @@ class RisoTextFieldTest {
         )
     }
 
-    // Start-only cut corners pad only for the text beside them across LTR/RTL and fixed/intrinsic widths (and intrinsic
-    // heights), while unrecognized CornerBasedShape subclasses conservatively keep glyph clearance on all corners.
+    // In a field that never shows a second line, start-only cut corners pad only for the text beside them across
+    // LTR/RTL and fixed/intrinsic widths. A field that can show more lines keeps the glyph's clearance at its start
+    // cuts, for the lines that fit beside a tall glyph without making the box taller, in measuring and intrinsic sizes
+    // alike. Unrecognized CornerBasedShape subclasses conservatively keep glyph clearance on all corners.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
@@ -1772,10 +1774,30 @@ class RisoTextFieldTest {
                                     modifier = width.testTag("$name $kind"),
                                     isError = true,
                                     showFallbackError = false,
+                                    lineLimits = TextFieldLineLimits.SingleLine,
+                                )
+                                RisoTextField(
+                                    state = rememberTextFieldState("Page"),
+                                    modifier = width.testTag("$name $kind multi"),
+                                    isError = true,
+                                    showFallbackError = false,
                                 )
                             }
                         }
                     }
+                }
+                // Two lines fit beside the 80dp glyph without making the box any taller.
+                RisoTheme(
+                    typography = RisoTypography(body = body),
+                    shapes = RisoShapes(control = start50),
+                    layout = RisoLayoutTokens(glyphSize = 80.dp),
+                ) {
+                    RisoTextField(
+                        state = rememberTextFieldState("Page\nLine"),
+                        modifier = Modifier.width(400.dp).testTag("start two lines"),
+                        isError = true,
+                        showFallbackError = false,
+                    )
                 }
                 // Oversized (63%) start vs end cuts with a 100dp glyph in a 116dp box.
                 listOf(
@@ -1793,6 +1815,13 @@ class RisoTextFieldTest {
                             RisoTextField(
                                 state = rememberTextFieldState("Page"),
                                 modifier = Modifier.size(400.dp, 116.dp).testTag(tag),
+                                isError = true,
+                                showFallbackError = false,
+                                lineLimits = TextFieldLineLimits.SingleLine,
+                            )
+                            RisoTextField(
+                                state = rememberTextFieldState("Page"),
+                                modifier = Modifier.size(400.dp, 116.dp).testTag("$tag multi"),
                                 isError = true,
                                 showFallbackError = false,
                             )
@@ -1817,7 +1846,7 @@ class RisoTextFieldTest {
                             }
                         }
                     }
-                // Reclaiming start-corner width also propagates into intrinsic height queries for wrapping text.
+                // Wrapping text keeps the glyph's clearance at a start cut, in intrinsic height queries too.
                 val wrappingText = "Alpha Beta Gamma Delta Epsilon Zeta Eta Theta"
                 listOf("wrap start" to start50, "wrap end" to end50).forEach { (name, shape) ->
                     RisoTheme(
@@ -1877,12 +1906,37 @@ class RisoTextFieldTest {
             atStart.forEach { (name) -> assertEquals("$name $kind width", startWidth, widthPx("$name $kind")) }
             atEnd.forEach { (name) -> assertEquals("$name $kind width", endWidth, widthPx("$name $kind")) }
         }
+        // A field that can show a second line pads a cut at its start as much as one at its end.
+        widths.keys.forEach { kind ->
+            (atStart + atEnd).forEach { (name) ->
+                assertEquals("$name $kind multi", forGlyph, sidesPx("$name $kind multi"))
+                assertEquals("$name $kind multi width", widthPx("end $kind multi"), widthPx("$name $kind multi"))
+            }
+        }
+
+        // Two lines stay clear of the ring along the start cut, in a box no taller than the one around one line.
+        val twoLines = textLayout("start two lines")
+        assertEquals("start two lines", 2, twoLines.lineCount)
+        assertEquals("start two lines height", boxHeight, heightPx("start two lines"))
+        val forTwoLines = 2 * RisoThemeDefaults.borders.ringSideClearancePx(
+            shape = start50,
+            outlineWidth = RisoThemeDefaults.borders.strong,
+            density = composeRule.density,
+            heightPx = boxHeight.toFloat(),
+            verticalPaddingPx = (boxHeight - twoLines.size.height) / 2f,
+        )
+        assertTrue("two lines need more room ($forTwoLines) than one ($forText)", forTwoLines > forText)
+        val twoLineSides = sidesPx("start two lines")
+        assertTrue("two lines get $twoLineSides of the $forTwoLines they need", twoLineSides >= forTwoLines)
 
         val cut63Start = sidesPx("cut 63 start", 100.dp)
         val cut63End = sidesPx("cut 63 end", 100.dp)
         assertTrue("63% cut glyph ($cut63End) needs more room than text ($cut63Start)", cut63End > cut63Start)
         assertEquals("abs 63 left ltr pads for text", cut63Start, sidesPx("abs cut 63 left ltr", 100.dp))
         assertEquals("abs 63 left rtl pads for glyph", cut63End, sidesPx("abs cut 63 left rtl", 100.dp))
+        listOf("cut 63 start", "cut 63 end", "abs cut 63 left ltr", "abs cut 63 left rtl").forEach { tag ->
+            assertEquals("$tag multi", cut63End, sidesPx("$tag multi", 100.dp))
+        }
 
         val customTextOnly = 2 * RisoThemeDefaults.borders.ringSideClearancePx(
             shape = customStart50,
@@ -1896,9 +1950,11 @@ class RisoTextFieldTest {
             assertTrue("$tag keeps conservative glyph clearance ($sides > $customTextOnly)", sides > customTextOnly)
         }
 
-        assertTrue(
-            "reclaimed start-corner width reduces line wrapping",
-            textLayout("wrap start measured").lineCount < textLayout("wrap end measured").lineCount,
+        assertTrue("wrap start wraps", textLayout("wrap start measured").lineCount > 1)
+        assertEquals(
+            "a start cut wraps text like an end cut",
+            textLayout("wrap end measured").lineCount,
+            textLayout("wrap start measured").lineCount,
         )
         assertEquals("wrap start minH matches measured", heightPx("wrap start measured"), heightPx("wrap start minH"))
         assertEquals("wrap start maxH matches measured", heightPx("wrap start measured"), heightPx("wrap start maxH"))
