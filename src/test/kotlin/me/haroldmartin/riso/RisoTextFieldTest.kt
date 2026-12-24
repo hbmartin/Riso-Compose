@@ -1352,7 +1352,7 @@ class RisoTextFieldTest {
                         showFallbackError = false,
                     )
                 }
-                // Tall symmetric pill with default 24sp body tightens horizontal padding compared to a 24dp glyph.
+                // A tall symmetric one-line pill with default 24sp body tightens its sides compared to a 24dp glyph.
                 listOf("pill default 24" to 24.dp, "pill default 80" to 80.dp).forEach { (tag, glyph) ->
                     RisoTheme(
                         shapes = RisoShapes(control = CircleShape),
@@ -1363,6 +1363,7 @@ class RisoTextFieldTest {
                             modifier = Modifier.width(400.dp).testTag(tag),
                             isError = true,
                             showFallbackError = false,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                         )
                     }
                 }
@@ -1444,7 +1445,7 @@ class RisoTextFieldTest {
             round80Luminance(outerRayDist - ringInsetPx - ringWidthPx / 2f) < 0.2f,
         )
 
-        // Tall symmetric pill with default 24sp body uses less horizontal padding than the 48dp-tall 24dp-glyph pill.
+        // A tall one-line pill with default 24sp body uses less side padding than the 48dp-tall 24dp-glyph pill.
         val pill24Side = sidePx("pill default 24", 24.dp)
         val pill80Side = sidePx("pill default 80", 80.dp)
         assertTrue("tall pill ($pill80Side) should not over-pad like 48dp pill ($pill24Side)", pill80Side < pill24Side)
@@ -1453,6 +1454,165 @@ class RisoTextFieldTest {
         val pill80Radius = pill80Box.height / 2f
         val pill80Dist = hypot((pill80Radius - pill80Side).coerceAtLeast(0f), pill80Text.height / 2f)
         assertTrue("tall pill text clears ring", pill80Dist <= pill80Radius - ringPx)
+    }
+
+    // More lines fit beside a glyph taller than one line without making the box any taller, and they reach closer to the
+    // corners than one line does. So a tall glyph never takes side padding from a rounded field that can show them.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun tallGlyphLeavesMultilineRoundedFieldsTheirClearance() {
+        // An untrimmed 24dp line reaches further into the corners of a 48dp box than the default trimmed one.
+        val body = RisoThemeDefaults.typography.body.copy(
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.None,
+            ),
+        )
+        val shapes = mapOf("pill" to CircleShape, "round 63" to RoundedCornerShape(topEndPercent = 63))
+        val glyphs = listOf(24.dp, 48.dp, 80.dp, 132.dp)
+        val oneLineLimits = mapOf(
+            "single line" to TextFieldLineLimits.SingleLine,
+            "one line of many" to TextFieldLineLimits.MultiLine(maxHeightInLines = 1),
+        )
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                shapes.forEach { (name, shape) ->
+                    glyphs.forEach { glyph ->
+                        RisoTheme(
+                            typography = RisoTypography(body = body),
+                            shapes = RisoShapes(control = shape),
+                            layout = RisoLayoutTokens(glyphSize = glyph),
+                        ) {
+                            RisoTextField(
+                                state = rememberTextFieldState("Page\nLine"),
+                                modifier = Modifier.width(400.dp).testTag("$name $glyph"),
+                                isError = true,
+                                showFallbackError = false,
+                            )
+                        }
+                    }
+                }
+                RisoTheme(
+                    typography = RisoTypography(body = body),
+                    shapes = RisoShapes(control = CircleShape),
+                    layout = RisoLayoutTokens(glyphSize = 80.dp),
+                ) {
+                    oneLineLimits.forEach { (tag, lineLimits) ->
+                        RisoTextField(
+                            state = rememberTextFieldState("Page"),
+                            modifier = Modifier.width(400.dp).testTag(tag),
+                            isError = true,
+                            showFallbackError = false,
+                            lineLimits = lineLimits,
+                        )
+                    }
+                }
+            }
+        }
+
+        fun sidePx(tag: String, glyph: Dp): Float {
+            val glyphSpace = with(composeRule.density) { (glyph + RisoThemeDefaults.spacing.small).roundToPx() }
+            val width = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.width
+            return (width - textLayout(tag).size.width - glyphSpace) / 2f
+        }
+        shapes.keys.forEach { name ->
+            val reference = sidePx("$name ${24.dp}", 24.dp)
+            glyphs.forEach { glyph ->
+                val tag = "$name $glyph"
+                val side = sidePx(tag, glyph)
+                assertEquals("$tag lines", 2, textLayout(tag).lineCount)
+                assertTrue("$tag pads its text by $side, less than $reference beside a 24dp glyph", side >= reference)
+            }
+        }
+        oneLineLimits.keys.forEach { tag ->
+            val side = sidePx(tag, 80.dp)
+            assertTrue("$tag pads its text by $side", side < sidePx("pill ${24.dp}", 24.dp))
+        }
+
+        // Two lines have room to spare above and below in the box of a 132dp glyph, and they stay clear of the ring.
+        val tag = "pill ${132.dp}"
+        val ringPx = with(composeRule.density) {
+            val borders = RisoThemeDefaults.borders
+            (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx()
+        }
+        val radius = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.height / 2f
+        val reach = hypot((radius - sidePx(tag, 132.dp)).coerceAtLeast(0f), textLayout(tag).size.height / 2f)
+        assertTrue("two lines reach the ring: $reach of ${radius - ringPx}", reach <= radius - ringPx)
+    }
+
+    // The error glyph sits at the field's end, so only the corners there widen the sides to clear it. Absolute shapes keep
+    // their corners in place in right-to-left layouts, where the glyph moves to the left.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun oversizedStartCornersPadForTextInsteadOfTheGlyph() {
+        val body = RisoThemeDefaults.typography.body.copy(fontSize = 12.sp, lineHeight = 16.sp)
+        val start = RoundedCornerShape(topStartPercent = 80)
+        val end = RoundedCornerShape(topEndPercent = 80)
+        val left = AbsoluteRoundedCornerShape(topLeftPercent = 80)
+        val right = AbsoluteRoundedCornerShape(topRightPercent = 80)
+        val atStart = listOf(
+            Triple("start", start, LayoutDirection.Ltr),
+            Triple("start rtl", start, LayoutDirection.Rtl),
+            Triple("bottom start", RoundedCornerShape(bottomStartPercent = 80), LayoutDirection.Ltr),
+            Triple("left", left, LayoutDirection.Ltr),
+            Triple("right rtl", right, LayoutDirection.Rtl),
+        )
+        val atEnd = listOf(
+            Triple("end", end, LayoutDirection.Ltr),
+            Triple("end rtl", end, LayoutDirection.Rtl),
+            Triple("bottom end", RoundedCornerShape(bottomEndPercent = 80), LayoutDirection.Ltr),
+            Triple("right", right, LayoutDirection.Ltr),
+            Triple("left rtl", left, LayoutDirection.Rtl),
+        )
+        val widths = mapOf(
+            "fixed" to Modifier.width(400.dp),
+            "min" to Modifier.width(IntrinsicSize.Min),
+            "max" to Modifier.width(IntrinsicSize.Max),
+        )
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                (atStart + atEnd).forEach { (name, shape, layoutDirection) ->
+                    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                        RisoTheme(
+                            typography = RisoTypography(body = body),
+                            shapes = RisoShapes(control = shape),
+                            layout = RisoLayoutTokens(glyphSize = 100.dp),
+                        ) {
+                            widths.forEach { (kind, width) ->
+                                RisoTextField(
+                                    state = rememberTextFieldState("Page"),
+                                    modifier = Modifier.height(116.dp).then(width).testTag("$name $kind"),
+                                    isError = true,
+                                    showFallbackError = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        fun sidesPx(tag: String): Int {
+            val glyphSpace = with(composeRule.density) { (100.dp + RisoThemeDefaults.spacing.small).roundToPx() }
+            return composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.width - textLayout(tag).size.width -
+                glyphSpace
+        }
+        val boxHeight = composeRule.onNodeWithTag("start fixed").fetchSemanticsNode().size.height
+        val forText = 2 * RisoThemeDefaults.borders.ringSideClearancePx(
+            shape = start,
+            outlineWidth = RisoThemeDefaults.borders.strong,
+            density = composeRule.density,
+            heightPx = boxHeight.toFloat(),
+            verticalPaddingPx = (boxHeight - textLayout("start fixed").size.height) / 2f,
+        )
+        val forGlyph = sidesPx("end fixed")
+        assertTrue("the glyph needs more room ($forGlyph) than the text ($forText)", forGlyph > forText)
+        widths.keys.forEach { kind ->
+            atStart.forEach { (name) -> assertEquals("$name $kind", forText, sidesPx("$name $kind")) }
+            atEnd.forEach { (name) -> assertEquals("$name $kind", forGlyph, sidesPx("$name $kind")) }
+        }
     }
 
     // Both AbsoluteCutCornerShape and unrecognized CornerBasedShape subclasses keep diagonal glyph clearance so tall

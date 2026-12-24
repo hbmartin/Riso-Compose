@@ -137,6 +137,7 @@ public fun RisoTextField(
                 isError = isError,
                 showErrorGlyph = isGlyphShown,
                 enabled = enabled,
+                isOneLine = lineLimits.isOneLine(),
                 isFocused = { isFocused },
                 innerTextField = innerTextField,
             )
@@ -152,6 +153,7 @@ private fun TextFieldDecoration(
     isError: Boolean,
     showErrorGlyph: Boolean,
     enabled: Boolean,
+    isOneLine: Boolean,
     isFocused: () -> Boolean,
     innerTextField: @Composable () -> Unit,
 ) {
@@ -210,6 +212,7 @@ private fun TextFieldDecoration(
                     border = BorderStroke(width = borderWidth, color = borderColor),
                     shape = shape,
                     glyphColor = contentColor.takeIf { showErrorGlyph },
+                    isOneLine = isOneLine,
                     isFocused = isFocused,
                     innerTextField = innerTextField,
                 )
@@ -217,6 +220,12 @@ private fun TextFieldDecoration(
             supporting(supportingTranslation, contentColor, isError)
         }
     }
+}
+
+// Whether the field never shows more than one line at a time, however long its text is.
+private fun TextFieldLineLimits.isOneLine(): Boolean = when (this) {
+    is TextFieldLineLimits.SingleLine -> true
+    is TextFieldLineLimits.MultiLine -> maxHeightInLines == 1
 }
 
 // The height of one line of text. It's measured because it depends on the font, on how the style trims its line height
@@ -230,10 +239,12 @@ private fun oneLineHeight(style: TextStyle): Dp {
 
 // The outlined box around the editor, with the error glyph at its end when glyphColor isn't null and there's room.
 @Composable
+@Suppress("LongParameterList")
 private fun InputBox(
     border: BorderStroke,
     shape: CornerBasedShape,
     glyphColor: Color?,
+    isOneLine: Boolean,
     isFocused: () -> Boolean,
     innerTextField: @Composable () -> Unit,
 ) {
@@ -282,6 +293,7 @@ private fun InputBox(
                     minimumHeight = RisoTheme.layout.minimumTouchTarget,
                     lineHeight = oneLineHeight(style = body),
                     glyphDiameter = glyphSize,
+                    isOneLine = isOneLine,
                 ),
                 contentWidths = contentWidths,
             ),
