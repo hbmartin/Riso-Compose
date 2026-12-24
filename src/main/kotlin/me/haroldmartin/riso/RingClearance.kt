@@ -278,7 +278,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         fun paddingAt(height: Float): Int = paddingPx(maxBoundPx = height, fixedSize = null)
 
         val tallest = paddingAt(height = maxBoundPx)
-        val contentHeight = config.clearanceHeight(
+        val content = config.clearanceHeights(
             density = this,
             spec = spec,
             maxWidth = maxWidth,
@@ -288,7 +288,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
 
         // The control wraps its content and the padding that clears the ring and any fixed corners above and below it.
         fun heightWith(padding: Int): Float =
-            minOf(a = maxBoundPx, b = maxOf(a = minimumHeight, b = contentHeight + bothSides(padding)))
+            minOf(a = maxBoundPx, b = maxOf(a = minimumHeight, b = content.measured + bothSides(padding)))
 
         val vertical = paddingAt(height = heightWith(padding = 0))
             .raisedToFit(limit = tallest) { padding -> paddingAt(height = heightWith(padding)) }
@@ -298,7 +298,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             outlineWidth = config.outlineWidth,
             density = this,
             heightPx = height,
-            verticalPaddingPx = maxOf(a = vertical.toFloat(), b = (height - contentHeight) * HALF),
+            verticalPaddingPx = maxOf(a = vertical.toFloat(), b = (height - content.equivalent) * HALF),
         )
         val widthCap = if (maxWidth != Constraints.Infinity) {
             (maxWidth * MAX_CORNER_SHARE).toInt()
@@ -320,16 +320,18 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             maxWidth - bothSides(leastSides.roundToPx()) >= widths.required.nonNegativeFinite().roundToPx()
         }
 
-        fun RingClearancePaddingElement.clearanceHeight(
+        fun RingClearancePaddingElement.clearanceHeights(
             density: Density,
             spec: PercentageSideClearance,
             maxWidth: Int,
             maxHeight: Int,
             verticalPadding: Int,
-        ): Float = with(density) {
+        ): ClearanceHeights = with(density) {
             val line = spec.lineHeight.nonNegativeFinite().roundToPx().toFloat()
             val isRounded = shape is RoundedCornerShape || shape is AbsoluteRoundedCornerShape
-            if (isRounded || !fitsRequiredWidth(density = this, maxWidth = maxWidth)) return line
+            if (isRounded || !fitsRequiredWidth(density = this, maxWidth = maxWidth)) {
+                return ClearanceHeights(measured = line, equivalent = line)
+            }
 
             // drawError uses the smaller canvas dimension. The glyph receives the height left after vertical padding.
             val available = if (maxHeight == Constraints.Infinity) {
@@ -342,10 +344,17 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             // The circle stays centered in the full glyph slot. At 45 degrees, each pixel of end inset
             // replaces a pixel of clearance above and below the equivalent rectangle.
             val twiceEndInset = canvasWidth - diameter
-            maxOf(a = line, b = ceil(diameter * CIRCULAR_GLYPH_HEIGHT_FACTOR - twiceEndInset))
+            // A cut larger than half the height grows faster than the inset from centering the content.
+            // Resolve the corner against the full circle height, even when the text sets the clearance.
+            ClearanceHeights(
+                measured = maxOf(a = line, b = diameter.toFloat()),
+                equivalent = maxOf(a = line, b = ceil(diameter * CIRCULAR_GLYPH_HEIGHT_FACTOR - twiceEndInset)),
+            )
         }
     }
 }
+
+private data class ClearanceHeights(val measured: Float, val equivalent: Float)
 
 private data class PercentageSides(val padding: Int, val uncappedWidth: Long)
 

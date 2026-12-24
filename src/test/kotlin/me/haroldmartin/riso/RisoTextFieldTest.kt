@@ -1084,6 +1084,60 @@ class RisoTextFieldTest {
         assertTrue("gap above glyph", pixels[centerX, verticalPadPx / 2 - strokeCenter].luminance() > 0.8f)
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun heightLimitedGlyphClearsSingleOversizedEndCut() {
+        val body = RisoThemeDefaults.typography.body.copy(fontSize = 12.sp, lineHeight = 16.sp)
+        val shape = CutCornerShape(
+            topStart = CornerSize(0),
+            topEnd = CornerSize(63),
+            bottomEnd = CornerSize(0),
+            bottomStart = CornerSize(0),
+        )
+        lateinit var inputModeManager: InputModeManager
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            RisoTheme(
+                typography = RisoTypography(body = body),
+                shapes = RisoShapes(control = shape),
+                layout = RisoLayoutTokens(glyphSize = 132.dp),
+            ) {
+                RisoTextField(
+                    state = rememberTextFieldState("Page"),
+                    modifier = Modifier.size(400.dp, 116.dp).testTag("end cut"),
+                    isError = true,
+                    showFallbackError = false,
+                )
+            }
+        }
+
+        val field = composeRule.onNodeWithTag("end cut")
+        val box = field.fetchSemanticsNode().size
+        val borders = RisoThemeDefaults.borders
+        val spacing = RisoThemeDefaults.spacing.small
+        val glyphSpace = with(composeRule.density) { (132.dp + spacing).roundToPx() }
+        val side = (box.width - textLayout("end cut").size.width - glyphSpace) / 2f
+        val centerFromEnd = side + with(composeRule.density) { 66.dp.toPx() }
+        val centerY = box.height / 2f
+        val radius = centerY - with(composeRule.density) { spacing.roundToPx() }
+        val ring = with(composeRule.density) { (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx() }
+        val distance = (centerFromEnd + centerY - box.height * 0.63f) / sqrt(2f)
+        assertTrue("circle reaches the diagonal ring", distance >= radius + ring)
+
+        // Sample the glyph stroke nearest the cut and the white gap between the stroke and the ring.
+        composeRule.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
+        field.requestFocus().assertIsFocused()
+        val pixels = field.captureToImage().toPixelMap()
+        fun luminanceAt(offset: Float): Float {
+            val delta = offset / sqrt(2f)
+            return pixels[(box.width - centerFromEnd + delta).toInt(), (centerY - delta).toInt()].luminance()
+        }
+        val halfStroke = with(composeRule.density) { borders.strong.toPx() / 2f }
+        assertTrue("glyph stroke", luminanceAt(radius - halfStroke) < 0.2f)
+        assertTrue("clear gap", luminanceAt(radius + halfStroke) > 0.8f)
+    }
+
     // Both AbsoluteCutCornerShape and unrecognized CornerBasedShape subclasses keep diagonal glyph clearance so tall
     // error glyphs stay clear of the focus ring (and conservative diagonal bound for custom shapes).
     @Test
