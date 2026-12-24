@@ -620,6 +620,45 @@ class RisoFocusRingTest {
         assertTrue(unfocused.buffer.contentEquals(control.pixels().buffer))
     }
 
+    // Inside the inset, only corners that share a side can overlap on it, and only then does stroking the bands scale
+    // the corners down. Two large top corners don't overlap across a wide box, however short it is.
+    @Test
+    fun ringBandsAreStrokedUnlessCornersOverlapOnASharedSide() {
+        fun ringInside(shape: Shape) = buildFocusRing(
+            shape = shape,
+            spec = FocusRingSpec(
+                size = Size(width = 200f, height = 48f),
+                layoutDirection = LayoutDirection.Ltr,
+                density = Density(1f),
+                inset = 3f,
+                ring = 2f,
+                halo = 1f,
+                minimumRing = 2f,
+                minimumHalo = 1f,
+            ),
+        )
+
+        fun outlineOf(outline: (Size) -> RoundRect) = object : Shape {
+            override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+                Outline.Rounded(outline(size))
+        }
+
+        val topCorners = ringInside(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+        assertTrue("top corners: $topCorners", topCorners is CachedFocusRing.Stroked)
+        val leftCorners = ringInside(
+            outlineOf { size ->
+                RoundRect(rect = size.toRect(), topLeft = CornerRadius(36f), bottomLeft = CornerRadius(24f))
+            },
+        )
+        assertTrue("left corners: $leftCorners", leftCorners is CachedFocusRing.Filled)
+        val rightCorners = ringInside(
+            outlineOf { size ->
+                RoundRect(rect = size.toRect(), topRight = CornerRadius(36f), bottomRight = CornerRadius(24f))
+            },
+        )
+        assertTrue("right corners: $rightCorners", rightCorners is CachedFocusRing.Filled)
+    }
+
     // A lone cut corner larger than half the card keeps its full size when unpaired on its side.
     @Test
     fun clickableCardRingClearsFillingContentInsideOneLargeCutCorner() {
