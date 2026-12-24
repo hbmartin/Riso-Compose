@@ -50,8 +50,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
 
 // Fractions of the body font size for the text in a narrow field: room for two digits, for which the field gives up
 // corner clearance, and one digit plus the cursor, without which it hides the error glyph.
@@ -59,6 +61,9 @@ private val DEFAULT_BODY_FONT_SIZE = 16.sp
 private const val WANTED_TEXT_WIDTH_FACTOR = 1.5f
 private const val MINIMUM_TEXT_WIDTH_FACTOR = 0.75f
 private val SAMPLE_LINES = listOf("", "0")
+
+// A circular error glyph of diameter d clears a 45-degree cut corner like a rectangle of height d * (sqrt(2) - 1).
+private const val CIRCULAR_GLYPH_HEIGHT_FACTOR = 0.41421357f
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline, and the input box
@@ -241,13 +246,17 @@ private fun InputBox(
     val bodyFontSize = body.fontSize
         .takeIf { it.isSp && it.value.isFinite() && it.value > 0f }
         ?: DEFAULT_BODY_FONT_SIZE
+    val glyphSize = if (glyphColor != null) RisoTheme.layout.glyphSize.nonNegativeFinite() else 0.dp
     val glyphSpace = if (glyphColor != null) {
-        RisoTheme.layout.glyphSize.nonNegativeFinite() + RisoTheme.spacing.small.nonNegativeFinite()
+        glyphSize + RisoTheme.spacing.small.nonNegativeFinite()
     } else {
         0.dp
     }
     // Scale the font size before taking fractions of it: Android's non-linear font scaling isn't proportional.
-    val emWidth = with(LocalDensity.current) { bodyFontSize.toDp() }
+    val (emWidth, glyphClearanceHeight) = with(LocalDensity.current) {
+        bodyFontSize.toDp().nonNegativeFinite() to
+            ceil(glyphSize.roundToPx() * CIRCULAR_GLYPH_HEIGHT_FACTOR).toInt().toDp()
+    }
     val wantedText = emWidth * WANTED_TEXT_WIDTH_FACTOR
     val contentWidths = ContentWidths(
         required = glyphSpace + emWidth * MINIMUM_TEXT_WIDTH_FACTOR,
@@ -257,6 +266,7 @@ private fun InputBox(
     val measurePolicy = remember(key1 = glyphSpace, key2 = contentWidths.required) {
         InputBoxMeasurePolicy(glyphSpace = glyphSpace, minimumWidth = contentWidths.required)
     }
+    val lineHeight = oneLineHeight(style = body)
     Layout(
         content = {
             // The editor comes first, so adding or removing the glyph after it never recreates it. Filling the bounded
@@ -279,7 +289,8 @@ private fun InputBox(
                 outlineWidth = RisoTheme.borders.strong,
                 percentageSides = PercentageSideClearance(
                     minimumHeight = RisoTheme.layout.minimumTouchTarget,
-                    contentHeight = oneLineHeight(style = body),
+                    contentHeight = max(a = lineHeight, b = glyphClearanceHeight),
+                    reducedContentHeight = lineHeight,
                 ),
                 contentWidths = contentWidths,
             ),

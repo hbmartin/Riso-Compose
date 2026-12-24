@@ -44,8 +44,13 @@ private const val MAX_CORNER_PX = Float.MAX_VALUE / 4f
 private val HALF_DIAGONAL = sqrt(HALF)
 private val SQRT_TWO = sqrt(TWO)
 
-// The least height a control takes and the height of the content it usually wraps.
-internal data class PercentageSideClearance(val minimumHeight: Dp, val contentHeight: Dp)
+// The least height a control takes and the height of the content it usually wraps, plus the height left when a narrow
+// control hides part of its content.
+internal data class PercentageSideClearance(
+    val minimumHeight: Dp,
+    val contentHeight: Dp,
+    val reducedContentHeight: Dp = contentHeight,
+)
 
 // The widths a narrow control leaves its content. It leaves up to wanted, or up to reduced when it can't leave required
 // and the content hides a part of itself.
@@ -135,7 +140,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         val sides = leavingContentWidth(
             sides = maxOf(
                 a = tallest,
-                b = percentageSidesPx(maxBoundPx = maxBound.toFloat(), maxWidth = constraints.maxWidth),
+                b = percentageSides(maxBoundPx = maxBound.toFloat(), maxWidth = constraints.maxWidth).padding,
             ),
             maxWidth = constraints.maxWidth,
         )
@@ -183,8 +188,8 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         val isCrossAxisBounded = safeCrossAxis != Constraints.Infinity
         val cross = if (isCrossAxisBounded) safeCrossAxis.toFloat() else Float.POSITIVE_INFINITY
         val maxWidth = if (isWidth) Constraints.Infinity else safeCrossAxis
-        val percentageSides = percentageSidesPx(maxBoundPx = cross, maxWidth = maxWidth)
-        val (minimumMain, minimumCross) = if (isWidth) percentageSides to 0 else 0 to percentageSides
+        val percentageSides = percentageSides(maxBoundPx = cross, maxWidth = maxWidth)
+        val (minimumMain, minimumCross) = if (isWidth) percentageSides.padding to 0 else 0 to percentageSides.padding
 
         fun paddingAt(main: Float): Int {
             val size = if (isWidth) Size(width = main, height = cross) else Size(width = cross, height = main)
@@ -213,18 +218,25 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
 
         val total = when {
             isUnbounded -> childSize.toLong()
-            isWidth -> keepingClearance(content = childSize, totalWith = ::totalWith)
+
+            isWidth -> keepingClearance(
+                content = childSize,
+                uncappedWidth = percentageSides.uncappedWidth,
+                totalWith = ::totalWith,
+            )
+
             else -> totalWith(childSize)
         }
         return intrinsicSize(total = total, otherAxis = crossAxis, isUnbounded = isUnbounded)
     }
 
-    // A control narrower than its wanted content and clearance gives up clearance when it's measured, so one that has
-    // more than the least asks for that width.
-    private fun Density.keepingClearance(content: Int, totalWith: (Int) -> Long): Long {
-        val total = totalWith(content)
-        val wanted = (config.contentWidths?.wanted ?: 0.dp).nonNegativeFinite().roundToPx()
-        val hasClearance = total > content.toLong() + bothSides(config.leastSides.roundToPx())
+    // A control narrower than its wanted content and clearance gives up clearance when it's measured, and percentage
+    // clearance is also capped to MAX_CORNER_SHARE of the width, so one with clearance asks for enough to keep it.
+    private fun Density.keepingClearance(content: Int, uncappedWidth: Long, totalWith: (Int) -> Long): Long {
+        val total = maxOf(a = totalWith(content), b = uncappedWidth)
+        val widths = config.contentWidths ?: return total
+        val wanted = widths.wanted.nonNegativeFinite().roundToPx()
+        val hasClearance = wanted > content && total > content.toLong() + bothSides(config.leastSides.roundToPx())
         return if (hasClearance) maxOf(a = total, b = totalWith(wanted)) else total
     }
 
@@ -256,9 +268,16 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         return maxOf(a = minPad, b = clearance)
     }
 
-    private fun Density.percentageSidesPx(maxBoundPx: Float, maxWidth: Int): Int = config.percentageSides?.let { spec ->
+    private fun Density.percentageSides(maxBoundPx: Float, maxWidth: Int): PercentageSides {
+        val spec = config.percentageSides ?: return PercentageSides(padding = 0, uncappedWidth = 0L)
         val minimumHeight = spec.minimumHeight.nonNegativeFinite().roundToPx().toFloat()
-        val contentHeight = spec.contentHeight.nonNegativeFinite().roundToPx().toFloat()
+        val widths = config.contentWidths?.takeIf { maxWidth != Constraints.Infinity }
+        val isWhole = widths == null ||
+            maxWidth - bothSides(config.leastSides.roundToPx()) >= widths.required.nonNegativeFinite().roundToPx()
+        val contentHeight = (if (isWhole) spec.contentHeight else spec.reducedContentHeight)
+            .nonNegativeFinite()
+            .roundToPx()
+            .toFloat()
 
         // The control wraps its content and the padding that clears the ring and any fixed corners above and below it.
         fun heightWith(padding: Int): Float =
@@ -281,9 +300,17 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         } else {
             Int.MAX_VALUE
         }
-        maxOf(a = vertical, b = minOf(a = clearance, b = widthCap))
-    } ?: 0
+        val padding = maxOf(a = vertical, b = minOf(a = clearance, b = widthCap))
+        val uncappedWidth = if (clearance > vertical) {
+            ceil(clearance / MAX_CORNER_SHARE.toDouble()).toLong()
+        } else {
+            0L
+        }
+        return PercentageSides(padding = padding, uncappedWidth = uncappedWidth)
+    }
 }
+
+private data class PercentageSides(val padding: Int, val uncappedWidth: Long)
 
 private fun bothSides(padding: Int): Int =
     (padding.toLong() * 2L).coerceAtMost(maximumValue = Int.MAX_VALUE.toLong()).toInt()
