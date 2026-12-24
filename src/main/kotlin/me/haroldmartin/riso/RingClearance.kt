@@ -223,7 +223,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
     // more than the least asks for that width.
     private fun Density.keepingClearance(content: Int, totalWith: (Int) -> Long): Long {
         val total = totalWith(content)
-        val wanted = config.contentWidths?.wanted?.nonNegativeFinite()?.roundToPx() ?: 0
+        val wanted = (config.contentWidths?.wanted ?: 0.dp).nonNegativeFinite().roundToPx()
         val hasClearance = total > content.toLong() + bothSides(config.leastSides.roundToPx())
         return if (hasClearance) maxOf(a = total, b = totalWith(wanted)) else total
     }
