@@ -329,6 +329,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
                 layoutDirection = layoutDirection,
                 box = box,
                 glyph = content.glyph,
+                isOneLine = spec.isOneLine,
             ),
         )
         val widthCap = if (maxWidth != Constraints.Infinity) {
@@ -380,35 +381,37 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             ClearanceHeights(measured = measured, line = line, glyph = glyph)
         }
 
+        // The glyph only comes near the corners at the control's end. But lines of text fit beside a tall glyph without
+        // making the box any taller, and they reach toward the corners at its start. So unless the control never shows
+        // a second line, a cut at the start keeps the room that the glyph's equivalent rectangle needs there, which
+        // clears text up to that height. Rounded corners are checked against the glyph's circle, which doesn't stand in
+        // for text, so only the ones at the end count.
         fun RingClearancePaddingElement.glyphClearancePx(
             density: Density,
             layoutDirection: LayoutDirection,
             box: WrappedBox,
             glyph: CenteredCircle?,
+            isOneLine: Boolean,
         ): Int {
             val bound = box.height.takeIf { it.isFinite() && it > 0f }
             if (glyph == null || bound == null) return 0
-            val corner = endCornerPx(
-                shape = shape,
-                layoutDirection = layoutDirection,
-                shapeSize = Size(width = bound, height = bound),
-                density = density,
-                bound = bound,
-            )
-            return when (shape) {
-                is RoundedCornerShape, is AbsoluteRoundedCornerShape -> roundedGlyphClearancePx(
+            val isRounded = shape is RoundedCornerShape || shape is AbsoluteRoundedCornerShape
+            val shapeSize = Size(width = bound, height = bound)
+            val corner = if (isRounded || isOneLine) {
+                endCornerPx(
+                    shape = shape,
+                    layoutDirection = layoutDirection,
+                    shapeSize = shapeSize,
                     density = density,
-                    corner = corner,
                     bound = bound,
-                    glyph = glyph,
                 )
-
-                else -> diagonalGlyphClearancePx(
-                    density = density,
-                    corner = corner,
-                    box = box,
-                    glyph = glyph,
-                )
+            } else {
+                maxCornerPx(shape = shape, shapeSize = shapeSize, density = density, bound = bound)
+            }
+            return if (isRounded) {
+                roundedGlyphClearancePx(density = density, corner = corner, bound = bound, glyph = glyph)
+            } else {
+                diagonalGlyphClearancePx(density = density, corner = corner, box = box, glyph = glyph)
             }
         }
 
