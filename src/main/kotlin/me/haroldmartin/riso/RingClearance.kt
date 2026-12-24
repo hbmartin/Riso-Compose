@@ -47,7 +47,8 @@ private val SQRT_TWO = sqrt(TWO)
 // A circular glyph of diameter d clears a 45-degree cut like a rectangle of height d * (sqrt(2) - 1).
 private val CIRCULAR_GLYPH_HEIGHT_FACTOR = SQRT_TWO - 1f
 
-internal data class PercentageSideClearance(val minimumHeight: Dp, val lineHeight: Dp, val glyphDiameter: Dp)
+// The least height a control takes, the height of one line of text, and the diameter of an optional circular glyph.
+internal data class PercentageSideClearance(val minimumHeight: Dp, val lineHeight: Dp, val glyphDiameter: Dp = 0.dp)
 
 // The widths a narrow control leaves its content. It leaves up to wanted, or up to reduced when it can't leave required
 // and the content hides a part of itself.
@@ -251,7 +252,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
     private fun Density.leavingContentWidth(sides: Int, maxWidth: Int): Int {
         val widths = config.contentWidths?.takeIf { maxWidth != Constraints.Infinity } ?: return sides
         val leastSides = config.leastSides.roundToPx()
-        val isWhole = config.hasRoomForGlyph(density = this, maxWidth = maxWidth)
+        val isWhole = config.fitsRequiredWidth(density = this, maxWidth = maxWidth)
         val content = (if (isWhole) widths.wanted else widths.reduced).nonNegativeFinite().roundToPx()
         return minOf(a = sides, b = maxOf(a = (maxWidth - content) / 2, b = leastSides))
     }
@@ -270,7 +271,8 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
 
     private fun Density.percentageSides(maxWidth: Int, maxHeight: Int): PercentageSides {
         val spec = config.percentageSides ?: return PercentageSides(padding = 0, uncappedWidth = 0L)
-        val maxBoundPx = minOf(a = maxWidth, b = maxHeight).toFloat()
+        val maxBound = minOf(a = maxWidth, b = maxHeight)
+        val maxBoundPx = if (maxBound == Constraints.Infinity) Float.POSITIVE_INFINITY else maxBound.toFloat()
         val minimumHeight = spec.minimumHeight.nonNegativeFinite().roundToPx().toFloat()
 
         fun paddingAt(height: Float): Int = paddingPx(maxBoundPx = height, fixedSize = null)
@@ -313,8 +315,8 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
     }
 
     private companion object {
-        fun RingClearancePaddingElement.hasRoomForGlyph(density: Density, maxWidth: Int): Boolean = with(density) {
-            val widths = contentWidths ?: return true
+        fun RingClearancePaddingElement.fitsRequiredWidth(density: Density, maxWidth: Int): Boolean = with(density) {
+            val widths = contentWidths?.takeIf { maxWidth != Constraints.Infinity } ?: return true
             maxWidth - bothSides(leastSides.roundToPx()) >= widths.required.nonNegativeFinite().roundToPx()
         }
 
@@ -326,12 +328,16 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             verticalPadding: Int,
         ): Float = with(density) {
             val line = spec.lineHeight.nonNegativeFinite().roundToPx().toFloat()
-            val isCut = shape is CutCornerShape || shape is AbsoluteCutCornerShape
-            if (!isCut || !hasRoomForGlyph(density = this, maxWidth = maxWidth)) return line
+            val isRounded = shape is RoundedCornerShape || shape is AbsoluteRoundedCornerShape
+            if (isRounded || !fitsRequiredWidth(density = this, maxWidth = maxWidth)) return line
 
             // drawError uses the smaller canvas dimension. The glyph receives the height left after vertical padding.
-            val available = (maxHeight - bothSides(verticalPadding)).coerceAtLeast(minimumValue = 0)
-            val diameter = minOf(a = spec.glyphDiameter.roundToPx(), b = available)
+            val available = if (maxHeight == Constraints.Infinity) {
+                Int.MAX_VALUE
+            } else {
+                (maxHeight - bothSides(verticalPadding)).coerceAtLeast(minimumValue = 0)
+            }
+            val diameter = minOf(a = spec.glyphDiameter.nonNegativeFinite().roundToPx(), b = available)
             maxOf(a = line, b = ceil(diameter * CIRCULAR_GLYPH_HEIGHT_FACTOR))
         }
     }

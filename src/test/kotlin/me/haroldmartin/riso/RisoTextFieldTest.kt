@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.AbsoluteCutCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -27,7 +29,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
@@ -925,7 +930,8 @@ class RisoTextFieldTest {
     }
 
     // Give each larger glyph exactly the extra width it requests. Neither a pill nor a cut field whose height
-    // limits the circle to 32dp needs more side padding than the same field with a 24dp glyph.
+    // limits the circle to 32dp needs more side padding than the same field with a 24dp glyph, while an intermediate
+    // height still widens cut-corner clearance above a single text line without asking for the unbounded diameter.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
@@ -937,7 +943,7 @@ class RisoTextFieldTest {
         )
         val shapes = mapOf("pill" to CircleShape, "cut" to CutCornerShape(percent = 50))
         composeRule.setContent {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 shapes.forEach { (name, shape) ->
                     val tall = if (name == "pill") 80.dp else 56.dp
                     val base = if (name == "pill") Modifier else Modifier.height(48.dp)
@@ -964,12 +970,46 @@ class RisoTextFieldTest {
                         }
                     }
                 }
+                // 68dp tall leaves 52dp inside 8dp top/bottom padding: ceil(52 * (sqrt(2) - 1)) = 22dp > 16dp line,
+                // strictly between a 24dp glyph and an unbounded 80dp glyph.
+                listOf(
+                    Triple("cut mid ref", 24.dp, Modifier.height(68.dp).width(400.dp)),
+                    Triple("cut mid capped", 80.dp, Modifier.height(68.dp).width(400.dp)),
+                    Triple("cut mid min", 80.dp, Modifier.height(68.dp).width(IntrinsicSize.Min)),
+                    Triple("cut mid max", 80.dp, Modifier.height(68.dp).width(IntrinsicSize.Max)),
+                    Triple("cut mid unbounded", 80.dp, Modifier.width(400.dp)),
+                ).forEach { (tag, diameter, modifier) ->
+                    RisoTheme(
+                        typography = RisoTypography(body = body),
+                        shapes = RisoShapes(control = CutCornerShape(percent = 50)),
+                        layout = RisoLayoutTokens(glyphSize = diameter),
+                    ) {
+                        RisoTextField(
+                            state = rememberTextFieldState("1234"),
+                            modifier = modifier.testTag(tag),
+                            isError = true,
+                            showFallbackError = false,
+                        )
+                    }
+                }
             }
+        }
+
+        val ringPx = with(composeRule.density) {
+            (RisoThemeDefaults.borders.outlineRingInset(RisoThemeDefaults.borders.strong) +
+                RisoThemeDefaults.borders.ringDepth()).toPx()
+        }
+        val verticalPadPx = with(composeRule.density) { RisoThemeDefaults.spacing.small.roundToPx() } * 2
+        fun sidePaddingPx(tag: String, glyphSize: Dp): Int {
+            val glyphSpacePx = with(composeRule.density) { (glyphSize + RisoThemeDefaults.spacing.small).roundToPx() }
+            return composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.width -
+                textLayout(tag).size.width - glyphSpacePx
         }
 
         mapOf("pill" to 80.dp, "cut" to 56.dp).forEach { (name, tall) ->
             val reference = 24.dp
-            val layout = textLayout("$name $tall fixed")
+            val tag = "$name $tall fixed"
+            val layout = textLayout(tag)
             assertEquals(name, textLayout("$name $reference fixed").size.width, layout.size.width)
             assertEquals(name, 1, layout.lineCount)
             listOf("min", "max").forEach { width ->
@@ -979,7 +1019,245 @@ class RisoTextFieldTest {
                 val extra = with(composeRule.density) { (tall - reference).roundToPx() }
                 assertEquals("$name $width", boxWidth(reference) + extra, boxWidth(tall))
             }
+
+            val box = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
+            val glyphPx = with(composeRule.density) { tall.roundToPx() }
+            val drawnDiameter = minOf(glyphPx, (box.height - verticalPadPx).coerceAtLeast(0))
+            val radius = drawnDiameter / 2f
+            val corner = box.height / 2f
+            val x = sidePaddingPx(tag, tall) / 2f
+            val y = (box.height - drawnDiameter) / 2f
+            val isClear = if (name == "pill") {
+                x >= ringPx && y >= ringPx &&
+                    (corner - x - radius).coerceAtLeast(0f) + radius <= corner - ringPx
+            } else {
+                x >= ringPx && y >= ringPx &&
+                    (x + radius + corner - (corner + ringPx * sqrt(2f))) / sqrt(2f) >= radius
+            }
+            assertTrue("$tag glyph ($drawnDiameter px) reaches the ring: x=$x y=$y in $box", isClear)
         }
+
+        val midRef = sidePaddingPx("cut mid ref", 24.dp)
+        val midCapped = sidePaddingPx("cut mid capped", 80.dp)
+        val midUnbounded = sidePaddingPx("cut mid unbounded", 80.dp)
+        assertTrue("capped 68dp cut ($midCapped) should pad more than 24dp ref ($midRef)", midCapped > midRef)
+        assertTrue(
+            "capped 68dp cut ($midCapped) should pad less than unbounded 80dp ($midUnbounded)",
+            midCapped < midUnbounded,
+        )
+        assertEquals("cut mid min matches measured padding", midCapped, sidePaddingPx("cut mid min", 80.dp))
+        assertEquals("cut mid max matches measured padding", midCapped, sidePaddingPx("cut mid max", 80.dp))
+        val midBox = composeRule.onNodeWithTag("cut mid capped").fetchSemanticsNode().size
+        val midDiameter = minOf(with(composeRule.density) { 80.dp.roundToPx() }, midBox.height - verticalPadPx)
+        val midRadius = midDiameter / 2f
+        val midX = midCapped / 2f
+        val midCorner = midBox.height / 2f
+        assertTrue(
+            "cut mid capped glyph ($midDiameter px) reaches the ring: x=$midX in $midBox",
+            (midX + midRadius + midCorner - (midCorner + ringPx * sqrt(2f))) / sqrt(2f) >= midRadius,
+        )
+    }
+
+    // Both AbsoluteCutCornerShape and unrecognized CornerBasedShape subclasses keep diagonal glyph clearance so tall
+    // error glyphs stay clear of the focus ring (and conservative diagonal bound for custom shapes).
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun tallGlyphClearsRingInAbsoluteCutAndCustomCornerShapes() {
+        val body = RisoThemeDefaults.typography.body.copy(fontSize = 12.sp, lineHeight = 16.sp)
+        val shapes = mapOf(
+            "absolute cut" to AbsoluteCutCornerShape(percent = 50),
+            "custom" to CustomPercentageCornerShape(percent = 50),
+        )
+        val diameters = listOf(24.dp, 56.dp, 80.dp)
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                shapes.forEach { (name, shape) ->
+                    diameters.forEach { diameter ->
+                        RisoTheme(
+                            typography = RisoTypography(body = body),
+                            shapes = RisoShapes(control = shape),
+                            layout = RisoLayoutTokens(glyphSize = diameter),
+                        ) {
+                            RisoTextField(
+                                state = rememberTextFieldState("Page"),
+                                modifier = Modifier.width(400.dp).testTag("$name $diameter"),
+                                isError = true,
+                                showFallbackError = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val ringPx = with(composeRule.density) {
+            (RisoThemeDefaults.borders.outlineRingInset(RisoThemeDefaults.borders.strong) +
+                RisoThemeDefaults.borders.ringDepth()).toPx()
+        }
+        val haloPx = with(composeRule.density) { RisoThemeDefaults.borders.haloWidth().toPx() }
+        fun sidePaddingPx(tag: String, diameter: Dp): Int {
+            val glyphSpacePx = with(composeRule.density) { (diameter + RisoThemeDefaults.spacing.small).roundToPx() }
+            return composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.width -
+                textLayout(tag).size.width - glyphSpacePx
+        }
+
+        shapes.keys.forEach { name ->
+            val refPadding = sidePaddingPx("$name 24.dp", 24.dp)
+            listOf(56.dp, 80.dp).forEach { diameter ->
+                val tag = "$name $diameter"
+                val padding = sidePaddingPx(tag, diameter)
+                assertTrue("$tag padding ($padding) should exceed 24dp ref ($refPadding)", padding > refPadding)
+                val box = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
+                val glyphPx = with(composeRule.density) { diameter.roundToPx() }
+                val radius = glyphPx / 2f
+                val corner = box.height / 2f
+                val x = padding / 2f
+                val y = (box.height - glyphPx) / 2f
+                val cutoff = if (name == "absolute cut") {
+                    corner + ringPx * sqrt(2f)
+                } else {
+                    corner + ringPx * 2f + haloPx * (sqrt(2f) - 1f)
+                }
+                assertTrue(
+                    "$tag glyph ($glyphPx px) reaches the ring: x=$x y=$y in $box",
+                    x >= ringPx && y >= ringPx && (x + radius + corner - cutoff) / sqrt(2f) >= radius,
+                )
+            }
+        }
+    }
+
+    // Unbounded Constraints.Infinity bounds must stay infinite (never turning into finite Int.MAX_VALUE.toFloat() or
+    // losing glyph room under huge required widths), and non-finite/negative glyphDiameter inputs must sanitize cleanly.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun infiniteCornersAndNonFiniteGlyphsStayBoundedInRingClearance() {
+        val loneInfiniteCut = CutCornerShape(topStart = Dp.Infinity, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
+        val cutHalf = CutCornerShape(percent = 50)
+        val nonFiniteGlyphs = listOf(
+            "zero" to 0.dp,
+            "unspecified" to Dp.Unspecified,
+            "infinite" to Dp.Infinity,
+            "negative" to (-16).dp,
+        )
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                RisoTheme {
+                    listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max).forEach { (kind, size) ->
+                        Box(
+                            modifier = Modifier
+                                .testTag("inf $kind")
+                                .width(size)
+                                .ringClearancePadding(
+                                    minimumPadding = RisoTheme.spacing.small,
+                                    shape = loneInfiniteCut,
+                                    outlineWidth = RisoTheme.borders.strong,
+                                    percentageSides = PercentageSideClearance(
+                                        minimumHeight = RisoTheme.layout.minimumTouchTarget,
+                                        lineHeight = 24.dp,
+                                    ),
+                                ),
+                        ) {
+                            Box(modifier = Modifier.size(width = 15.dp, height = 24.dp))
+                        }
+                    }
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        Box(
+                            modifier = Modifier
+                                .testTag("inf unbounded")
+                                .ringClearancePadding(
+                                    minimumPadding = RisoTheme.spacing.small,
+                                    shape = loneInfiniteCut,
+                                    outlineWidth = RisoTheme.borders.strong,
+                                    percentageSides = PercentageSideClearance(
+                                        minimumHeight = RisoTheme.layout.minimumTouchTarget,
+                                        lineHeight = 24.dp,
+                                    ),
+                                ),
+                        ) {
+                            Box(modifier = Modifier.size(width = 15.dp, height = 24.dp))
+                        }
+                    }
+                    nonFiniteGlyphs.forEach { (name, diameter) ->
+                        Box(
+                            modifier = Modifier
+                                .testTag("glyph $name")
+                                .width(IntrinsicSize.Min)
+                                .ringClearancePadding(
+                                    minimumPadding = RisoTheme.spacing.small,
+                                    shape = cutHalf,
+                                    outlineWidth = RisoTheme.borders.strong,
+                                    percentageSides = PercentageSideClearance(
+                                        minimumHeight = RisoTheme.layout.minimumTouchTarget,
+                                        lineHeight = 16.dp,
+                                        glyphDiameter = diameter,
+                                    ),
+                                ),
+                        ) {
+                            Box(modifier = Modifier.size(width = 40.dp, height = 16.dp))
+                        }
+                    }
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        listOf(
+                            "unbounded null" to null,
+                            "unbounded huge" to ContentWidths(
+                                required = Int.MAX_VALUE.dp,
+                                wanted = Int.MAX_VALUE.dp,
+                                reduced = 24.dp,
+                            ),
+                        ).forEach { (name, widths) ->
+                            Box(
+                                modifier = Modifier
+                                    .testTag(name)
+                                    .ringClearancePadding(
+                                        minimumPadding = RisoTheme.spacing.small,
+                                        shape = cutHalf,
+                                        outlineWidth = RisoTheme.borders.strong,
+                                        percentageSides = PercentageSideClearance(
+                                            minimumHeight = RisoTheme.layout.minimumTouchTarget,
+                                            lineHeight = 16.dp,
+                                            glyphDiameter = 56.dp,
+                                        ),
+                                        contentWidths = widths,
+                                    ),
+                            ) {
+                                Box(modifier = Modifier.size(width = 40.dp, height = 16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // At xhdpi (2px/dp): 15dp content = 30px. With maxBoundPx = Float.POSITIVE_INFINITY, vertical = 36px (18dp),
+        // height = 120px (60dp), clearance = 45px -> total width = 30 + 90 = 120px (vs 174px if Int.MAX_VALUE.toFloat()).
+        val expectedInfWidth = with(composeRule.density) { 15.dp.roundToPx() } +
+            RisoThemeDefaults.borders.ringSideClearancePx(
+                shape = loneInfiniteCut,
+                outlineWidth = RisoThemeDefaults.borders.strong,
+                density = composeRule.density,
+                heightPx = with(composeRule.density) { 60.dp.toPx() },
+                verticalPaddingPx = with(composeRule.density) { 18.dp.toPx() },
+            ) * 2
+        listOf("inf min", "inf max", "inf unbounded").forEach { tag ->
+            assertEquals(tag, expectedInfWidth, composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.width)
+        }
+
+        val zeroGlyphWidth = composeRule.onNodeWithTag("glyph zero").fetchSemanticsNode().size.width
+        listOf("unspecified", "infinite", "negative").forEach { name ->
+            assertEquals(
+                "glyph $name matches 0.dp",
+                zeroGlyphWidth,
+                composeRule.onNodeWithTag("glyph $name").fetchSemanticsNode().size.width,
+            )
+        }
+
+        assertEquals(
+            "unbounded maxWidth keeps tall glyph clearance regardless of huge ContentWidths.required",
+            composeRule.onNodeWithTag("unbounded null").fetchSemanticsNode().size.width,
+            composeRule.onNodeWithTag("unbounded huge").fetchSemanticsNode().size.width,
+        )
     }
 
     // A field narrower than its text and corner clearance gives up the clearance whether or not it has an error glyph,
@@ -1584,6 +1862,27 @@ class RisoTextFieldTest {
         val borders: RisoBorders = RisoThemeDefaults.borders,
         val glyphSize: Dp = RisoThemeDefaults.layout.glyphSize,
     )
+
+    private class CustomPercentageCornerShape(corner: CornerSize) :
+        CornerBasedShape(topStart = corner, topEnd = corner, bottomEnd = corner, bottomStart = corner) {
+        constructor(percent: Int) : this(CornerSize(percent))
+
+        override fun createOutline(
+            size: Size,
+            topStart: Float,
+            topEnd: Float,
+            bottomEnd: Float,
+            bottomStart: Float,
+            layoutDirection: LayoutDirection,
+        ): Outline = Outline.Generic(Path())
+
+        override fun copy(
+            topStart: CornerSize,
+            topEnd: CornerSize,
+            bottomEnd: CornerSize,
+            bottomStart: CornerSize,
+        ): CornerBasedShape = CustomPercentageCornerShape(topStart)
+    }
 
     private fun textLayout(tag: String): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
