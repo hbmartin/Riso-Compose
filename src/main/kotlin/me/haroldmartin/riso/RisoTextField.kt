@@ -243,25 +243,22 @@ private fun TextFieldLineLimits.maxLines(): Int = when (this) {
 // differently. Multi-line heights are only measured when a multi-line field shows an error glyph.
 @Composable
 private fun percentageSideClearance(style: TextStyle, glyphSize: Dp, maxLines: Int): PercentageSideClearance {
+    // The heights aren't remembered: a font that loads later recomposes this with the same measurer and style. The
+    // measurer's cache keeps them until then, and measures again once the font has loaded.
     val measurer = rememberTextMeasurer(cacheSize = SAMPLE_COUNT)
-    val oneLine = remember(key1 = measurer, key2 = style) {
-        maxOf(
-            a = measurer.measure(text = SAMPLE_LINE, style = style).size.height,
-            b = measurer.measure(text = EMPTY_SAMPLE_LINE, style = style).size.height,
-        )
-    }
-    val hasMultiLineGlyph = maxLines > 1 && glyphSize > 0.dp
-    val multiline = remember(key1 = measurer, key2 = style, key3 = hasMultiLineGlyph) {
-        if (hasMultiLineGlyph) {
-            val twoFilled = measurer.measure(text = TWO_SAMPLE_LINES, style = style).size.height
-            val twoEmptyLast = measurer.measure(text = TWO_SAMPLE_LINES_EMPTY_LAST, style = style).size.height
-            val threeFilled = measurer.measure(text = THREE_SAMPLE_LINES, style = style).size.height
-            val threeEmptyLast = measurer.measure(text = THREE_SAMPLE_LINES_EMPTY_LAST, style = style).size.height
-            val addedLine = maxOf(a = threeFilled - twoFilled, b = threeEmptyLast - twoEmptyLast)
-            maxOf(a = twoFilled, b = twoEmptyLast) to addedLine
-        } else {
-            0 to 0
-        }
+    val oneLine = maxOf(
+        a = measurer.measure(text = SAMPLE_LINE, style = style).size.height,
+        b = measurer.measure(text = EMPTY_SAMPLE_LINE, style = style).size.height,
+    )
+    val multiline = if (maxLines > 1 && glyphSize > 0.dp) {
+        val twoFilled = measurer.measure(text = TWO_SAMPLE_LINES, style = style).size.height
+        val twoEmptyLast = measurer.measure(text = TWO_SAMPLE_LINES_EMPTY_LAST, style = style).size.height
+        val threeFilled = measurer.measure(text = THREE_SAMPLE_LINES, style = style).size.height
+        val threeEmptyLast = measurer.measure(text = THREE_SAMPLE_LINES_EMPTY_LAST, style = style).size.height
+        val addedLine = maxOf(a = threeFilled - twoFilled, b = threeEmptyLast - twoEmptyLast)
+        maxOf(a = twoFilled, b = twoEmptyLast) to addedLine
+    } else {
+        0 to 0
     }
     val minimumHeight = RisoTheme.layout.minimumTouchTarget
     return with(LocalDensity.current) {

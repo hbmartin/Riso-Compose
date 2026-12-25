@@ -1,6 +1,8 @@
 package me.haroldmartin.riso
 
+import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Typeface
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +67,12 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.AndroidFont
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontLoadingStrategy
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -81,6 +88,7 @@ import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -2453,6 +2461,57 @@ class RisoTextFieldTest {
         assertEquals("toggled error matches initially errored field", forThree, sidesPx("toggled error"))
     }
 
+    // A downloadable font can finish loading after a field is first shown, with taller lines than the fallback font had.
+    // The field then pads its percentage corners for the loaded font's lines, like a field first shown with it.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun percentageCornersPadForAFontThatLoadsLater() {
+        val typeface = CompletableDeferred<Typeface>()
+        val body = RisoThemeDefaults.typography.body.copy(fontFamily = FontFamily(LateFont(typeface)))
+        val isLoadedShown = mutableStateOf(false)
+        val kinds = listOf("plain", "error")
+
+        @Composable
+        fun Fields(prefix: String) {
+            kinds.forEach { kind ->
+                RisoTextField(
+                    state = rememberTextFieldState("Page\nLine"),
+                    modifier = Modifier.width(400.dp).testTag("$prefix $kind"),
+                    isError = kind == "error",
+                    showFallbackError = false,
+                )
+            }
+        }
+        composeRule.setContent {
+            // Two lines of either font are no taller than the 160dp glyph's equivalent rectangle (66.5dp).
+            RisoTheme(
+                typography = RisoTypography(body = body),
+                shapes = RisoShapes(control = CutCornerShape(topStartPercent = 50)),
+                layout = RisoLayoutTokens(glyphSize = 160.dp),
+            ) {
+                Column {
+                    Fields(prefix = "early")
+                    if (isLoadedShown.value) Fields(prefix = "late")
+                }
+            }
+        }
+
+        val fallback = kinds.associateWith { kind -> textLayout("early $kind").size }
+        typeface.complete(Typeface.create("casual", Typeface.NORMAL))
+        // The font resolves on a background thread, which the rule doesn't wait for.
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            kinds.all { kind -> textLayout("early $kind").size.height > fallback.getValue(kind).height }
+        }
+        composeRule.runOnIdle { isLoadedShown.value = true }
+        kinds.forEach { kind ->
+            val early = textLayout("early $kind").size
+            assertEquals("$kind matches a field first shown with the font", textLayout("late $kind").size, early)
+            val fallbackWidth = fallback.getValue(kind).width
+            assertTrue("$kind pads more for taller lines: ${early.width} < $fallbackWidth", early.width < fallbackWidth)
+        }
+    }
+
     // A cut at the start pads for the most whole lines (up to maxLines) that are no taller than the glyph's equivalent
     // rectangle, going by the line heights it's given instead of a font: two lines exactly as tall as the rectangle,
     // further lines, maxLines caps, and lines that add no height. It pads for one line when two are taller, when the
@@ -3415,6 +3474,24 @@ class RisoTextFieldTest {
         val cleared: Dp,
         val maxLines: Int = Int.MAX_VALUE,
     )
+
+    // A font that shows the fallback until typeface completes, as a downloadable font does.
+    private class LateFont(private val typeface: CompletableDeferred<Typeface>) :
+        AndroidFont(
+            loadingStrategy = FontLoadingStrategy.Async,
+            typefaceLoader = Loader,
+            variationSettings = FontVariation.Settings(),
+        ) {
+        override val weight: FontWeight = FontWeight.Normal
+        override val style: FontStyle = FontStyle.Normal
+
+        private object Loader : TypefaceLoader {
+            override fun loadBlocking(context: Context, font: AndroidFont): Typeface? = null
+
+            override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface =
+                (font as LateFont).typeface.await()
+        }
+    }
 
     private class CustomPercentageCornerShape(
         topStart: CornerSize,
