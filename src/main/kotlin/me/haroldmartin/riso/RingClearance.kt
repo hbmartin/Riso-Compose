@@ -381,11 +381,11 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             ClearanceHeights(measured = measured, line = line, glyph = glyph)
         }
 
-        // The glyph only comes near the corners at the control's end. But lines of text fit beside a tall glyph without
-        // making the box any taller, and they reach toward the corners at its start. So unless the control never shows
-        // a second line, a cut at the start keeps the room that the glyph's equivalent rectangle needs there, which
-        // clears text up to that height. Rounded corners are checked against the glyph's circle, which doesn't stand in
-        // for text, so only the ones at the end count.
+        // The glyph only comes near the corners at the control's end, where height capping adds horizontal endInset
+        // inside its slot. Lines of text fit beside a tall glyph without making the box any taller and start flush at
+        // the start edge (with no endInset), reaching toward any cut there. So unless the control never shows a second
+        // line, a cut at the start clears the glyph's un-inset equivalent rectangle while the end cut keeps the
+        // glyph's endInset. Rounded shapes intentionally check only end corners.
         fun RingClearancePaddingElement.glyphClearancePx(
             density: Density,
             layoutDirection: LayoutDirection,
@@ -395,23 +395,42 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         ): Int {
             val bound = box.height.takeIf { it.isFinite() && it > 0f }
             if (glyph == null || bound == null) return 0
-            val isRounded = shape is RoundedCornerShape || shape is AbsoluteRoundedCornerShape
-            val shapeSize = Size(width = bound, height = bound)
-            val corner = if (isRounded || isOneLine) {
-                endCornerPx(
-                    shape = shape,
-                    layoutDirection = layoutDirection,
-                    shapeSize = shapeSize,
+            val endCorner = sideCornerPx(
+                shape = shape,
+                layoutDirection = layoutDirection,
+                isEnd = true,
+                density = density,
+                bound = bound,
+            )
+            return if (shape is RoundedCornerShape || shape is AbsoluteRoundedCornerShape) {
+                roundedGlyphClearancePx(density = density, corner = endCorner, bound = bound, glyph = glyph)
+            } else {
+                val endClearance = diagonalGlyphClearancePx(
                     density = density,
-                    bound = bound,
+                    corner = endCorner,
+                    box = box,
+                    radius = glyph.radius,
+                    endInset = glyph.endInset,
                 )
-            } else {
-                maxCornerPx(shape = shape, shapeSize = shapeSize, density = density, bound = bound)
-            }
-            return if (isRounded) {
-                roundedGlyphClearancePx(density = density, corner = corner, bound = bound, glyph = glyph)
-            } else {
-                diagonalGlyphClearancePx(density = density, corner = corner, box = box, glyph = glyph)
+                if (isOneLine) {
+                    endClearance
+                } else {
+                    val startCorner = sideCornerPx(
+                        shape = shape,
+                        layoutDirection = layoutDirection,
+                        isEnd = false,
+                        density = density,
+                        bound = bound,
+                    )
+                    val startClearance = diagonalGlyphClearancePx(
+                        density = density,
+                        corner = startCorner,
+                        box = box,
+                        radius = glyph.radius,
+                        endInset = 0f,
+                    )
+                    maxOf(a = endClearance, b = startClearance)
+                }
             }
         }
 
@@ -446,13 +465,14 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             density: Density,
             corner: Float,
             box: WrappedBox,
-            glyph: CenteredCircle,
+            radius: Float,
+            endInset: Float,
         ): Int = with(density) {
             if (corner <= 0f) return 0
             val bound = box.height
             val depth = (borders.outlineRingInset(outlineWidth) + borders.ringDepth()).toPx()
             val halo = borders.haloWidth().toPx()
-            val equivalent = ceil(glyph.radius * TWO * CIRCULAR_GLYPH_HEIGHT_FACTOR - glyph.endInset * TWO)
+            val equivalent = ceil(radius * TWO * CIRCULAR_GLYPH_HEIGHT_FACTOR - endInset * TWO)
             val verticalInset = maxOf(
                 a = depth,
                 b = maxOf(a = box.vertical.toFloat(), b = (bound - equivalent) * HALF),
@@ -472,42 +492,59 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             ceil(maxOf(a = depth, b = cornerClearance)).toInt().coerceAtLeast(minimumValue = 0)
         }
 
-        // The corners at the control's start never come near the glyph at its end. Absolute shapes don't mirror, so in
-        // a right-to-left layout their left corners are the ones at the end. Unrecognized subclasses keep all corners.
-        fun endCornerPx(
+        // Resolves the larger corner on the control's start or end side. Absolute shapes don't mirror, so in a
+        // right-to-left layout their physical left and right swap roles. Unrecognized subclasses keep all corners.
+        fun sideCornerPx(
             shape: CornerBasedShape,
             layoutDirection: LayoutDirection,
+            isEnd: Boolean,
+            density: Density,
+            bound: Float,
+        ): Float {
+            val shapeSize = Size(width = bound, height = bound)
+            return when (shape) {
+                is RoundedCornerShape, is CutCornerShape -> sidePairPx(
+                    shape = shape,
+                    isEndPair = isEnd,
+                    shapeSize = shapeSize,
+                    density = density,
+                    bound = bound,
+                )
+
+                is AbsoluteRoundedCornerShape, is AbsoluteCutCornerShape -> sidePairPx(
+                    shape = shape,
+                    isEndPair = isEnd != (layoutDirection == LayoutDirection.Rtl),
+                    shapeSize = shapeSize,
+                    density = density,
+                    bound = bound,
+                )
+
+                else -> maxCornerPx(shape = shape, shapeSize = shapeSize, density = density, bound = bound)
+            }
+        }
+
+        fun sidePairPx(
+            shape: CornerBasedShape,
+            isEndPair: Boolean,
             shapeSize: Size,
             density: Density,
             bound: Float,
-        ): Float = when (shape) {
-            is RoundedCornerShape, is CutCornerShape -> largerCornerPx(
+        ): Float = if (isEndPair) {
+            largerCornerPx(
                 first = shape.topEnd,
                 second = shape.bottomEnd,
                 shapeSize = shapeSize,
                 density = density,
                 limit = bound,
             )
-
-            is AbsoluteRoundedCornerShape, is AbsoluteCutCornerShape -> if (layoutDirection == LayoutDirection.Rtl) {
-                largerCornerPx(
-                    first = shape.topStart,
-                    second = shape.bottomStart,
-                    shapeSize = shapeSize,
-                    density = density,
-                    limit = bound,
-                )
-            } else {
-                largerCornerPx(
-                    first = shape.topEnd,
-                    second = shape.bottomEnd,
-                    shapeSize = shapeSize,
-                    density = density,
-                    limit = bound,
-                )
-            }
-
-            else -> maxCornerPx(shape = shape, shapeSize = shapeSize, density = density, bound = bound)
+        } else {
+            largerCornerPx(
+                first = shape.topStart,
+                second = shape.bottomStart,
+                shapeSize = shapeSize,
+                density = density,
+                limit = bound,
+            )
         }
     }
 }
