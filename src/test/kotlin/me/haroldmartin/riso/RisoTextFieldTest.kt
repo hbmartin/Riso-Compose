@@ -930,9 +930,10 @@ class RisoTextFieldTest {
         }
     }
 
-    // Give each larger glyph exactly the extra width it requests. A pill or a cut field whose height caps the circle
-    // (32dp in a 48dp box, or 52dp in a 68dp built-in or custom cut box) needs no more side padding than a 24dp glyph,
-    // while a 92dp field (76dp circle, 2dp end inset) widens cut-corner clearance without asking for the unbounded size.
+    // Give each larger glyph exactly the extra width it requests. A pill or a one-line cut field whose height caps the
+    // circle (32dp in a 48dp box, or 52dp in a 68dp built-in or custom cut box) needs no more side padding than a 24dp
+    // glyph, while a 92dp one-line field (76dp circle, 2dp end inset) widens cut-corner clearance without asking for
+    // the unbounded size.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
@@ -971,6 +972,7 @@ class RisoTextFieldTest {
                                     modifier = modifier.testTag("$name $diameter $width"),
                                     isError = true,
                                     showFallbackError = false,
+                                    lineLimits = TextFieldLineLimits.SingleLine,
                                 )
                             }
                         }
@@ -996,6 +998,7 @@ class RisoTextFieldTest {
                             modifier = modifier.testTag(tag),
                             isError = true,
                             showFallbackError = false,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                         )
                     }
                 }
@@ -1713,14 +1716,15 @@ class RisoTextFieldTest {
         )
     }
 
-    // In a field that never shows a second line, start-only cut corners pad only for the text beside them across
-    // LTR/RTL and fixed/intrinsic widths. A field that can show more lines keeps the glyph's clearance at its start
-    // cuts, for the lines that fit beside a tall glyph without making the box taller, in measuring and intrinsic sizes
-    // alike. Unrecognized CornerBasedShape subclasses conservatively keep glyph clearance on all corners.
+    // In a field that never shows a second line (SingleLine or MultiLine(maxHeightInLines = 1)), start-only cut corners
+    // pad only for the text beside them across LTR/RTL and fixed/intrinsic widths. A field that can show more lines
+    // keeps un-inset glyph clearance at its start cuts (even when height capping gives the trailing glyph an endInset),
+    // while end-only cuts still use endInset, in measuring and intrinsic sizes alike. Unrecognized CornerBasedShape
+    // subclasses conservatively keep glyph clearance on all corners for both one-line and multi-line fields.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
-    fun startCutCornersPadForTextInsteadOfTheGlyph() {
+    fun startCutCornersTightenOnlyForOneLineFields() {
         val body = RisoThemeDefaults.typography.body.copy(fontSize = 12.sp, lineHeight = 16.sp)
         val start50 = CutCornerShape(topStartPercent = 50)
         val end50 = CutCornerShape(topEndPercent = 50)
@@ -1754,12 +1758,20 @@ class RisoTextFieldTest {
             bottomEnd = CornerSize(0),
             bottomStart = CornerSize(0),
         )
+        val start50End55 = CutCornerShape(
+            topStartPercent = 50,
+            topEndPercent = 55,
+            bottomEndPercent = 0,
+            bottomStartPercent = 0,
+        )
         val widths = mapOf(
             "fixed" to Modifier.width(400.dp),
             "min" to Modifier.width(IntrinsicSize.Min),
             "max" to Modifier.width(IntrinsicSize.Max),
         )
+        lateinit var inputModeManager: InputModeManager
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 (atStart + atEnd).forEach { (name, shape, layoutDirection) ->
                     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
@@ -1786,12 +1798,27 @@ class RisoTextFieldTest {
                         }
                     }
                 }
-                // Two lines fit beside the 80dp glyph without making the box any taller.
+                // Boundary check: MultiLine(maxHeightInLines = 1) tightens like SingleLine; maxHeightInLines = 2 keeps
+                // glyph clearance. Two lines fit beside the 80dp glyph without making the box any taller.
                 RisoTheme(
                     typography = RisoTypography(body = body),
                     shapes = RisoShapes(control = start50),
                     layout = RisoLayoutTokens(glyphSize = 80.dp),
                 ) {
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.width(400.dp).testTag("start max 1"),
+                        isError = true,
+                        showFallbackError = false,
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 1),
+                    )
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.width(400.dp).testTag("start max 2"),
+                        isError = true,
+                        showFallbackError = false,
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 2),
+                    )
                     RisoTextField(
                         state = rememberTextFieldState("Page\nLine"),
                         modifier = Modifier.width(400.dp).testTag("start two lines"),
@@ -1799,7 +1826,7 @@ class RisoTextFieldTest {
                         showFallbackError = false,
                     )
                 }
-                // Oversized (63%) start vs end cuts with a 100dp glyph in a 116dp box.
+                // Oversized (63%) start vs end cuts with a 100dp glyph in a 116dp box (endInset = 0).
                 listOf(
                     Triple("cut 63 start", CutCornerShape(topStartPercent = 63), LayoutDirection.Ltr),
                     Triple("cut 63 end", CutCornerShape(topEndPercent = 63), LayoutDirection.Ltr),
@@ -1828,7 +1855,80 @@ class RisoTextFieldTest {
                         }
                     }
                 }
-                // Unrecognized CornerBasedShape subclass stays conservative on start corners in both directions.
+                // Height-constrained glyph (132dp slot in 116dp box -> 100dp circle, 16dp endInset): multi-line start
+                // cuts ignore endInset so two lines stay clear, while end-only cuts and SingleLine fields keep it.
+                listOf(
+                    Triple("capped 63 start", CutCornerShape(topStartPercent = 63), LayoutDirection.Ltr),
+                    Triple("capped 63 end", CutCornerShape(topEndPercent = 63), LayoutDirection.Ltr),
+                    Triple("capped abs 63 left ltr", AbsoluteCutCornerShape(topLeftPercent = 63), LayoutDirection.Ltr),
+                    Triple("capped abs 63 left rtl", AbsoluteCutCornerShape(topLeftPercent = 63), LayoutDirection.Rtl),
+                ).forEach { (tag, shape, layoutDirection) ->
+                    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                        RisoTheme(
+                            typography = RisoTypography(body = body),
+                            shapes = RisoShapes(control = shape),
+                            layout = RisoLayoutTokens(glyphSize = 132.dp),
+                        ) {
+                            RisoTextField(
+                                state = rememberTextFieldState("Page"),
+                                modifier = Modifier.size(400.dp, 116.dp).testTag(tag),
+                                isError = true,
+                                showFallbackError = false,
+                                lineLimits = TextFieldLineLimits.SingleLine,
+                            )
+                            RisoTextField(
+                                state = rememberTextFieldState("Page"),
+                                modifier = Modifier.size(400.dp, 116.dp).testTag("$tag multi"),
+                                isError = true,
+                                showFallbackError = false,
+                            )
+                        }
+                    }
+                }
+                RisoTheme(
+                    typography = RisoTypography(body = body),
+                    shapes = RisoShapes(control = CutCornerShape(topStartPercent = 63)),
+                    layout = RisoLayoutTokens(glyphSize = 132.dp),
+                ) {
+                    RisoTextField(
+                        state = rememberTextFieldState("Page\nLine"),
+                        modifier = Modifier.size(400.dp, 116.dp).testTag("capped 63 start two lines"),
+                        isError = true,
+                        showFallbackError = false,
+                    )
+                    listOf("min" to Modifier.height(116.dp).width(IntrinsicSize.Min), "max" to Modifier.height(116.dp).width(IntrinsicSize.Max))
+                        .forEach { (kind, modifier) ->
+                            RisoTextField(
+                                state = rememberTextFieldState("Page"),
+                                modifier = modifier.testTag("capped 63 start multi $kind"),
+                                isError = true,
+                                showFallbackError = false,
+                            )
+                        }
+                }
+                // Asymmetric start (50%) < end (55%) with 124dp glyph in 116dp box (endInset = 12dp): on multi-line,
+                // the un-inset 50% start cut needs more clearance than the inset 55% end cut.
+                RisoTheme(
+                    typography = RisoTypography(body = body),
+                    shapes = RisoShapes(control = start50End55),
+                    layout = RisoLayoutTokens(glyphSize = 124.dp),
+                ) {
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.size(400.dp, 116.dp).testTag("asym 50 55 single"),
+                        isError = true,
+                        showFallbackError = false,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                    )
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.size(400.dp, 116.dp).testTag("asym 50 55 multi"),
+                        isError = true,
+                        showFallbackError = false,
+                    )
+                }
+                // Unrecognized CornerBasedShape subclass stays conservative on start corners across both one-line and
+                // multi-line fields in both layout directions, and drops endInset only when multi-line.
                 listOf("custom start ltr" to LayoutDirection.Ltr, "custom start rtl" to LayoutDirection.Rtl)
                     .forEach { (tag, layoutDirection) ->
                         CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
@@ -1839,6 +1939,13 @@ class RisoTextFieldTest {
                             ) {
                                 RisoTextField(
                                     state = rememberTextFieldState("Page"),
+                                    modifier = Modifier.width(400.dp).testTag("$tag single"),
+                                    isError = true,
+                                    showFallbackError = false,
+                                    lineLimits = TextFieldLineLimits.SingleLine,
+                                )
+                                RisoTextField(
+                                    state = rememberTextFieldState("Page"),
                                     modifier = Modifier.width(400.dp).testTag(tag),
                                     isError = true,
                                     showFallbackError = false,
@@ -1846,6 +1953,25 @@ class RisoTextFieldTest {
                             }
                         }
                     }
+                RisoTheme(
+                    typography = RisoTypography(body = body),
+                    shapes = RisoShapes(control = customStart50),
+                    layout = RisoLayoutTokens(glyphSize = 132.dp),
+                ) {
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.size(400.dp, 116.dp).testTag("capped custom start single"),
+                        isError = true,
+                        showFallbackError = false,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                    )
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.size(400.dp, 116.dp).testTag("capped custom start multi"),
+                        isError = true,
+                        showFallbackError = false,
+                    )
+                }
                 // Wrapping text keeps the glyph's clearance at a start cut, in intrinsic height queries too.
                 val wrappingText = "Alpha Beta Gamma Delta Epsilon Zeta Eta Theta"
                 listOf("wrap start" to start50, "wrap end" to end50).forEach { (name, shape) ->
@@ -1877,6 +2003,11 @@ class RisoTextFieldTest {
             }
         }
 
+        val borders = RisoThemeDefaults.borders
+        val ringInsetPx = with(composeRule.density) { borders.outlineRingInset(borders.strong).toPx() }
+        val ringPx = with(composeRule.density) { (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx() }
+        val haloPx = with(composeRule.density) { borders.haloWidth().toPx() }
+        val ringWidthPx = with(composeRule.density) { (borders.ringDepth() - borders.haloWidth()).toPx() }
         fun sidesPx(tag: String, glyph: Dp = 80.dp): Int {
             val glyphSpace = with(composeRule.density) { (glyph + RisoThemeDefaults.spacing.small).roundToPx() }
             return composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.width - textLayout(tag).size.width -
@@ -1886,9 +2017,9 @@ class RisoTextFieldTest {
         fun heightPx(tag: String): Int = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.height
 
         val boxHeight = composeRule.onNodeWithTag("start fixed").fetchSemanticsNode().size.height
-        val forText = 2 * RisoThemeDefaults.borders.ringSideClearancePx(
+        val forText = 2 * borders.ringSideClearancePx(
             shape = start50,
-            outlineWidth = RisoThemeDefaults.borders.strong,
+            outlineWidth = borders.strong,
             density = composeRule.density,
             heightPx = boxHeight.toFloat(),
             verticalPaddingPx = (boxHeight - textLayout("start fixed").size.height) / 2f,
@@ -1906,6 +2037,8 @@ class RisoTextFieldTest {
             atStart.forEach { (name) -> assertEquals("$name $kind width", startWidth, widthPx("$name $kind")) }
             atEnd.forEach { (name) -> assertEquals("$name $kind width", endWidth, widthPx("$name $kind")) }
         }
+        assertEquals("MultiLine(maxHeightInLines = 1) tightens start cut", forText, sidesPx("start max 1"))
+        assertEquals("MultiLine(maxHeightInLines = 2) keeps start glyph clearance", forGlyph, sidesPx("start max 2"))
         // A field that can show a second line pads a cut at its start as much as one at its end.
         widths.keys.forEach { kind ->
             (atStart + atEnd).forEach { (name) ->
@@ -1914,20 +2047,32 @@ class RisoTextFieldTest {
             }
         }
 
-        // Two lines stay clear of the ring along the start cut, in a box no taller than the one around one line.
+        // Two lines stay clear of the ring along the start cut, verified both geometrically and on rendered pixels.
         val twoLines = textLayout("start two lines")
         assertEquals("start two lines", 2, twoLines.lineCount)
         assertEquals("start two lines height", boxHeight, heightPx("start two lines"))
-        val forTwoLines = 2 * RisoThemeDefaults.borders.ringSideClearancePx(
-            shape = start50,
-            outlineWidth = RisoThemeDefaults.borders.strong,
-            density = composeRule.density,
-            heightPx = boxHeight.toFloat(),
-            verticalPaddingPx = (boxHeight - twoLines.size.height) / 2f,
+        val twoLineSide = sidesPx("start two lines") / 2f
+        val twoLineTop = (boxHeight - twoLines.size.height) / 2f
+        val startCut = boxHeight / 2f
+        val twoLineDist = (twoLineSide + twoLineTop - startCut) / sqrt(2f)
+        assertTrue(
+            "two lines clear the 50% start cut ring: dist=$twoLineDist need=$ringPx side=$twoLineSide",
+            twoLineDist >= ringPx,
         )
-        assertTrue("two lines need more room ($forTwoLines) than one ($forText)", forTwoLines > forText)
-        val twoLineSides = sidesPx("start two lines")
-        assertTrue("two lines get $twoLineSides of the $forTwoLines they need", twoLineSides >= forTwoLines)
+        val twoLinesField = composeRule.onNodeWithTag("start two lines").performScrollTo()
+        composeRule.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
+        twoLinesField.requestFocus().assertIsFocused()
+        val twoLinesPixels = twoLinesField.captureToImage().toPixelMap()
+        val footDelta = twoLineDist / sqrt(2f)
+        val footX = twoLineSide - footDelta
+        val footY = twoLineTop - footDelta
+        fun startCutLuminance(distanceFromCut: Float): Float {
+            val offset = distanceFromCut / sqrt(2f)
+            return twoLinesPixels[(footX + offset).toInt(), (footY + offset).toInt()].luminance()
+        }
+        assertTrue("start cut focus ring black band", startCutLuminance(ringInsetPx + ringWidthPx / 2f) < 0.2f)
+        assertTrue("start cut focus ring white halo", startCutLuminance(ringPx - haloPx / 2f) > 0.8f)
+        assertTrue("clear surface inside ring before two-line corner", startCutLuminance((ringPx + twoLineDist) / 2f) > 0.8f)
 
         val cut63Start = sidesPx("cut 63 start", 100.dp)
         val cut63End = sidesPx("cut 63 end", 100.dp)
@@ -1938,17 +2083,53 @@ class RisoTextFieldTest {
             assertEquals("$tag multi", cut63End, sidesPx("$tag multi", 100.dp))
         }
 
-        val customTextOnly = 2 * RisoThemeDefaults.borders.ringSideClearancePx(
+        // Height-constrained (132dp slot in 116dp box) start cuts ignore endInset on multi-line fields while end cuts
+        // and SingleLine fields keep endInset.
+        assertEquals("capped 63 start single tightens", cut63Start, sidesPx("capped 63 start", 132.dp))
+        assertEquals("capped 63 start multi ignores endInset", cut63End, sidesPx("capped 63 start multi", 132.dp))
+        assertEquals("capped 63 start multi min", cut63End, sidesPx("capped 63 start multi min", 132.dp))
+        assertEquals("capped 63 start multi max", cut63End, sidesPx("capped 63 start multi max", 132.dp))
+        assertEquals("capped abs 63 left ltr single tightens", cut63Start, sidesPx("capped abs 63 left ltr", 132.dp))
+        assertEquals("capped abs 63 left ltr multi ignores endInset", cut63End, sidesPx("capped abs 63 left ltr multi", 132.dp))
+        val cappedEndSingle = sidesPx("capped 63 end", 132.dp)
+        assertTrue("capped 63 end uses endInset ($cappedEndSingle < $cut63End)", cappedEndSingle < cut63End)
+        assertEquals("capped 63 end multi keeps endInset", cappedEndSingle, sidesPx("capped 63 end multi", 132.dp))
+        assertEquals("capped abs 63 left rtl single keeps endInset", cappedEndSingle, sidesPx("capped abs 63 left rtl", 132.dp))
+        assertEquals("capped abs 63 left rtl multi keeps endInset", cappedEndSingle, sidesPx("capped abs 63 left rtl multi", 132.dp))
+
+        val cappedTwoLines = textLayout("capped 63 start two lines")
+        val cappedBoxHeight = heightPx("capped 63 start two lines")
+        assertEquals("capped 63 start two lines", 2, cappedTwoLines.lineCount)
+        val cappedTwoLineSide = sidesPx("capped 63 start two lines", 132.dp) / 2f
+        val cappedTwoLineTop = (cappedBoxHeight - cappedTwoLines.size.height) / 2f
+        val cappedTwoLineDist = (cappedTwoLineSide + cappedTwoLineTop - cappedBoxHeight * 0.63f) / sqrt(2f)
+        assertTrue(
+            "two lines clear height-constrained 63% start cut ring: dist=$cappedTwoLineDist need=$ringPx",
+            cappedTwoLineDist >= ringPx,
+        )
+
+        val asymSingle = sidesPx("asym 50 55 single", 124.dp)
+        val asymMulti = sidesPx("asym 50 55 multi", 124.dp)
+        assertTrue("un-inset 50% start cut ($asymMulti) beats inset 55% end cut ($asymSingle)", asymMulti > asymSingle)
+
+        val customTextOnly = 2 * borders.ringSideClearancePx(
             shape = customStart50,
-            outlineWidth = RisoThemeDefaults.borders.strong,
+            outlineWidth = borders.strong,
             density = composeRule.density,
             heightPx = boxHeight.toFloat(),
             verticalPaddingPx = (boxHeight - textLayout("custom start ltr").size.height) / 2f,
         )
-        listOf("custom start ltr", "custom start rtl").forEach { tag ->
-            val sides = sidesPx(tag)
-            assertTrue("$tag keeps conservative glyph clearance ($sides > $customTextOnly)", sides > customTextOnly)
-        }
+        listOf("custom start ltr single", "custom start rtl single", "custom start ltr", "custom start rtl")
+            .forEach { tag ->
+                val sides = sidesPx(tag)
+                assertTrue("$tag keeps conservative glyph clearance ($sides > $customTextOnly)", sides > customTextOnly)
+            }
+        val cappedCustomSingle = sidesPx("capped custom start single", 132.dp)
+        val cappedCustomMulti = sidesPx("capped custom start multi", 132.dp)
+        assertTrue(
+            "capped custom multi ($cappedCustomMulti) ignores endInset while single ($cappedCustomSingle) keeps it",
+            cappedCustomMulti > cappedCustomSingle,
+        )
 
         assertTrue("wrap start wraps", textLayout("wrap start measured").lineCount > 1)
         assertEquals(
