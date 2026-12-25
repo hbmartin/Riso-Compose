@@ -2265,6 +2265,65 @@ class RisoTextFieldTest {
         assertEquals("wrap end maxH matches measured", heightPx("wrap end measured"), heightPx("wrap end maxH"))
     }
 
+    // Two lines whose last one is empty, as after a line break at the end, can be taller than two lines of text: by a
+    // pixel in a right-to-left layout with a tall proportional line height. A start cut pads for the taller of them,
+    // so both stay clear of the ring.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun startCutsClearTwoLinesThatEndInALineBreak() {
+        val body = RisoThemeDefaults.typography.body.copy(
+            lineHeight = 40.sp,
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Proportional,
+                trim = LineHeightStyle.Trim.Both,
+            ),
+        )
+        val directions = mapOf("ltr" to LayoutDirection.Ltr, "rtl" to LayoutDirection.Rtl)
+        val texts = mapOf("two lines" to "Page\nLine", "line break" to "Page\n")
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                directions.forEach { (direction, layoutDirection) ->
+                    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                        // Two lines are no taller than the 160dp glyph's equivalent rectangle (66.5dp). Three are.
+                        RisoTheme(
+                            typography = RisoTypography(body = body),
+                            shapes = RisoShapes(control = CutCornerShape(topStartPercent = 50)),
+                            layout = RisoLayoutTokens(glyphSize = 160.dp),
+                        ) {
+                            texts.forEach { (name, text) ->
+                                RisoTextField(
+                                    state = rememberTextFieldState(text),
+                                    modifier = Modifier.width(400.dp).testTag("$direction $name"),
+                                    isError = true,
+                                    showFallbackError = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val borders = RisoThemeDefaults.borders
+        val ringPx = with(composeRule.density) { (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx() }
+        val glyphSpace = with(composeRule.density) { (160.dp + RisoThemeDefaults.spacing.small).roundToPx() }
+        directions.keys.forEach { direction ->
+            val heights = texts.keys.map { name ->
+                val tag = "$direction $name"
+                val box = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
+                val layout = textLayout(tag)
+                assertEquals(tag, 2, layout.lineCount)
+                val side = (box.width - layout.size.width - glyphSpace) / 2f
+                val top = (box.height - layout.size.height) / 2f
+                val distance = (side + top - box.height / 2f) / sqrt(2f)
+                assertTrue("$tag reaches the ring: dist=$distance need=$ringPx side=$side top=$top", distance >= ringPx)
+                layout.size.height
+            }
+            assertTrue("$direction lines end no shorter with a line break: $heights", heights.last() >= heights.first())
+        }
+    }
+
     // A cut at the start pads for the most whole lines that are no taller than the glyph's equivalent rectangle, going by
     // the line heights it's given instead of a font: two lines exactly as tall as the rectangle, further lines, and
     // lines that add no height. It pads for one line when two are taller, when the control never shows a second line

@@ -62,8 +62,8 @@ private const val SAMPLE_LINE = "0"
 private const val TWO_SAMPLE_LINES = "$SAMPLE_LINE\n$SAMPLE_LINE"
 private const val THREE_SAMPLE_LINES = "$TWO_SAMPLE_LINES\n$SAMPLE_LINE"
 
-// An empty line, and one, two and three lines.
-private const val SAMPLE_COUNT = 4
+// One, two and three lines, each with and without an empty last line.
+private const val SAMPLE_COUNT = 6
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline, and the input box
@@ -236,22 +236,25 @@ private fun TextFieldLineLimits.isOneLine(): Boolean = when (this) {
 // The heights the input box clears its percentage corners at. The heights of one line of text and of two, and what each
 // further line adds to them, are measured because they depend on the font, on how the style trims its line height, on
 // Android's non-linear font scaling and on the layout direction: in a right-to-left layout, a second line can add more
-// than the lines after it. Compose doesn't trim below an empty line, which can make it the taller one.
+// than the lines after it. Each is the taller of the lines with and without an empty last line, which Compose trims
+// differently.
 @Composable
 private fun percentageSideClearance(style: TextStyle, glyphSize: Dp, isOneLine: Boolean): PercentageSideClearance {
     val measurer = rememberTextMeasurer(cacheSize = SAMPLE_COUNT)
 
-    fun heightOf(text: String): Int = measurer.measure(text = text, style = style).size.height
+    fun heightOf(lines: String): Int = maxOf(
+        a = measurer.measure(text = lines, style = style).size.height,
+        b = measurer.measure(text = lines.dropLast(n = 1), style = style).size.height,
+    )
 
-    val oneLine = maxOf(a = heightOf(text = ""), b = heightOf(text = SAMPLE_LINE))
-    val twoLines = heightOf(text = TWO_SAMPLE_LINES)
+    val twoLines = heightOf(lines = TWO_SAMPLE_LINES)
     val minimumHeight = RisoTheme.layout.minimumTouchTarget
     return with(LocalDensity.current) {
         PercentageSideClearance(
             minimumHeight = minimumHeight,
-            lineHeight = oneLine.toDp(),
+            lineHeight = heightOf(lines = SAMPLE_LINE).toDp(),
             twoLineHeight = twoLines.toDp(),
-            addedLineHeight = (heightOf(text = THREE_SAMPLE_LINES) - twoLines).toDp(),
+            addedLineHeight = (heightOf(lines = THREE_SAMPLE_LINES) - twoLines).toDp(),
             glyphDiameter = glyphSize,
             isOneLine = isOneLine,
         )
