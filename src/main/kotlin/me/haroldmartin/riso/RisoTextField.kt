@@ -42,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
@@ -58,12 +59,12 @@ import androidx.compose.ui.unit.sp
 private val DEFAULT_BODY_FONT_SIZE = 16.sp
 private const val WANTED_TEXT_WIDTH_FACTOR = 1.5f
 private const val MINIMUM_TEXT_WIDTH_FACTOR = 0.75f
-private const val SAMPLE_LINE = "0"
-private const val EMPTY_SAMPLE_LINE = ""
-private const val TWO_SAMPLE_LINES = "$SAMPLE_LINE\n$SAMPLE_LINE"
-private const val TWO_SAMPLE_LINES_EMPTY_LAST = "$SAMPLE_LINE\n"
-private const val THREE_SAMPLE_LINES = "$TWO_SAMPLE_LINES\n$SAMPLE_LINE"
-private const val THREE_SAMPLE_LINES_EMPTY_LAST = "$TWO_SAMPLE_LINES\n"
+private val SAMPLE_LINE = AnnotatedString("0")
+private val EMPTY_SAMPLE_LINE = AnnotatedString("")
+private val TWO_SAMPLE_LINES = AnnotatedString("0\n0")
+private val TWO_SAMPLE_LINES_EMPTY_LAST = AnnotatedString("0\n")
+private val THREE_SAMPLE_LINES = AnnotatedString("0\n0\n0")
+private val THREE_SAMPLE_LINES_EMPTY_LAST = AnnotatedString("0\n0\n")
 
 // One, two and three lines, each with and without an empty last line.
 private const val SAMPLE_COUNT = 6

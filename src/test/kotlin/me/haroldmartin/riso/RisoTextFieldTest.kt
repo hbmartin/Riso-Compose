@@ -2462,53 +2462,125 @@ class RisoTextFieldTest {
     }
 
     // A downloadable font can finish loading after a field is first shown, with taller lines than the fallback font had.
-    // The field then pads its percentage corners for the loaded font's lines, like a field first shown with it.
+    // The field then pads its percentage corners for the loaded font's lines (including multi-line added height,
+    // intrinsic widths, and an error glyph toggled off before load and back on afterward), like a field first shown
+    // with it.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
     fun percentageCornersPadForAFontThatLoadsLater() {
         val typeface = CompletableDeferred<Typeface>()
+        val loadedTypeface = Typeface.create("casual", Typeface.NORMAL)
+        assertTrue("expected casual typeface to differ from default", loadedTypeface != Typeface.DEFAULT)
         val body = RisoThemeDefaults.typography.body.copy(fontFamily = FontFamily(LateFont(typeface)))
         val isLoadedShown = mutableStateOf(false)
-        val kinds = listOf("plain", "error")
+        val isToggledError = mutableStateOf(true)
+        val cases = listOf(
+            Triple("plain", false, TextFieldLineLimits.Default),
+            Triple("two lines", true, TextFieldLineLimits.MultiLine(maxHeightInLines = 2)),
+            Triple("three lines", true, TextFieldLineLimits.MultiLine(maxHeightInLines = 3)),
+        )
 
         @Composable
         fun Fields(prefix: String) {
-            kinds.forEach { kind ->
+            cases.forEach { (kind, isError, lineLimits) ->
                 RisoTextField(
                     state = rememberTextFieldState("Page\nLine"),
                     modifier = Modifier.width(400.dp).testTag("$prefix $kind"),
-                    isError = kind == "error",
+                    isError = isError,
                     showFallbackError = false,
+                    lineLimits = lineLimits,
                 )
-            }
-        }
-        composeRule.setContent {
-            // Two lines of either font are no taller than the 160dp glyph's equivalent rectangle (66.5dp).
-            RisoTheme(
-                typography = RisoTypography(body = body),
-                shapes = RisoShapes(control = CutCornerShape(topStartPercent = 50)),
-                layout = RisoLayoutTokens(glyphSize = 160.dp),
-            ) {
-                Column {
-                    Fields(prefix = "early")
-                    if (isLoadedShown.value) Fields(prefix = "late")
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max).forEach { (intrinsic, size) ->
+                        RisoTextField(
+                            state = rememberTextFieldState("Page"),
+                            modifier = Modifier.width(size).testTag("$prefix $kind $intrinsic"),
+                            isError = isError,
+                            showFallbackError = false,
+                            lineLimits = lineLimits,
+                        )
+                    }
                 }
             }
         }
 
-        val fallback = kinds.associateWith { kind -> textLayout("early $kind").size }
-        typeface.complete(Typeface.create("casual", Typeface.NORMAL))
-        // The font resolves on a background thread, which the rule doesn't wait for.
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
-            kinds.all { kind -> textLayout("early $kind").size.height > fallback.getValue(kind).height }
-        }
-        composeRule.runOnIdle { isLoadedShown.value = true }
-        kinds.forEach { kind ->
-            val early = textLayout("early $kind").size
-            assertEquals("$kind matches a field first shown with the font", textLayout("late $kind").size, early)
-            val fallbackWidth = fallback.getValue(kind).width
-            assertTrue("$kind pads more for taller lines: ${early.width} < $fallbackWidth", early.width < fallbackWidth)
+        try {
+            composeRule.setContent {
+                // Three lines of either font are no taller than the 220dp glyph's equivalent rectangle (91.5dp).
+                RisoTheme(
+                    typography = RisoTypography(body = body),
+                    shapes = RisoShapes(control = CutCornerShape(topStartPercent = 50)),
+                    layout = RisoLayoutTokens(glyphSize = 220.dp),
+                ) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        Fields(prefix = "early")
+                        RisoTextField(
+                            state = rememberTextFieldState("Page\nLine"),
+                            modifier = Modifier.width(400.dp).testTag("toggled error"),
+                            isError = isToggledError.value,
+                            showFallbackError = false,
+                            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 3),
+                        )
+                        if (isLoadedShown.value) Fields(prefix = "late")
+                    }
+                }
+            }
+
+            fun widthPx(tag: String): Int = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.width
+
+            val kinds = cases.map { (kind, _, _) -> kind }
+            val fallback = kinds.associateWith { kind -> textLayout("early $kind").size }
+            val fallbackIntrinsics = kinds.associateWith { kind ->
+                widthPx("early $kind min") to widthPx("early $kind max")
+            }
+
+            // Hide the error glyph while the font is still loading so its cached multi-line entries go stale off-path.
+            composeRule.runOnIdle { isToggledError.value = false }
+            composeRule.waitForIdle()
+
+            typeface.complete(loadedTypeface)
+            // The font resolves on a background thread, which the rule doesn't wait for.
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                kinds.all { kind -> textLayout("early $kind").size.height > fallback.getValue(kind).height }
+            }
+
+            // Capture early sizes before revealing late fields so the parent recomposition cannot mask a stale result.
+            val early = kinds.associateWith { kind -> textLayout("early $kind").size }
+            val earlyIntrinsics = kinds.associateWith { kind ->
+                widthPx("early $kind min") to widthPx("early $kind max")
+            }
+
+            composeRule.runOnIdle {
+                isLoadedShown.value = true
+                isToggledError.value = true
+            }
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "three lines pads more than two lines after load: ${early.getValue("three lines").width} < ${early.getValue("two lines").width}",
+                early.getValue("three lines").width < early.getValue("two lines").width,
+            )
+            assertEquals(
+                "toggled error matches a field first shown with the font",
+                textLayout("late three lines").size,
+                textLayout("toggled error").size,
+            )
+            kinds.forEach { kind ->
+                val earlySize = early.getValue(kind)
+                assertEquals("$kind matches a field first shown with the font", textLayout("late $kind").size, earlySize)
+                val fallbackWidth = fallback.getValue(kind).width
+                assertTrue("$kind pads more for taller lines: ${earlySize.width} < $fallbackWidth", earlySize.width < fallbackWidth)
+
+                val (earlyMin, earlyMax) = earlyIntrinsics.getValue(kind)
+                val (fallbackMin, fallbackMax) = fallbackIntrinsics.getValue(kind)
+                assertEquals("$kind min intrinsic matches late", widthPx("late $kind min"), earlyMin)
+                assertEquals("$kind max intrinsic matches late", widthPx("late $kind max"), earlyMax)
+                assertTrue("$kind min intrinsic widens for taller lines: $earlyMin > $fallbackMin", earlyMin > fallbackMin)
+                assertTrue("$kind max intrinsic widens for taller lines: $earlyMax > $fallbackMax", earlyMax > fallbackMax)
+            }
+        } finally {
+            typeface.cancel()
         }
     }
 
