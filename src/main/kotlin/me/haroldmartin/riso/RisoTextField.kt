@@ -58,7 +58,12 @@ import androidx.compose.ui.unit.sp
 private val DEFAULT_BODY_FONT_SIZE = 16.sp
 private const val WANTED_TEXT_WIDTH_FACTOR = 1.5f
 private const val MINIMUM_TEXT_WIDTH_FACTOR = 0.75f
-private val SAMPLE_LINES = listOf("", "0")
+private const val SAMPLE_LINE = "0"
+private const val TWO_SAMPLE_LINES = "$SAMPLE_LINE\n$SAMPLE_LINE"
+private const val THREE_SAMPLE_LINES = "$TWO_SAMPLE_LINES\n$SAMPLE_LINE"
+
+// One, two and three lines, each with and without an empty last line.
+private const val SAMPLE_COUNT = 6
 
 /**
  * An outlined text field backed by a [TextFieldState]. Focus shows the focus ring inside the outline, and the input box
@@ -228,13 +233,32 @@ private fun TextFieldLineLimits.isOneLine(): Boolean = when (this) {
     is TextFieldLineLimits.MultiLine -> maxHeightInLines == 1
 }
 
-// The height of one line of text. It's measured because it depends on the font, on how the style trims its line height
-// and on Android's non-linear font scaling. Compose doesn't trim below an empty line, which can make it the taller one.
+// The heights the input box clears its percentage corners at. The heights of one line of text and of two, and what each
+// further line adds to them, are measured because they depend on the font, on how the style trims its line height, on
+// Android's non-linear font scaling and on the layout direction: in a right-to-left layout, a second line can add more
+// than the lines after it. Each is the taller of the lines with and without an empty last line, which Compose trims
+// differently.
 @Composable
-private fun oneLineHeight(style: TextStyle): Dp {
-    val measurer = rememberTextMeasurer(cacheSize = SAMPLE_LINES.size)
-    val height = SAMPLE_LINES.maxOf { line -> measurer.measure(text = line, style = style).size.height }
-    return with(LocalDensity.current) { height.toDp() }
+private fun percentageSideClearance(style: TextStyle, glyphSize: Dp, isOneLine: Boolean): PercentageSideClearance {
+    val measurer = rememberTextMeasurer(cacheSize = SAMPLE_COUNT)
+
+    fun heightOf(lines: String): Int = maxOf(
+        a = measurer.measure(text = lines, style = style).size.height,
+        b = measurer.measure(text = lines.dropLast(n = 1), style = style).size.height,
+    )
+
+    val twoLines = heightOf(lines = TWO_SAMPLE_LINES)
+    val minimumHeight = RisoTheme.layout.minimumTouchTarget
+    return with(LocalDensity.current) {
+        PercentageSideClearance(
+            minimumHeight = minimumHeight,
+            lineHeight = heightOf(lines = SAMPLE_LINE).toDp(),
+            twoLineHeight = twoLines.toDp(),
+            addedLineHeight = (heightOf(lines = THREE_SAMPLE_LINES) - twoLines).toDp(),
+            glyphDiameter = glyphSize,
+            isOneLine = isOneLine,
+        )
+    }
 }
 
 // The outlined box around the editor, with the error glyph at its end when glyphColor isn't null and there's room.
@@ -289,10 +313,9 @@ private fun InputBox(
                 minimumPadding = RisoTheme.spacing.small,
                 shape = shape,
                 outlineWidth = RisoTheme.borders.strong,
-                percentageSides = PercentageSideClearance(
-                    minimumHeight = RisoTheme.layout.minimumTouchTarget,
-                    lineHeight = oneLineHeight(style = body),
-                    glyphDiameter = glyphSize,
+                percentageSides = percentageSideClearance(
+                    style = body,
+                    glyphSize = glyphSize,
                     isOneLine = isOneLine,
                 ),
                 contentWidths = contentWidths,
