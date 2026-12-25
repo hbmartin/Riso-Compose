@@ -2280,7 +2280,12 @@ class RisoTextFieldTest {
             ),
         )
         val directions = mapOf("ltr" to LayoutDirection.Ltr, "rtl" to LayoutDirection.Rtl)
-        val texts = mapOf("two lines" to "Page\nLine", "line break" to "Page\n")
+        val texts = mapOf(
+            "two lines" to "Page\nLine",
+            "line break" to "Page\n",
+            "leading break" to "\nPage",
+            "blank lines" to "\n",
+        )
         composeRule.setContent {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 directions.forEach { (direction, layoutDirection) ->
@@ -2309,7 +2314,7 @@ class RisoTextFieldTest {
         val ringPx = with(composeRule.density) { (borders.outlineRingInset(borders.strong) + borders.ringDepth()).toPx() }
         val glyphSpace = with(composeRule.density) { (160.dp + RisoThemeDefaults.spacing.small).roundToPx() }
         directions.keys.forEach { direction ->
-            val heights = texts.keys.map { name ->
+            val heights = texts.keys.associateWith { name ->
                 val tag = "$direction $name"
                 val box = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size
                 val layout = textLayout(tag)
@@ -2320,14 +2325,139 @@ class RisoTextFieldTest {
                 assertTrue("$tag reaches the ring: dist=$distance need=$ringPx side=$side top=$top", distance >= ringPx)
                 layout.size.height
             }
-            assertTrue("$direction lines end no shorter with a line break: $heights", heights.last() >= heights.first())
+            val filled = heights.getValue("two lines")
+            val trailingBreak = heights.getValue("line break")
+            if (direction == "rtl") {
+                assertTrue("rtl line break is taller than two filled lines: $heights", trailingBreak > filled)
+            } else {
+                assertTrue("$direction lines end no shorter with a line break: $heights", trailingBreak >= filled)
+            }
         }
     }
 
-    // A cut at the start pads for the most whole lines that are no taller than the glyph's equivalent rectangle, going by
-    // the line heights it's given instead of a font: two lines exactly as tall as the rectangle, further lines, and
-    // lines that add no height. It pads for one line when two are taller, when the control never shows a second line
-    // and when the heights aren't usable, in measuring and intrinsic widths alike.
+    // A start cut never pads for more lines than MultiLine.maxHeightInLines allows, even when more lines would fit
+    // inside the glyph's equivalent rectangle. Toggling isError lazily measures the multi-line heights and widens
+    // to match an initially errored field.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h800dp-xhdpi")
+    fun startCutsRespectMultiLineMaxHeightInLines() {
+        val body = RisoThemeDefaults.typography.body.copy(fontSize = 12.sp, lineHeight = 16.sp)
+        val start50 = CutCornerShape(topStartPercent = 50)
+        // With a 120dp glyph (50dp equivalent rectangle) and 16sp lines (30dp for 2 lines, 46dp for 3 lines), up to
+        // three lines fit inside the rectangle.
+        val limits = listOf(
+            "single" to TextFieldLineLimits.SingleLine,
+            "max 1" to TextFieldLineLimits.MultiLine(maxHeightInLines = 1),
+            "max 2" to TextFieldLineLimits.MultiLine(maxHeightInLines = 2),
+            "max 3" to TextFieldLineLimits.MultiLine(maxHeightInLines = 3),
+            "default" to TextFieldLineLimits.Default,
+        )
+        val toggledError = mutableStateOf(false)
+        composeRule.setContent {
+            RisoTheme(
+                typography = RisoTypography(body = body),
+                shapes = RisoShapes(control = start50),
+                layout = RisoLayoutTokens(glyphSize = 120.dp),
+            ) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    limits.forEach { (name, lineLimits) ->
+                        RisoTextField(
+                            state = rememberTextFieldState("Page"),
+                            modifier = Modifier.width(400.dp).testTag("$name fixed"),
+                            isError = true,
+                            showFallbackError = false,
+                            lineLimits = lineLimits,
+                        )
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max).forEach { (kind, size) ->
+                                RisoTextField(
+                                    state = rememberTextFieldState("Page"),
+                                    modifier = Modifier.width(size).testTag("$name $kind"),
+                                    isError = true,
+                                    showFallbackError = false,
+                                    lineLimits = lineLimits,
+                                )
+                            }
+                        }
+                    }
+                    RisoTextField(
+                        state = rememberTextFieldState("Page\nLine"),
+                        modifier = Modifier.width(400.dp).testTag("two lines"),
+                        isError = true,
+                        showFallbackError = false,
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 2),
+                    )
+                    RisoTextField(
+                        state = rememberTextFieldState("Page\nLine\nMore"),
+                        modifier = Modifier.width(400.dp).testTag("three lines"),
+                        isError = true,
+                        showFallbackError = false,
+                    )
+                    RisoTextField(
+                        state = rememberTextFieldState("Page"),
+                        modifier = Modifier.width(400.dp).testTag("toggled error"),
+                        isError = toggledError.value,
+                        showFallbackError = false,
+                    )
+                }
+            }
+        }
+
+        val borders = RisoThemeDefaults.borders
+        val glyphSpacePx = with(composeRule.density) { (120.dp + RisoThemeDefaults.spacing.small).roundToPx() }
+        fun sidesPx(tag: String): Int =
+            composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.width - textLayout(tag).size.width - glyphSpacePx
+
+        fun widthPx(tag: String): Int = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.width
+        fun sidesClearing(tag: String): Int {
+            val boxHeight = composeRule.onNodeWithTag(tag).fetchSemanticsNode().size.height
+            val textHeight = textLayout(tag).size.height
+            return 2 * borders.ringSideClearancePx(
+                shape = start50,
+                outlineWidth = borders.strong,
+                density = composeRule.density,
+                heightPx = boxHeight.toFloat(),
+                verticalPaddingPx = (boxHeight - textHeight) / 2f,
+            )
+        }
+
+        val forOne = sidesClearing("single fixed")
+        val forTwo = sidesClearing("two lines")
+        val forThree = sidesClearing("three lines")
+        assertTrue("clearances strictly increase ($forOne < $forTwo < $forThree)", forOne < forTwo && forTwo < forThree)
+
+        assertEquals("single", forOne, sidesPx("single fixed"))
+        assertEquals("max 1", forOne, sidesPx("max 1 fixed"))
+        assertEquals("max 2", forTwo, sidesPx("max 2 fixed"))
+        assertEquals("max 3", forThree, sidesPx("max 3 fixed"))
+        assertEquals("default", forThree, sidesPx("default fixed"))
+
+        listOf("min", "max").forEach { kind ->
+            assertEquals("max 1 $kind matches single", widthPx("single $kind"), widthPx("max 1 $kind"))
+            assertEquals("max 3 $kind matches default", widthPx("default $kind"), widthPx("max 3 $kind"))
+            assertEquals(
+                "max 2 $kind width difference from single",
+                forTwo - forOne,
+                widthPx("max 2 $kind") - widthPx("single $kind"),
+            )
+            assertEquals(
+                "default $kind width difference from max 2",
+                forThree - forTwo,
+                widthPx("default $kind") - widthPx("max 2 $kind"),
+            )
+        }
+
+        composeRule.runOnIdle { toggledError.value = true }
+        composeRule.waitForIdle()
+        assertEquals("toggled error matches initially errored field", forThree, sidesPx("toggled error"))
+    }
+
+    // A cut at the start pads for the most whole lines (up to maxLines) that are no taller than the glyph's equivalent
+    // rectangle, going by the line heights it's given instead of a font: two lines exactly as tall as the rectangle,
+    // further lines, maxLines caps, and lines that add no height. It pads for one line when two are taller, when the
+    // control never shows a second line, and when twoLineHeight isn't usable (including when addedLineHeight is valid),
+    // in measuring and intrinsic widths alike.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w480dp-h800dp-xhdpi")
@@ -2341,6 +2471,22 @@ class RisoTextFieldTest {
             StartLinesCase(name = "two too tall", glyph = 80.dp, twoLines = 34.dp, added = 16.dp, cleared = oneLine),
             StartLinesCase(name = "three lines", glyph = 120.dp, twoLines = 30.dp, added = 16.dp, cleared = 46.dp),
             StartLinesCase(name = "four exactly", glyph = 120.dp, twoLines = 30.dp, added = 10.dp, cleared = 50.dp),
+            StartLinesCase(
+                name = "capped at two",
+                glyph = 120.dp,
+                twoLines = 30.dp,
+                added = 16.dp,
+                cleared = 30.dp,
+                maxLines = 2,
+            ),
+            StartLinesCase(
+                name = "capped at three",
+                glyph = 120.dp,
+                twoLines = 30.dp,
+                added = 10.dp,
+                cleared = 40.dp,
+                maxLines = 3,
+            ),
             StartLinesCase(name = "no added height", glyph = 120.dp, twoLines = 30.dp, added = 0.dp, cleared = 30.dp),
             StartLinesCase(
                 name = "one line",
@@ -2348,7 +2494,7 @@ class RisoTextFieldTest {
                 twoLines = 30.dp,
                 added = 16.dp,
                 cleared = oneLine,
-                isOneLine = true,
+                maxLines = 1,
             ),
             StartLinesCase(
                 name = "unspecified",
@@ -2357,8 +2503,29 @@ class RisoTextFieldTest {
                 added = Dp.Unspecified,
                 cleared = oneLine,
             ),
-            StartLinesCase(name = "infinite", glyph = 80.dp, twoLines = Dp.Infinity, added = Dp.Infinity, cleared = oneLine),
-            StartLinesCase(name = "negative", glyph = 80.dp, twoLines = (-30).dp, added = (-16).dp, cleared = oneLine),
+            StartLinesCase(
+                name = "unspecified two lines with added",
+                glyph = 80.dp,
+                twoLines = Dp.Unspecified,
+                added = 16.dp,
+                cleared = oneLine,
+            ),
+            StartLinesCase(
+                name = "zero two lines with added",
+                glyph = 80.dp,
+                twoLines = 0.dp,
+                added = 16.dp,
+                cleared = oneLine,
+            ),
+            StartLinesCase(
+                name = "shorter than one line",
+                glyph = 80.dp,
+                twoLines = 10.dp,
+                added = 16.dp,
+                cleared = oneLine,
+            ),
+            StartLinesCase(name = "infinite", glyph = 80.dp, twoLines = Dp.Infinity, added = 16.dp, cleared = oneLine),
+            StartLinesCase(name = "negative", glyph = 80.dp, twoLines = (-30).dp, added = 16.dp, cleared = oneLine),
         )
         composeRule.setContent {
             RisoTheme {
@@ -2374,7 +2541,7 @@ class RisoTextFieldTest {
                                 twoLineHeight = case.twoLines,
                                 addedLineHeight = case.added,
                                 glyphDiameter = case.glyph,
-                                isOneLine = case.isOneLine,
+                                maxLines = case.maxLines,
                             ),
                         )
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
@@ -2415,6 +2582,14 @@ class RisoTextFieldTest {
         assertTrue("taller lines pad more: $sides", sides.getValue("two exactly") > sides.getValue("two lines"))
         assertTrue("three lines pad more than two: $sides", sides.getValue("three lines") > sides.getValue("two lines"))
         assertTrue("four lines pad more than three: $sides", sides.getValue("four exactly") > sides.getValue("three lines"))
+        assertTrue(
+            "capped at two pads less than three: $sides",
+            sides.getValue("capped at two") < sides.getValue("three lines"),
+        )
+        assertTrue(
+            "capped at three pads less than four: $sides",
+            sides.getValue("capped at three") < sides.getValue("four exactly"),
+        )
     }
 
     // Both AbsoluteCutCornerShape and unrecognized CornerBasedShape subclasses keep diagonal glyph clearance so tall
@@ -3238,7 +3413,7 @@ class RisoTextFieldTest {
         val twoLines: Dp,
         val added: Dp,
         val cleared: Dp,
-        val isOneLine: Boolean = false,
+        val maxLines: Int = Int.MAX_VALUE,
     )
 
     private class CustomPercentageCornerShape(

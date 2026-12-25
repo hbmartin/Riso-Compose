@@ -35,6 +35,7 @@ import kotlin.math.sqrt
 
 private const val HALF = 0.5f
 private const val TWO = 2f
+private const val TWO_LINES = 2
 
 // The most of a control's smaller dimension that one oversized corner can pad on each side, leaving a quarter of it.
 private const val MAX_CORNER_SHARE = 0.375f
@@ -51,15 +52,15 @@ private val CIRCULAR_GLYPH_HEIGHT_FACTOR = SQRT_TWO - 1f
 
 // The least height a control takes, the heights of one line of text and of two, what each further line adds to them,
 // and the fixed slot width of an optional circular glyph (which stays glyphDiameter wide even when height-constrained
-// and draws its circle centered inside that slot). The glyph sits at the control's end. isOneLine tells whether the
-// text beside it can never show a second line.
+// and draws its circle centered inside that slot). The glyph sits at the control's end. maxLines is the most lines of
+// text the control can show at a time.
 internal data class PercentageSideClearance(
     val minimumHeight: Dp,
     val lineHeight: Dp,
     val twoLineHeight: Dp = lineHeight * 2,
     val addedLineHeight: Dp = twoLineHeight - lineHeight,
     val glyphDiameter: Dp = 0.dp,
-    val isOneLine: Boolean = false,
+    val maxLines: Int = Int.MAX_VALUE,
 )
 
 // The widths a narrow control leaves its content. It leaves up to wanted, or up to reduced when it can't leave required
@@ -321,7 +322,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         // One line can need less room inside rounded or shallower (< 50%) cut corners in the glyph's taller box than in
         // its own. More lines fit beside the glyph without making the box any taller and reach closer to the corners,
         // so unless the control never shows a second line, keep at least the room one line needs without the glyph.
-        val isOneLineBoxCleared = !spec.isOneLine && content.measured > content.line && box.height > minimumHeight
+        val isOneLineBoxCleared = spec.maxLines > 1 && content.measured > content.line && box.height > minimumHeight
         val textClearance = maxOf(
             a = textClearanceIn(box),
             b = if (isOneLineBoxCleared) textClearanceIn(boxAround(contentHeight = content.line)) else 0,
@@ -333,7 +334,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
                 layoutDirection = layoutDirection,
                 box = box,
                 content = content,
-                isOneLine = spec.isOneLine,
+                maxLines = spec.maxLines,
             ),
         )
         val widthCap = if (maxWidth != Constraints.Infinity) {
@@ -394,15 +395,15 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
         // The glyph only comes near the corners at the control's end, where height capping adds horizontal endInset
         // inside its slot. Lines of text fit beside a tall glyph without making the box any taller, and they reach
         // toward any cut at the control's start. So unless the control never shows a second line, a cut at the start
-        // keeps room for the whole lines that are no taller than the glyph's equivalent rectangle is without the
-        // endInset, which text doesn't have. Room for part of a line would narrow the text without clearing any more
-        // of it. Rounded shapes intentionally check only end corners.
+        // keeps room for the whole lines (up to maxLines) that are no taller than the glyph's equivalent rectangle is
+        // without the endInset, which text doesn't have. Room for part of a line would narrow the text without clearing
+        // any more of it. Rounded shapes intentionally check only end corners.
         fun RingClearancePaddingElement.glyphClearancePx(
             density: Density,
             layoutDirection: LayoutDirection,
             box: WrappedBox,
             content: ClearanceHeights,
-            isOneLine: Boolean,
+            maxLines: Int,
         ): Int {
             val glyph = content.glyph
             val bound = box.height.takeIf { it.isFinite() && it > 0f }
@@ -423,7 +424,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
                     box = box,
                     height = glyph.equivalentHeight,
                 )
-                val startLines = if (isOneLine) 0f else content.linesWithin(limit = glyph.uninsetHeight)
+                val startLines = content.linesWithin(limit = glyph.uninsetHeight, maxLines = maxLines)
                 if (startLines > 0f) {
                     val startCorner = sideCornerPx(
                         shape = shape,
@@ -445,11 +446,17 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             }
         }
 
-        // The height of the most lines of text that are no taller than limit, or zero when that's fewer than two: one
-        // line is cleared as text.
-        fun ClearanceHeights.linesWithin(limit: Float): Float {
-            val further = if (addedLine > 0f) floor((limit - twoLines) / addedLine) else 0f
-            return if (limit >= twoLines) twoLines + further * addedLine else 0f
+        // The height of the most lines of text up to maxLines that are no taller than limit, or zero when that's fewer
+        // than two: one line is cleared as text.
+        fun ClearanceHeights.linesWithin(limit: Float, maxLines: Int): Float {
+            val hasValidTwoLines = maxLines >= TWO_LINES && twoLines > 0f && twoLines >= line
+            if (!hasValidTwoLines || limit < twoLines) return 0f
+            val further = if (addedLine > 0f) {
+                minOf(a = floor((limit - twoLines) / addedLine), b = (maxLines - TWO_LINES).toFloat())
+            } else {
+                0f
+            }
+            return twoLines + further * addedLine
         }
 
         fun RingClearancePaddingElement.roundedGlyphClearancePx(
@@ -568,7 +575,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
 private data class ClearanceHeights(
     val measured: Float,
     val line: Float,
-    val twoLines: Float = line,
+    val twoLines: Float = 0f,
     val addedLine: Float = 0f,
     val glyph: CenteredCircle? = null,
 )

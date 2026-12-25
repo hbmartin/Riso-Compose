@@ -59,8 +59,11 @@ private val DEFAULT_BODY_FONT_SIZE = 16.sp
 private const val WANTED_TEXT_WIDTH_FACTOR = 1.5f
 private const val MINIMUM_TEXT_WIDTH_FACTOR = 0.75f
 private const val SAMPLE_LINE = "0"
+private const val EMPTY_SAMPLE_LINE = ""
 private const val TWO_SAMPLE_LINES = "$SAMPLE_LINE\n$SAMPLE_LINE"
+private const val TWO_SAMPLE_LINES_EMPTY_LAST = "$SAMPLE_LINE\n"
 private const val THREE_SAMPLE_LINES = "$TWO_SAMPLE_LINES\n$SAMPLE_LINE"
+private const val THREE_SAMPLE_LINES_EMPTY_LAST = "$TWO_SAMPLE_LINES\n"
 
 // One, two and three lines, each with and without an empty last line.
 private const val SAMPLE_COUNT = 6
@@ -142,7 +145,7 @@ public fun RisoTextField(
                 isError = isError,
                 showErrorGlyph = isGlyphShown,
                 enabled = enabled,
-                isOneLine = lineLimits.isOneLine(),
+                maxLines = lineLimits.maxLines(),
                 isFocused = { isFocused },
                 innerTextField = innerTextField,
             )
@@ -158,7 +161,7 @@ private fun TextFieldDecoration(
     isError: Boolean,
     showErrorGlyph: Boolean,
     enabled: Boolean,
-    isOneLine: Boolean,
+    maxLines: Int,
     isFocused: () -> Boolean,
     innerTextField: @Composable () -> Unit,
 ) {
@@ -217,7 +220,7 @@ private fun TextFieldDecoration(
                     border = BorderStroke(width = borderWidth, color = borderColor),
                     shape = shape,
                     glyphColor = contentColor.takeIf { showErrorGlyph },
-                    isOneLine = isOneLine,
+                    maxLines = maxLines,
                     isFocused = isFocused,
                     innerTextField = innerTextField,
                 )
@@ -227,36 +230,48 @@ private fun TextFieldDecoration(
     }
 }
 
-// Whether the field never shows more than one line at a time, however long its text is.
-private fun TextFieldLineLimits.isOneLine(): Boolean = when (this) {
-    is TextFieldLineLimits.SingleLine -> true
-    is TextFieldLineLimits.MultiLine -> maxHeightInLines == 1
+// The most lines the field shows at a time, however long its text is.
+private fun TextFieldLineLimits.maxLines(): Int = when (this) {
+    is TextFieldLineLimits.SingleLine -> 1
+    is TextFieldLineLimits.MultiLine -> maxHeightInLines
 }
 
 // The heights the input box clears its percentage corners at. The heights of one line of text and of two, and what each
 // further line adds to them, are measured because they depend on the font, on how the style trims its line height, on
 // Android's non-linear font scaling and on the layout direction: in a right-to-left layout, a second line can add more
 // than the lines after it. Each is the taller of the lines with and without an empty last line, which Compose trims
-// differently.
+// differently. Multi-line heights are only measured when a multi-line field shows an error glyph.
 @Composable
-private fun percentageSideClearance(style: TextStyle, glyphSize: Dp, isOneLine: Boolean): PercentageSideClearance {
+private fun percentageSideClearance(style: TextStyle, glyphSize: Dp, maxLines: Int): PercentageSideClearance {
     val measurer = rememberTextMeasurer(cacheSize = SAMPLE_COUNT)
-
-    fun heightOf(lines: String): Int = maxOf(
-        a = measurer.measure(text = lines, style = style).size.height,
-        b = measurer.measure(text = lines.dropLast(n = 1), style = style).size.height,
-    )
-
-    val twoLines = heightOf(lines = TWO_SAMPLE_LINES)
+    val oneLine = remember(key1 = measurer, key2 = style) {
+        maxOf(
+            a = measurer.measure(text = SAMPLE_LINE, style = style).size.height,
+            b = measurer.measure(text = EMPTY_SAMPLE_LINE, style = style).size.height,
+        )
+    }
+    val hasMultiLineGlyph = maxLines > 1 && glyphSize > 0.dp
+    val multiline = remember(key1 = measurer, key2 = style, key3 = hasMultiLineGlyph) {
+        if (hasMultiLineGlyph) {
+            val twoFilled = measurer.measure(text = TWO_SAMPLE_LINES, style = style).size.height
+            val twoEmptyLast = measurer.measure(text = TWO_SAMPLE_LINES_EMPTY_LAST, style = style).size.height
+            val threeFilled = measurer.measure(text = THREE_SAMPLE_LINES, style = style).size.height
+            val threeEmptyLast = measurer.measure(text = THREE_SAMPLE_LINES_EMPTY_LAST, style = style).size.height
+            val addedLine = maxOf(a = threeFilled - twoFilled, b = threeEmptyLast - twoEmptyLast)
+            maxOf(a = twoFilled, b = twoEmptyLast) to addedLine
+        } else {
+            0 to 0
+        }
+    }
     val minimumHeight = RisoTheme.layout.minimumTouchTarget
     return with(LocalDensity.current) {
         PercentageSideClearance(
             minimumHeight = minimumHeight,
-            lineHeight = heightOf(lines = SAMPLE_LINE).toDp(),
-            twoLineHeight = twoLines.toDp(),
-            addedLineHeight = (heightOf(lines = THREE_SAMPLE_LINES) - twoLines).toDp(),
+            lineHeight = oneLine.toDp(),
+            twoLineHeight = multiline.first.toDp(),
+            addedLineHeight = multiline.second.toDp(),
             glyphDiameter = glyphSize,
-            isOneLine = isOneLine,
+            maxLines = maxLines,
         )
     }
 }
@@ -268,7 +283,7 @@ private fun InputBox(
     border: BorderStroke,
     shape: CornerBasedShape,
     glyphColor: Color?,
-    isOneLine: Boolean,
+    maxLines: Int,
     isFocused: () -> Boolean,
     innerTextField: @Composable () -> Unit,
 ) {
@@ -316,7 +331,7 @@ private fun InputBox(
                 percentageSides = percentageSideClearance(
                     style = body,
                     glyphSize = glyphSize,
-                    isOneLine = isOneLine,
+                    maxLines = maxLines,
                 ),
                 contentWidths = contentWidths,
             ),
