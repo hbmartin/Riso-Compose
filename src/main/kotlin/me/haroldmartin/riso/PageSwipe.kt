@@ -34,9 +34,12 @@ private suspend fun AwaitPointerEventScope.handlePageSwipe(
     val down = awaitFirstDown(requireUnconsumed = false)
     val drag = PageDrag(down = down, viewport = size.height)
     val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, overSlop ->
-        if (state.canSwipe(overSlop)) {
-            drag.start(change = change, overSlop = overSlop, touchSlop = viewConfiguration.touchSlop)
-        }
+        drag.passSlop(
+            change = change,
+            overSlop = overSlop,
+            touchSlop = viewConfiguration.touchSlop,
+            hasPage = state.canSwipe(overSlop),
+        )
     } ?: return
     val isFollowing = mode == RisoPageSwipeMode.FollowFinger
     try {
@@ -79,7 +82,7 @@ private class PageDrag(private val down: PointerInputChange, viewport: Int) {
 
     val distance: Float get() = distanceToStart + deltaTotal
 
-    // Travel past touch slop, clamped to one page, from where the finger set off or last turned around before the drag.
+    // Travel past touch slop, clamped to one page, from where the finger set off or, to within slop, turned around.
     // Zero within slop of there, so cancelling neither uncovers the previous page nor flings the other way.
     val offset: Float
         get() {
@@ -92,10 +95,19 @@ private class PageDrag(private val down: PointerInputChange, viewport: Int) {
             }
         }
 
-    fun start(change: PointerInputChange, overSlop: Float, touchSlop: Float) {
-        startSlop = sign(overSlop) * touchSlop
-        distanceToStart = if (change.id == down.id) change.position.y - down.position.y - overSlop else startSlop
-        consume(change = change, delta = overSlop)
+    // Starts the drag, unless the finger went a way that has no page. Then slop is measured again from here.
+    fun passSlop(change: PointerInputChange, overSlop: Float, touchSlop: Float, hasPage: Boolean) {
+        val position = change.position.y - down.position.y
+        val isFirstFinger = change.id == down.id
+        if (hasPage) {
+            startSlop = sign(overSlop) * touchSlop
+            distanceToStart = if (isFirstFinger) position - overSlop else startSlop
+            consume(change = change, delta = overSlop)
+        } else {
+            // How fast the finger went that way isn't the speed of a swipe that turns around from here.
+            velocity.resetTracking()
+            if (isFirstFinger) velocity.addPosition(change.uptimeMillis, Offset(x = 0f, y = position))
+        }
     }
 
     fun consume(change: PointerInputChange, delta: Float) {

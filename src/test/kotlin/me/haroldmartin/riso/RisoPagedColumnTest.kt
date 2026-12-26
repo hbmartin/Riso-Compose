@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -428,6 +429,32 @@ class RisoPagedColumnTest {
             up()
         }
         assertShown(0)
+    }
+
+    // Turning around quickly isn't speed. The finger comes back at 375dp a second, too slow for a fling.
+    @Test
+    fun followFingerTurningAroundIsNotAFling() {
+        composeRule.setContent {
+            val config = object : ViewConfiguration by LocalViewConfiguration.current {
+                override val touchSlop = 8f
+            }
+            CompositionLocalProvider(LocalViewConfiguration provides config) {
+                RisoTheme {
+                    Rows(heights = List(2) { 60 }, modifier = LIST, swipeMode = RisoPageSwipeMode.FollowFinger)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("list").performTouchInput {
+            down(Offset(center.x, 30f))
+            moveBy(Offset(0f, 20f), delayMillis = 8)
+            moveBy(Offset(0f, -9f), delayMillis = 24)
+            moveBy(Offset(0f, -2.625f), delayMillis = 7)
+            up()
+        }
+
+        assertShown(0)
+        assertTrue(turns.isEmpty())
     }
 
     @Test
