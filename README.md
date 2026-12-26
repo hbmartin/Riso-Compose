@@ -6,7 +6,7 @@ Riso is a Jetpack Compose design system for e-ink displays. It is vendor-neutral
 
 ```kotlin
 dependencies {
-    implementation("me.haroldmartin:riso-compose:0.3.0")
+    implementation("me.haroldmartin:riso-compose:0.4.0")
 }
 ```
 
