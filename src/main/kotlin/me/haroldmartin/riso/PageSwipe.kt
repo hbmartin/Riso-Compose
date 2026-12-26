@@ -5,12 +5,14 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import kotlin.math.abs
+import kotlin.math.sign
 
 private const val HALF_PAGE = 0.5f
 
@@ -32,7 +34,9 @@ private suspend fun AwaitPointerEventScope.handlePageSwipe(
     val down = awaitFirstDown(requireUnconsumed = false)
     val drag = PageDrag(down = down, viewport = size.height)
     val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, overSlop ->
-        if (state.canSwipe(overSlop)) drag.consume(change = change, delta = overSlop)
+        if (state.canSwipe(overSlop)) {
+            drag.start(change = change, overSlop = overSlop, touchSlop = viewConfiguration.touchSlop)
+        }
     } ?: return
     val isFollowing = mode == RisoPageSwipeMode.FollowFinger
     try {
@@ -54,25 +58,36 @@ private suspend fun AwaitPointerEventScope.handlePageSwipe(
     }
 }
 
-private class PageDrag(down: PointerInputChange, viewport: Int) {
+// Adds up movement instead of comparing positions: when the finger that started the drag lifts while another is down,
+// the drag goes on with that one, from wherever it is.
+private class PageDrag(private val down: PointerInputChange, viewport: Int) {
     private val limit = viewport.toFloat()
-    private val startY = down.position.y
-    private val velocity = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+    private val velocity = VelocityTracker().apply { addPosition(down.uptimeMillis, Offset.Zero) }
 
-    // How far the finger is from where it started, also past a full page, so moving it all the way back cancels.
+    // How far the page has moved with the finger, also past a full page, so moving it all the way back cancels.
     @Suppress("AvoidVarsExceptWithDelegate")
     private var deltaTotal = 0f
 
+    // How far the finger went before the page moved with it.
+    @Suppress("AvoidVarsExceptWithDelegate")
+    private var distanceToStart = 0f
+
     val offset: Float get() = deltaTotal.coerceIn(minimumValue = -limit, maximumValue = limit)
 
-    @Suppress("AvoidVarsExceptWithDelegate")
-    var distance: Float = 0f
-        private set
+    val distance: Float get() = distanceToStart + deltaTotal
+
+    fun start(change: PointerInputChange, overSlop: Float, touchSlop: Float) {
+        distanceToStart = if (change.id == down.id) {
+            change.position.y - down.position.y - overSlop
+        } else {
+            sign(overSlop) * touchSlop
+        }
+        consume(change = change, delta = overSlop)
+    }
 
     fun consume(change: PointerInputChange, delta: Float) {
         deltaTotal += delta
-        distance = change.position.y - startY
-        velocity.addPosition(change.uptimeMillis, change.position)
+        velocity.addPosition(change.uptimeMillis, Offset(x = 0f, y = distance))
         change.consume()
     }
 

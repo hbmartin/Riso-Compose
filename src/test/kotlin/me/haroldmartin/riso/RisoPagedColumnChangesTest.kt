@@ -322,6 +322,20 @@ class RisoPagedColumnChangesTest {
         row(10).assertIsFocused()
     }
 
+    // With nothing else to focus in the window, Android gives focus to the new first row before the list can.
+    @Test
+    fun focusMovesOnlyOneRowWhenTheFirstRowIsRemoved() {
+        items = todos(0..11)
+        showList()
+        composeRule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        row(0).requestFocus()
+
+        composeRule.runOnIdle { items = items.drop(1) }
+        row(1).assertIsFocused()
+        composeRule.runOnIdle { items = items.drop(1) }
+        row(2).assertIsFocused()
+    }
+
     @Test
     fun aListWithoutFocusNeverTakesIt() {
         items = todos(0..11)
@@ -363,18 +377,7 @@ class RisoPagedColumnChangesTest {
     @Test
     fun aRowKeepsItsSavedStateWhileItsPageIsAway() {
         items = todos(0..11)
-        composeRule.setContent {
-            state = rememberRisoPagedListState()
-            RisoTheme {
-                RisoPagedColumn(items = items, itemKey = { it.id }, state = state, modifier = Modifier.size(200.dp)) {
-                    var isOpen by rememberSaveable { mutableStateOf(false) }
-                    Text(
-                        text = "${it.id} ${if (isOpen) "open" else "closed"}",
-                        modifier = Modifier.fillMaxWidth().height(50.dp).risoClickable(onClick = { isOpen = true }),
-                    )
-                }
-            }
-        }
+        composeRule.setContent { OpenableList() }
         composeRule.onNodeWithText("t1 closed").performClick()
 
         goForward()
@@ -382,6 +385,24 @@ class RisoPagedColumnChangesTest {
 
         composeRule.onNodeWithText("t1 open").assertIsDisplayed()
         composeRule.onNodeWithText("t0 closed").assertIsDisplayed()
+    }
+
+    // A filter or a refresh takes rows out of the list and brings them back.
+    @Test
+    fun aRowKeepsItsSavedStateWhileItsItemIsAway() {
+        items = todos(0..11)
+        composeRule.setContent { OpenableList() }
+        composeRule.onNodeWithText("t1 closed").performClick()
+
+        composeRule.runOnIdle { items = items.filter { it.id != "t1" } }
+        composeRule.onNodeWithText("t1 open").assertDoesNotExist()
+        composeRule.runOnIdle { items = todos(0..11) }
+        composeRule.onNodeWithText("t1 open").assertIsDisplayed()
+
+        composeRule.runOnIdle { items = emptyList() }
+        composeRule.onNodeWithText("t1 open").assertDoesNotExist()
+        composeRule.runOnIdle { items = todos(0..11) }
+        composeRule.onNodeWithText("t1 open").assertIsDisplayed()
     }
 
     // An equal item keeps its row as it is, and a changed one redraws only itself.
@@ -396,29 +417,51 @@ class RisoPagedColumnChangesTest {
         composeRule.runOnIdle { assertEquals(setOf("t2"), composed) }
     }
 
+    // Otherwise a long-lived list would save the state of every row it ever showed.
     @Test
-    fun removedRowDropsItsSavedState() {
-        items = todos(0..5)
-        composeRule.setContent {
-            state = rememberRisoPagedListState()
-            RisoTheme {
-                RisoPagedColumn(items = items, itemKey = { it.id }, state = state, modifier = Modifier.size(200.dp)) {
-                    var isOpen by rememberSaveable { mutableStateOf(false) }
-                    Text(
-                        text = "${it.id} ${if (isOpen) "open" else "closed"}",
-                        modifier = Modifier.fillMaxWidth().height(50.dp).risoClickable(onClick = { isOpen = true }),
-                    )
-                }
+    fun onlyListedRowsAreSavedWithTheApp() {
+        val restoration = StateRestorationTester(composeRule)
+        items = todos(0..11)
+        restoration.setContent { OpenableList() }
+        composeRule.onNodeWithText("t0 closed").performClick()
+        composeRule.onNodeWithText("t1 closed").performClick()
+        goForward()
+        composeRule.runOnIdle { items = items.filter { it.id != "t1" } }
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.runOnIdle { items = todos(0..11) }
+        composeRule.runOnIdle { state.showItem(0) }
+
+        composeRule.onNodeWithText("t0 open").assertIsDisplayed()
+        composeRule.onNodeWithText("t1 closed").assertIsDisplayed()
+    }
+
+    @Test
+    fun rowsStaySavedWhileTheItemsAreStillLoading() {
+        val restoration = StateRestorationTester(composeRule)
+        items = todos(0..11)
+        restoration.setContent { OpenableList() }
+        composeRule.onNodeWithText("t1 closed").performClick()
+
+        composeRule.runOnIdle { items = emptyList() }
+        repeat(2) { restoration.emulateSavedInstanceStateRestore() }
+        composeRule.runOnIdle { items = todos(0..11) }
+
+        composeRule.onNodeWithText("t1 open").assertIsDisplayed()
+    }
+
+    @Composable
+    private fun OpenableList() {
+        state = rememberRisoPagedListState()
+        RisoTheme {
+            RisoPagedColumn(items = items, itemKey = { it.id }, state = state, modifier = Modifier.size(200.dp)) {
+                var isOpen by rememberSaveable { mutableStateOf(false) }
+                Text(
+                    text = "${it.id} ${if (isOpen) "open" else "closed"}",
+                    modifier = Modifier.fillMaxWidth().height(50.dp).risoClickable(onClick = { isOpen = true }),
+                )
             }
         }
-        composeRule.onNodeWithText("t1 closed").performClick()
-        composeRule.onNodeWithText("t1 open").assertIsDisplayed()
-
-        composeRule.runOnIdle { items = items.filter { it.id != "t1" } }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { items = listOf(Todo("t0"), Todo("t1")) + items.drop(1) }
-
-        composeRule.onNodeWithText("t1 closed").assertIsDisplayed()
     }
 
     private fun showList(rowHeight: ((Todo) -> Dp)? = { 50.dp }) {

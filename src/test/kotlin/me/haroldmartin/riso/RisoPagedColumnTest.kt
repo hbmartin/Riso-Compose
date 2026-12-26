@@ -289,6 +289,63 @@ class RisoPagedColumnTest {
         assertTrue(turns.isEmpty())
     }
 
+    // Compose carries a drag on with a finger that's still down when the first one lifts, wherever that finger is.
+    @Test
+    fun aSecondFingerCarriesTheSwipeOnInItsDirection() {
+        showRows(heights = List(6) { 60 })
+        goForward()
+        turns.clear()
+
+        composeRule.onNodeWithTag("list").performTouchInput {
+            down(pointerId = 0, position = Offset(center.x, 50f))
+            down(pointerId = 1, position = Offset(center.x, 95f))
+            moveTo(pointerId = 0, position = Offset(center.x, 10f), delayMillis = 50)
+            up(pointerId = 0)
+            moveTo(pointerId = 1, position = Offset(center.x, 85f), delayMillis = 50)
+            up(pointerId = 1)
+        }
+
+        composeRule.runOnIdle { assertEquals(listOf(2), turns.map { it.firstIndex }) }
+    }
+
+    // The second finger can take over before the first has gone far enough to start the swipe.
+    @Test
+    fun aSecondFingerCanStartTheSwipe() {
+        showRows(heights = List(6) { 60 })
+        goForward()
+        turns.clear()
+
+        composeRule.onNodeWithTag("list").performTouchInput {
+            down(pointerId = 0, position = Offset(center.x, 10f))
+            down(pointerId = 1, position = Offset(center.x, 95f))
+            up(pointerId = 0)
+            repeat(2) { moveBy(pointerId = 1, delta = Offset(0f, -15f), delayMillis = 50) }
+            up(pointerId = 1)
+        }
+
+        composeRule.runOnIdle { assertEquals(listOf(2), turns.map { it.firstIndex }) }
+    }
+
+    // The distance between two fingers isn't speed.
+    @Test
+    fun changingFingersIsNotAFling() {
+        showRows(heights = List(6) { 60 }, swipeMode = RisoPageSwipeMode.FollowFinger)
+        goForward()
+        turns.clear()
+
+        composeRule.onNodeWithTag("list").performTouchInput {
+            down(pointerId = 0, position = Offset(center.x, 40f))
+            down(pointerId = 1, position = Offset(center.x, 95f))
+            repeat(4) { moveBy(pointerId = 0, delta = Offset(0f, -5f), delayMillis = 100) }
+            up(pointerId = 0)
+            repeat(4) { moveBy(pointerId = 1, delta = Offset(0f, -1f), delayMillis = 10) }
+            up(pointerId = 1)
+        }
+
+        assertShown(1)
+        composeRule.runOnIdle { assertTrue(turns.isEmpty()) }
+    }
+
     // However far the finger went, bringing it back to where it started takes the swipe back.
     @Test
     fun aSwipePastAWholePageCanBeTakenBack() {

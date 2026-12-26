@@ -1,5 +1,6 @@
 package me.haroldmartin.riso
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -11,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
@@ -45,6 +48,7 @@ import org.robolectric.annotation.Config
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
 class RisoDatePickerTest {
@@ -257,6 +261,24 @@ class RisoDatePickerTest {
                 maxDate = maxDate,
             )
         }
+    }
+
+    // An app that offers its own choice of language provides it this way, without changing the view's.
+    @Test
+    fun datesFollowTheLanguageTheAppProvides() {
+        composeRule.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(Locale.GERMANY) }
+            CompositionLocalProvider(
+                LocalConfiguration provides configuration,
+                LocalContext provides LocalContext.current.createConfigurationContext(configuration),
+            ) {
+                Picker(modifier = Modifier, minDate = null, maxDate = null)
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Nächster Monat").performClick()
+        composeRule.onNodeWithText("Januar 2027").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Freitag, 1. Januar 2027").assertIsDisplayed()
     }
 
     private fun setContent(
