@@ -64,7 +64,9 @@ private fun Selections() = Gallery {
     RisoCheckboxRow(checked = false, onCheckedChange = {}, enabled = false) { Text("Disabled") }
     RisoSwitchRow(checked = true, onCheckedChange = {}) { Text("On") }
     RisoSwitchRow(checked = false, onCheckedChange = {}) { Text("Off") }
-    RisoRadioGroup(options = listOf("One", "Two"), selected = "One", onSelectionChange = {}) { Text(it) }
+    RisoRadioGroup(options = listOf("One", "Two"), selected = "One", onSelectionChange = {}, label = "Pick one") {
+        Text(it)
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
         verticalAlignment = Alignment.CenterVertically,
@@ -125,6 +127,77 @@ private fun TextFieldSlots() = Gallery {
         trailing = { RisoLink(text = "Clear", onClick = {}) },
     )
     RisoSecureTextField(state = rememberTextFieldState("hunter2"), label = "Password")
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun SegmentedControls() = Gallery {
+    RisoSegmentedControl(
+        options = listOf("All", "Open", "Done"),
+        selected = "Open",
+        onSelectionChange = {},
+        label = "Show",
+    ) { it }
+    RisoSegmentedControl(options = listOf("Day", "Week"), selected = "Day", onSelectionChange = {}, enabled = false) {
+        it
+    }
+    RisoSegmentedControl(
+        options = listOf("Newest first", "Oldest first", "By name"),
+        selected = "Newest first",
+        onSelectionChange = {},
+        label = "Sort",
+    ) { it }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun SelectFields() = Gallery {
+    RisoSelectField(
+        options = listOf("Never", "Every day"),
+        selected = "Every day",
+        onSelectionChange = {},
+        label = "Repeat",
+    ) { it }
+    RisoSelectField(
+        options = listOf("Home", "Work"),
+        selected = null,
+        onSelectionChange = {},
+        label = "List",
+        placeholder = "Choose a list",
+        isError = true,
+        supportingText = "Every task needs a list",
+    ) { it }
+    RisoSelectField(
+        options = listOf("Home", "Work"),
+        selected = "Work",
+        onSelectionChange = {},
+        label = "List",
+        enabled = false,
+    ) { it }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun ListItems() = Gallery {
+    RisoListItem(
+        title = { Text("Return the library books") },
+        onClick = {},
+        supporting = { Text("Today") },
+        leading = { RisoCheckbox(checked = false, onCheckedChange = {}) },
+        trailing = {
+            RisoIconButton(onClick = {}, contentDescription = "Delete") { RisoGlyph(glyph = RisoGlyphs.Close) }
+        },
+    )
+    RisoListItem(
+        title = { Text("Plan the trip to the mountains with everyone") },
+        onClick = {},
+        leading = { RisoCheckbox(checked = true, onCheckedChange = {}) },
+    )
+    RisoListItem(title = { Text("Storage") }, supporting = { Text("12 GB of 64 GB used") })
+    RisoListItem(title = { Text("Sync") }, onClick = {}, enabled = false, supporting = { Text("Offline") })
 }
 
 // Rows of different heights: a page ends after the last one that fits, and the buttons keep their own space.

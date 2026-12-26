@@ -57,8 +57,15 @@ internal class ListNavigator(
     fun current(): ListTurn {
         val old = place.start
         val oldKey = place.shownKeys.firstOrNull()
-        val isUnmoved = old.index < items.size && (oldKey == null || items.key(old.index) == oldKey)
-        return ListTurn(start = if (isUnmoved) pages.settle(old) else followed(old, oldKey), steps = place.steps)
+        val start = when {
+            // Nothing has been shown yet, so this is where the caller wants to start.
+            oldKey == null && old.offset == 0 -> startShowing(old.index)
+
+            old.index < items.size && (oldKey == null || items.key(old.index) == oldKey) -> pages.settle(old)
+
+            else -> followed(old = old, oldKey = oldKey)
+        }
+        return ListTurn(start = start, steps = place.steps)
     }
 
     private fun followed(old: RowPosition, oldKey: Any?): RowPosition {

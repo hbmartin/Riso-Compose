@@ -1,7 +1,6 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.RowScope
@@ -9,15 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 
 /**
  * A [RisoButton] that represents one exclusive choice. When selected it shows a strong outline, a bold label and a
@@ -134,8 +130,7 @@ public fun <T> RisoOptionGroup(
     }
 }
 
-// Keep the label in the semantics tree so Explore-by-Touch and View Translation can reach it, and group it with the
-// choices for traversal. Like the color chooser, the choices scroll within a bounded height instead of dropping rows.
+// Like the color chooser, the choices scroll within a bounded height instead of dropping rows.
 @Composable
 private fun OptionGroupLayout(
     label: String?,
@@ -144,20 +139,7 @@ private fun OptionGroupLayout(
     modifier: Modifier = Modifier,
     choices: @Composable FlowRowScope.() -> Unit,
 ) {
-    val visibleLabel = label?.takeIf { it.isNotBlank() }
-    val labelColor = if (enabled) LocalContentColor.current else RisoTheme.colors.disabled
-    Column(
-        modifier = modifier.semantics { isTraversalGroup = true },
-        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
-    ) {
-        if (visibleLabel != null) {
-            Text(
-                text = visibleLabel,
-                color = labelColor,
-                style = RisoTheme.typography.label,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+    LabeledGroup(label = label, enabled = enabled, modifier = modifier) {
         FlowRow(
             modifier = Modifier
                 .scrollWithinBoundedHeight(state = rememberScrollState(), paging = paging)

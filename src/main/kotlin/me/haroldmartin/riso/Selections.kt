@@ -286,6 +286,7 @@ public fun RisoRadioRow(
  * @param onSelectionChange Called with the option the user clicks.
  * @param modifier The modifier applied to the group.
  * @param enabled Whether the options can be clicked.
+ * @param label The group's label, or `null` or blank for none.
  * @param optionContent Draws the label of an option.
  */
 @Composable
@@ -296,20 +297,23 @@ public fun <T> RisoRadioGroup(
     onSelectionChange: (T) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    label: String? = null,
     optionContent: @Composable RowScope.(T) -> Unit,
 ) {
     val selectedIndex = options.indexOf(selected)
-    Column(
-        modifier = modifier.selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
-    ) {
-        options.forEachIndexed { index, option ->
-            RisoRadioRow(
-                selected = index == selectedIndex,
-                onClick = { onSelectionChange(option) },
-                enabled = enabled,
-            ) {
-                optionContent(option)
+    LabeledGroup(label = label, enabled = enabled, modifier = modifier) {
+        Column(
+            modifier = Modifier.selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
+        ) {
+            options.forEachIndexed { index, option ->
+                RisoRadioRow(
+                    selected = index == selectedIndex,
+                    onClick = { onSelectionChange(option) },
+                    enabled = enabled,
+                ) {
+                    optionContent(option)
+                }
             }
         }
     }

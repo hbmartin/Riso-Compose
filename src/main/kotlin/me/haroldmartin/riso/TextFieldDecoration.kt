@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -46,6 +47,13 @@ internal data class FieldDisplay(
     val isGlyphShown: Boolean,
     val leading: (@Composable () -> Unit)?,
     val trailing: (@Composable () -> Unit)?,
+)
+
+@Composable
+@ReadOnlyComposable
+internal fun FieldDisplay.outline(): BorderStroke = BorderStroke(
+    width = if (error != null) RisoTheme.borders.strong else RisoTheme.borders.standard,
+    color = if (isEnabled) RisoTheme.colors.outline else RisoTheme.colors.disabled,
 )
 
 // How an editor draws inside its field.
@@ -129,9 +137,7 @@ private fun TextFieldDecoration(
 ) {
     val colors = RisoTheme.colors
     val contentColor = if (display.isEnabled) colors.content else colors.disabled
-    val borderColor = if (display.isEnabled) colors.outline else colors.disabled
     val isError = display.error != null
-    val borderWidth = if (isError) RisoTheme.borders.strong else RisoTheme.borders.standard
     val shape = RisoTheme.shapes.control
     val labelTranslation = remember(display.label) { display.label?.let(::TextTranslation) }
     // The field announces errors in the source language. An error has no helper translation actions, so
@@ -172,7 +178,7 @@ private fun TextFieldDecoration(
             if (labelTranslation != null) FieldLabel(text = labelTranslation.shown, color = contentColor)
             inputBox {
                 InputBox(
-                    border = BorderStroke(width = borderWidth, color = borderColor),
+                    border = display.outline(),
                     shape = shape,
                     glyphColor = contentColor.takeIf { display.isGlyphShown },
                     maxLines = maxLines,

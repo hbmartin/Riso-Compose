@@ -151,6 +151,28 @@ class RisoPagedColumnTest {
         assertEquals(16, state.position?.firstIndex)
     }
 
+    // Like showItem, so a list short enough to show whole never opens in the middle.
+    @Test
+    fun aListOpensAtItsInitialItem() {
+        val states = mapOf(3 to RisoPagedListState(initialIndex = 3), 40 to RisoPagedListState(initialIndex = 3))
+        composeRule.setContent {
+            RisoTheme {
+                Column {
+                    states.forEach { (count, state) ->
+                        RisoPagedColumn(
+                            items = (0 until count).toList(),
+                            itemKey = { it },
+                            modifier = Modifier.size(200.dp),
+                            state = state,
+                        ) { Box(modifier = Modifier.height(20.dp)) }
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle { assertEquals(listOf(0, 3), states.values.map { it.position?.firstIndex }) }
+    }
+
     @Test
     fun pageButtonsAppearOnlyWhileThereIsAnotherPage() {
         var heights by mutableStateOf(listOf(60, 60))
