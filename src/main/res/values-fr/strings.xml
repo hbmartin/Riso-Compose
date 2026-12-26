@@ -18,4 +18,8 @@
     <string name="riso_increase_named">Augmenter %1$s</string>
     <string name="riso_previous_page">Page précédente</string>
     <string name="riso_next_page">Page suivante</string>
+    <string name="riso_back">Retour</string>
+    <string name="riso_undo">Annuler</string>
+    <string name="riso_dismiss">Fermer</string>
+    <string name="riso_loading">Chargement…</string>
 </resources>

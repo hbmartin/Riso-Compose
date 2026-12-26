@@ -18,4 +18,8 @@
     <string name="riso_increase_named">Увеличить: %1$s</string>
     <string name="riso_previous_page">Предыдущая страница</string>
     <string name="riso_next_page">Следующая страница</string>
+    <string name="riso_back">Назад</string>
+    <string name="riso_undo">Отменить</string>
+    <string name="riso_dismiss">Закрыть</string>
+    <string name="riso_loading">Загрузка…</string>
 </resources>

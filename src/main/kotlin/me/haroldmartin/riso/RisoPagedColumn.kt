@@ -30,8 +30,8 @@ import androidx.compose.ui.semantics.verticalScrollAxisRange
  * When the top row is removed, such as a finished item leaving a filtered list, the next row takes its place. When the
  * focused row leaves, focus moves to the row that replaces it.
  *
- * The list fills its space, so it needs a bounded height. In a [RisoScaffold], pass `scrollPanes = false`. It
- * draws nothing when there are no items.
+ * The list fills its space, so it needs a bounded height. In a [RisoScaffold], pass `scrollPanes = false`. Show a
+ * [RisoEmptyState] in its place when there are no items.
  *
  * @param T The type of the items.
  * @param items The items, in display order. When they change, pass a new list or a Compose snapshot list.

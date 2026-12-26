@@ -18,4 +18,8 @@
     <string name="riso_increase_named">增加%1$s</string>
     <string name="riso_previous_page">上一页</string>
     <string name="riso_next_page">下一页</string>
+    <string name="riso_back">返回</string>
+    <string name="riso_undo">撤销</string>
+    <string name="riso_dismiss">关闭</string>
+    <string name="riso_loading">正在加载…</string>
 </resources>

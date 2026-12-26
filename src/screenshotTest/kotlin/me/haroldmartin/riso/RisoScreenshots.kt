@@ -200,6 +200,34 @@ private fun ListItems() = Gallery {
     RisoListItem(title = { Text("Sync") }, onClick = {}, enabled = false, supporting = { Text("Offline") })
 }
 
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Bars() = Gallery {
+    RisoTopBar(title = "Groceries", onBack = {}) {
+        RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphs.Close) }
+    }
+    RisoTopBar(title = "Settings")
+    RisoBanner(message = "You're offline. Changes sync when you're back.", glyph = RisoGlyphs.Error) {
+        RisoButton(onClick = {}) { Text("Try again") }
+    }
+    RisoBanner(message = "Synced")
+    RisoUndoBar(message = "Task deleted", onUndo = {}, onDismiss = {})
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun States() = Gallery {
+    RisoEmptyState(
+        message = "Nothing due today",
+        modifier = Modifier.height(280.dp),
+        supporting = "Tasks with a due date show up here",
+        glyph = RisoGlyphs.Check,
+    ) { RisoButton(onClick = {}) { Text("Add a task") } }
+    RisoLoadingState(modifier = Modifier.height(160.dp), supporting = "120 of 400")
+}
+
 // Rows of different heights: a page ends after the last one that fits, and the buttons keep their own space.
 @PreviewTest
 @RisoPreviews

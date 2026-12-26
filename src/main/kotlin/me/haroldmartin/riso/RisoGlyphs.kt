@@ -24,6 +24,12 @@ public enum class RisoGlyphs {
     /** A stroked arrow pointing down, with round caps. */
     ArrowDown,
 
+    /** A stroked arrow pointing toward the start, for Back: left, or right in a right-to-left layout. */
+    ArrowBack,
+
+    /** A stroked arrow pointing toward the end, for Next: right, or left in a right-to-left layout. */
+    ArrowForward,
+
     /** A stroked X, with round caps. */
     Close,
 
@@ -66,8 +72,10 @@ public fun RisoGlyph(
     Canvas(modifier = modifier.size(RisoTheme.layout.glyphSize)) {
         val strokePx = strokeWidth.toPx()
         when (glyph) {
-            RisoGlyphs.ArrowUp -> drawArrow(color = color, strokeWidth = strokePx, pointsUp = true)
-            RisoGlyphs.ArrowDown -> drawArrow(color = color, strokeWidth = strokePx, pointsUp = false)
+            RisoGlyphs.ArrowUp -> drawArrow(color = color, strokeWidth = strokePx, tip = TOP)
+            RisoGlyphs.ArrowDown -> drawArrow(color = color, strokeWidth = strokePx, tip = BOTTOM)
+            RisoGlyphs.ArrowBack -> drawArrow(color = color, strokeWidth = strokePx, tip = sideTip(isStart = true))
+            RisoGlyphs.ArrowForward -> drawArrow(color = color, strokeWidth = strokePx, tip = sideTip(isStart = false))
             RisoGlyphs.Close -> drawClose(color = color, strokeWidth = strokePx)
             RisoGlyphs.Check -> drawCheck(color = color, strokeWidth = strokePx)
             RisoGlyphs.DisclosureCollapsed -> drawDisclosure(color = color, isExpanded = false)
@@ -83,6 +91,10 @@ private const val NEAR_EDGE = 0.2f
 private const val CENTER = 0.5f
 private const val FAR_EDGE = 0.8f
 
+// Where an upward and a downward arrow point.
+private val TOP = Offset(x = CENTER, y = NEAR_EDGE)
+private val BOTTOM = Offset(x = CENTER, y = FAR_EDGE)
+
 // The radius of each ellipsis dot, as a fraction of the canvas's smaller side.
 private const val DOT_RADIUS = 0.1f
 
@@ -92,24 +104,21 @@ private fun DrawScope.stroke(color: Color, start: Offset, end: Offset, strokeWid
     drawLine(color = color, start = start, end = end, strokeWidth = strokeWidth, cap = cap)
 }
 
-private fun DrawScope.drawArrow(color: Color, strokeWidth: Float, pointsUp: Boolean) {
-    val tip = fraction(x = CENTER, y = if (pointsUp) NEAR_EDGE else FAR_EDGE)
-    val tail = fraction(x = CENTER, y = if (pointsUp) FAR_EDGE else NEAR_EDGE)
-    stroke(color = color, start = tail, end = tip, strokeWidth = strokeWidth, cap = StrokeCap.Round)
-    stroke(
-        color = color,
-        start = tip,
-        end = fraction(x = NEAR_EDGE, y = CENTER),
-        strokeWidth = strokeWidth,
-        cap = StrokeCap.Round,
-    )
-    stroke(
-        color = color,
-        start = tip,
-        end = fraction(x = FAR_EDGE, y = CENTER),
-        strokeWidth = strokeWidth,
-        cap = StrokeCap.Round,
-    )
+// The tip of an arrow that points along the text, as fractions of the canvas.
+private fun DrawScope.sideTip(isStart: Boolean): Offset {
+    val isLeft = isStart == (layoutDirection == LayoutDirection.Ltr)
+    return Offset(x = if (isLeft) NEAR_EDGE else FAR_EDGE, y = CENTER)
+}
+
+// The tail is opposite the tip, and the barbs end in the middle of the two sides beside it.
+private fun DrawScope.drawArrow(color: Color, strokeWidth: Float, tip: Offset) {
+    val point = fraction(x = tip.x, y = tip.y)
+    val tail = fraction(x = NEAR_EDGE + FAR_EDGE - tip.x, y = NEAR_EDGE + FAR_EDGE - tip.y)
+    stroke(color = color, start = tail, end = point, strokeWidth = strokeWidth, cap = StrokeCap.Round)
+    for (edge in listOf(NEAR_EDGE, FAR_EDGE)) {
+        val barb = if (tip.x == CENTER) fraction(x = edge, y = CENTER) else fraction(x = CENTER, y = edge)
+        stroke(color = color, start = point, end = barb, strokeWidth = strokeWidth, cap = StrokeCap.Round)
+    }
 }
 
 private fun DrawScope.drawClose(color: Color, strokeWidth: Float) {

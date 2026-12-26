@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -149,9 +150,10 @@ private fun rememberOptionalPaneContent(
 }
 
 /**
- * A full-screen template: background, screen padding, one or two panes arranged by [RisoAdaptivePaneLayout], and an
- * optional action docked at the bottom end, below the panes, so pane content never sits underneath it. Each pane
- * stacks its children with [RisoSpacing.extraLarge] between them.
+ * A full-screen template: background, screen padding, one or two panes arranged by [RisoAdaptivePaneLayout], optional
+ * bars above and below them, and an optional action docked at the bottom end. Everything has its own space, so pane
+ * content never sits underneath a bar or the action, and turning a page redraws only the pane. Each pane stacks its
+ * children with [RisoSpacing.extraLarge] between them.
  *
  * By default each pane scrolls vertically by pages. Pass `false` for [scrollPanes] when a pane scrolls itself: both a
  * `LazyColumn` and a `Column` with [Modifier.risoVerticalScroll][risoVerticalScroll] need a bounded height (the latter
@@ -171,6 +173,9 @@ private fun rememberOptionalPaneContent(
  * fit them, the pane reserves room for them and shows them while its content overflows that remaining space; otherwise
  * it omits them and gives the content the full pane.
  * @param floatingActionButton The screen's main action, usually a [RisoFloatingActionButton], or `null` for none.
+ * @param topBar What stays above the panes, usually a [RisoTopBar], or `null` for nothing.
+ * @param bottomBar What stays at the bottom, below the action, such as a [RisoUndoBar], or `null` for nothing. It takes
+ * no space while it draws nothing.
  * @param pagingState Observes the page each scrolling pane is on and turns pages, for a page indicator or your own
  * controls. Pass one of its panes to [RisoPageKeys] to turn pages with the device's page buttons.
  * @param onPageTurn Called each time the user or [pagingState] moves a scrolling pane to a different page, for example
@@ -188,10 +193,23 @@ public fun RisoScaffold(
     paging: RisoPaging = RisoPaging(),
     pageButtons: Boolean = true,
     floatingActionButton: (@Composable () -> Unit)? = null,
+    topBar: (@Composable () -> Unit)? = null,
+    bottomBar: (@Composable () -> Unit)? = null,
     pagingState: RisoScaffoldPagingState = rememberRisoScaffoldPagingState(),
     onPageTurn: (RisoPageTurn) -> Unit = {},
     secondaryPane: (@Composable () -> Unit)? = null,
 ) {
+    val scaffoldPane = @Composable { pane: RisoPane, content: @Composable () -> Unit ->
+        ScaffoldPane(
+            pane = pane,
+            scroll = scrollPanes,
+            paging = paging,
+            pageButtons = pageButtons,
+            state = if (pane == RisoPane.Primary) pagingState.primary else pagingState.secondary,
+            onPageTurn = onPageTurn,
+            content = content,
+        )
+    }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = RisoTheme.colors.background,
@@ -203,61 +221,53 @@ public fun RisoScaffold(
                 .padding(RisoTheme.layout.screenPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (topBar != null) ScaffoldBar(isAbovePanes = true, content = topBar)
             RisoAdaptivePaneLayout(
                 modifier = Modifier
                     .weight(1f)
-                    .widthIn(max = RisoTheme.layout.dialogMaxWidth)
-                    .fillMaxWidth(),
+                    .scaffoldWidth(),
                 layoutMode = layoutMode,
                 activePane = activePane,
-                primaryPane = {
-                    ScaffoldPane(
-                        pane = RisoPane.Primary,
-                        scroll = scrollPanes,
-                        paging = paging,
-                        pageButtons = pageButtons,
-                        state = pagingState.primary,
-                        onPageTurn = onPageTurn,
-                        content = primaryPane,
-                    )
-                },
-                secondaryPane = secondaryPane?.let { pane ->
-                    {
-                        ScaffoldPane(
-                            pane = RisoPane.Secondary,
-                            scroll = scrollPanes,
-                            paging = paging,
-                            pageButtons = pageButtons,
-                            state = pagingState.secondary,
-                            onPageTurn = onPageTurn,
-                            content = pane,
-                        )
-                    }
-                },
+                primaryPane = { scaffoldPane(RisoPane.Primary, primaryPane) },
+                secondaryPane = secondaryPane?.let { content -> { scaffoldPane(RisoPane.Secondary, content) } },
             )
             if (floatingActionButton != null) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .gapAboveUnlessEmpty(RisoTheme.spacing.medium),
+                        .gapUnlessEmpty(gap = RisoTheme.spacing.medium, isAbove = true),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     floatingActionButton()
                 }
             }
+            if (bottomBar != null) ScaffoldBar(isAbovePanes = false, content = bottomBar)
         }
     }
 }
 
-// Puts a gap above the content, but only when the content takes up space, so an action slot that draws nothing
+// The bars line up with the panes.
+@Composable
+@ReadOnlyComposable
+private fun Modifier.scaffoldWidth(): Modifier = widthIn(max = RisoTheme.layout.dialogMaxWidth).fillMaxWidth()
+
+@Composable
+private fun ScaffoldBar(isAbovePanes: Boolean, content: @Composable () -> Unit) {
+    val gap = RisoTheme.spacing.medium
+    Box(modifier = Modifier.gapUnlessEmpty(gap = gap, isAbove = !isAbovePanes).scaffoldWidth()) { content() }
+}
+
+// Puts a gap above or below the content, but only when the content takes up space, so a slot that draws nothing
 // doesn't shrink the panes. The content is measured first and the gap takes only the room left, so a short scaffold
-// never squeezes the action below its own size.
-private fun Modifier.gapAboveUnlessEmpty(gap: Dp): Modifier = layout { measurable, constraints ->
+// never squeezes the content below its own size.
+private fun Modifier.gapUnlessEmpty(gap: Dp, isAbove: Boolean): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val gapPx = when {
         placeable.height == 0 -> 0
         constraints.hasBoundedHeight -> gap.roundToPx().coerceAtMost(constraints.maxHeight - placeable.height)
         else -> gap.roundToPx()
     }.coerceAtLeast(0)
-    layout(width = placeable.width, height = placeable.height + gapPx) { placeable.place(x = 0, y = gapPx) }
+    layout(width = placeable.width, height = placeable.height + gapPx) {
+        placeable.place(x = 0, y = if (isAbove) gapPx else 0)
+    }
 }

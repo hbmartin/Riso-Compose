@@ -1,0 +1,210 @@
+package me.haroldmartin.riso
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class RisoScreenStructureTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val events = mutableListOf<String>()
+    private var fontScale by mutableStateOf(1f)
+
+    @Test
+    fun aTopBarHasAHeadingBackAndActions() {
+        setContent {
+            RisoTopBar(title = "Groceries", onBack = { events += "back" }) { DeleteButton() }
+        }
+        composeRule.onNodeWithText("Groceries").assert(isHeading())
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithContentDescription("Delete").performClick()
+
+        assertEquals(listOf("back", "delete"), events)
+        val (back, title, delete) = topBarParts().map { it.getUnclippedBoundsInRoot() }
+        assertTrue(back.right <= title.left && title.right <= delete.left)
+        assertEquals(320.dp, delete.right)
+    }
+
+    @Test
+    fun actionsMoveBelowATitleThatNeedsTheRoom() {
+        setContent {
+            RisoTopBar(title = "Groceries", modifier = Modifier.testTag("bar"), onBack = {}) {
+                RisoButton(onClick = {}) { Text("Edit the list") }
+            }
+        }
+        val edit = composeRule.onNodeWithText("Edit the list")
+        val title = composeRule.onNodeWithText("Groceries")
+        assertTrue(edit.getUnclippedBoundsInRoot().top < title.getUnclippedBoundsInRoot().bottom)
+
+        fontScale = 2f
+
+        composeRule.waitForIdle()
+        assertTrue(edit.getUnclippedBoundsInRoot().top >= title.getUnclippedBoundsInRoot().bottom)
+        assertEquals(320.dp, edit.getUnclippedBoundsInRoot().right)
+        assertTrue(edit.getUnclippedBoundsInRoot().bottom <= barHeight())
+    }
+
+    // A parent that sizes a bar by its content gets the arrangement it's measured with.
+    @Test
+    fun aBarReportsTheHeightItTakes() {
+        var width by mutableStateOf(320.dp)
+        setContent {
+            RisoBanner(
+                message = "You're offline. Changes sync when you're back.",
+                modifier = Modifier.requiredWidth(width).testTag("bar"),
+                glyph = RisoGlyphs.Error,
+            ) { RisoButton(onClick = {}) { Text("Try again") } }
+            RisoBanner(
+                message = "You're offline. Changes sync when you're back.",
+                modifier = Modifier.requiredWidth(width).height(IntrinsicSize.Min).testTag("intrinsic"),
+                glyph = RisoGlyphs.Error,
+            ) { RisoButton(onClick = {}) { Text("Try again") } }
+        }
+        for (size in 160..620 step 20) {
+            width = size.dp
+            composeRule.waitForIdle()
+            val intrinsic = composeRule.onNodeWithTag("intrinsic").getUnclippedBoundsInRoot().height
+            assertEquals("at $size", barHeight(), intrinsic)
+        }
+    }
+
+    @Test
+    fun scaffoldBarsStayWhileThePaneTurns() {
+        val state = RisoScaffoldPagingState()
+        var isUndoShown by mutableStateOf(true)
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    primaryPane = { Spacer(modifier = Modifier.height(3000.dp).testTag("content")) },
+                    modifier = Modifier.requiredSize(width = 320.dp, height = 480.dp),
+                    topBar = { RisoTopBar(title = "Tasks") },
+                    bottomBar = {
+                        if (isUndoShown) RisoUndoBar(message = "Task deleted", onUndo = { events += "undo" })
+                    },
+                    pagingState = state,
+                )
+            }
+        }
+        val top = composeRule.onNodeWithText("Tasks").getUnclippedBoundsInRoot()
+        val pages = composeRule.runOnIdle { checkNotNull(state.primary.page).total }
+
+        composeRule.runOnIdle { state.primary.nextPage() }
+
+        composeRule.runOnIdle { assertEquals(2, state.primary.page?.number) }
+        assertEquals(top, composeRule.onNodeWithText("Tasks").getUnclippedBoundsInRoot())
+        composeRule.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        assertEquals(listOf("undo"), events)
+        val next = composeRule.onNodeWithContentDescription("Next page")
+        val bottomWithBar = next.getUnclippedBoundsInRoot().bottom
+
+        // The bar's room goes back to the pane.
+        isUndoShown = false
+        composeRule.runOnIdle { assertTrue(checkNotNull(state.primary.page).total < pages) }
+        assertTrue(next.getUnclippedBoundsInRoot().bottom > bottomWithBar + 48.dp)
+    }
+
+    @Test
+    fun anUndoBarStaysUntilTheCallerRemovesIt() {
+        setContent {
+            RisoUndoBar(message = "Task deleted", onUndo = { events += "undo" }, onDismiss = { events += "dismiss" })
+        }
+        val message = composeRule.onNodeWithText("Task deleted")
+        message.assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        composeRule.mainClock.advanceTimeBy(600_000)
+        message.assertIsDisplayed()
+        composeRule.onNodeWithText("Undo").performClick()
+        composeRule.onNodeWithContentDescription("Dismiss").performClick()
+
+        assertEquals(listOf("undo", "dismiss"), events)
+        message.assertIsDisplayed()
+    }
+
+    @Test
+    fun statesExplainThemselves() {
+        setContent {
+            RisoEmptyState(
+                message = "Nothing due today",
+                modifier = Modifier.height(200.dp).testTag("empty"),
+                supporting = "Tasks with a date show up here",
+                glyph = RisoGlyphs.Check,
+            ) { RisoButton(onClick = { events += "add" }) { Text("Add a task") } }
+            RisoLoadingState(modifier = Modifier.height(100.dp), supporting = "120 of 400")
+        }
+
+        composeRule.onNodeWithText("Nothing due today").assertIsDisplayed()
+        composeRule.onNodeWithText("Tasks with a date show up here").assertIsDisplayed()
+        composeRule.onNodeWithText("Add a task").performClick()
+        assertEquals(listOf("add"), events)
+        composeRule.onNodeWithText("120 of 400").assertIsDisplayed()
+        val loading = composeRule.onNodeWithText("Loading…").fetchSemanticsNode().config
+        assertEquals(LiveRegionMode.Polite, loading.getOrNull(SemanticsProperties.LiveRegion))
+        // It never animates, so the clock has nothing to wait for.
+        composeRule.mainClock.autoAdvance = false
+        composeRule.waitForIdle()
+    }
+
+    @Composable
+    private fun DeleteButton() {
+        RisoIconButton(onClick = { events += "delete" }, contentDescription = "Delete") {
+            RisoGlyph(glyph = RisoGlyphs.Close)
+        }
+    }
+
+    private fun topBarParts(): List<SemanticsNodeInteraction> = listOf(
+        composeRule.onNodeWithContentDescription("Back"),
+        composeRule.onNodeWithText("Groceries"),
+        composeRule.onNodeWithContentDescription("Delete"),
+    )
+
+    private fun barHeight() = composeRule.onNodeWithTag("bar").getUnclippedBoundsInRoot().height
+
+    private fun setContent(content: @Composable () -> Unit) {
+        composeRule.setContent {
+            val density = Density(density = LocalDensity.current.density, fontScale = fontScale)
+            CompositionLocalProvider(LocalDensity provides density) {
+                RisoTheme { Column { content() } }
+            }
+        }
+    }
+}
