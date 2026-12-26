@@ -133,6 +133,26 @@ class RisoScreenStructureTest {
         assertTrue("$edit in $bar", edit.bottom <= bar.bottom)
     }
 
+    // Like Arrangement.spacedBy, a bar takes a negative gap and overlaps its parts by it.
+    @Test
+    fun aBarTakesNegativeSpacing() {
+        composeRule.setContent {
+            RisoTheme(spacing = RisoSpacing(small = (-2).dp)) {
+                Column(modifier = Modifier.requiredSize(width = 320.dp, height = 480.dp)) {
+                    RisoTopBar(title = "Tasks", modifier = Modifier.testTag("bar"))
+                    RisoTopBar(title = "Everything we still need before the long weekend") {
+                        Spacer(modifier = Modifier.requiredSize(width = 200.dp, height = 48.dp).testTag("actions"))
+                    }
+                }
+            }
+        }
+
+        assertTrue(barHeight() > 0.dp)
+        val title = composeRule.onNodeWithText("Everything we still need before the long weekend")
+        val actions = composeRule.onNodeWithTag("actions").getUnclippedBoundsInRoot()
+        assertEquals(-2f, (actions.top - title.getUnclippedBoundsInRoot().bottom).value, 0.5f)
+    }
+
     // A parent that sizes a bar by its content gets the arrangement it's measured with.
     @Test
     fun aBarReportsTheHeightItTakes() {

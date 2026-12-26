@@ -109,9 +109,10 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
 
     private fun wrappedGap(line: Int, actionsHeight: Int, constraints: Constraints, gapPx: Int): Int {
         val room = constraints.maxHeight - line - actionsHeight
+        // Negative spacing has to pass through, so no coerceIn: it throws when the maximum is below the minimum.
         return when {
             line == 0 -> 0
-            constraints.hasBoundedHeight -> room.coerceIn(minimumValue = 0, maximumValue = gapPx)
+            constraints.hasBoundedHeight -> minOf(a = room.coerceAtLeast(minimumValue = 0), b = gapPx)
             else -> gapPx
         }
     }

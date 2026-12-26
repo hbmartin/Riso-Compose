@@ -68,30 +68,33 @@ private class PageDrag(private val down: PointerInputChange, viewport: Int) {
     @Suppress("AvoidVarsExceptWithDelegate")
     private var deltaTotal = 0f
 
-    // How far the finger went before the page moved with it.
+    // How far the finger went before the page moved with it. Not always touch slop: after going a way that has no page,
+    // it has to pass slop again from where it turned around.
     @Suppress("AvoidVarsExceptWithDelegate")
     private var distanceToStart = 0f
 
+    // Touch slop, in the direction that started the drag.
+    @Suppress("AvoidVarsExceptWithDelegate")
+    private var startSlop = 0f
+
     val distance: Float get() = distanceToStart + deltaTotal
 
-    // Travel past touch slop, clamped to one page. Zero within slop of start, so cancelling neither uncovers the
-    // previous page nor flings the other way.
+    // Travel past touch slop, clamped to one page, from where the finger set off or last turned around before the drag.
+    // Zero within slop of there, so cancelling neither uncovers the previous page nor flings the other way.
     val offset: Float
         get() {
-            val slop = abs(distanceToStart)
+            val slop = abs(startSlop)
+            val travel = startSlop + deltaTotal
             return when {
-                distance > slop -> (distance - slop).coerceAtMost(maximumValue = limit)
-                distance < -slop -> (distance + slop).coerceAtLeast(minimumValue = -limit)
+                travel > slop -> (travel - slop).coerceAtMost(maximumValue = limit)
+                travel < -slop -> (travel + slop).coerceAtLeast(minimumValue = -limit)
                 else -> 0f
             }
         }
 
     fun start(change: PointerInputChange, overSlop: Float, touchSlop: Float) {
-        distanceToStart = if (change.id == down.id) {
-            change.position.y - down.position.y - overSlop
-        } else {
-            sign(overSlop) * touchSlop
-        }
+        startSlop = sign(overSlop) * touchSlop
+        distanceToStart = if (change.id == down.id) change.position.y - down.position.y - overSlop else startSlop
         consume(change = change, delta = overSlop)
     }
 
