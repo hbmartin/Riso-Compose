@@ -25,7 +25,10 @@ internal fun <T> PagedListLayout(
         val height = constraints.maxHeight
         if (items.size == 0 || width == 0 || height == 0) {
             state.settleEmpty(isListEmpty = items.size == 0)
-            layout(width = width, height = height) { state.request?.run { result.complete(null) } }
+            layout(width = width, height = height) {
+                contents.retain(emptySet())
+                state.request?.run { result.complete(null) }
+            }
         } else {
             layoutPage(items = items, state = state, contents = contents, width = width, height = height)
         }

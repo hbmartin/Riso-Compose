@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLocale
 import java.text.DateFormatSymbols
 import java.text.NumberFormat
 import java.time.DayOfWeek
@@ -78,6 +79,7 @@ internal class CalendarText(private val region: Locale) {
 // an app provides with LocalConfiguration.
 @Composable
 internal fun rememberCalendarText(): CalendarText {
-    val locale = LocalConfiguration.current.locales[0]
+    val locales = LocalConfiguration.current.locales
+    val locale = if (locales.isEmpty) LocalLocale.current.platformLocale else locales[0]
     return remember(locale) { CalendarText(locale) }
 }

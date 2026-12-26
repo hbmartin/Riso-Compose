@@ -15,37 +15,54 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 // Whether a drag or its fling may still move a scrolling pane. The pane's own scroll state can't tell: a scrollable
 // inside the pane that can't scroll further moves the pane without starting a scroll, and only once its own fling ends
 // does the pane settle on a page. Goes around the pane's scroll.
 @Stable
-@Suppress("AvoidVarsExceptWithDelegate")
+@Suppress("AvoidMutableCollections", "AvoidVarsExceptWithDelegate")
 internal class PaneGesture : NestedScrollConnection {
     private var isTouched by mutableStateOf(false)
     private var flings by mutableIntStateOf(0)
     private var hasDragged = false
+    private var hasFlung = false
+    private val activeFlings = mutableListOf<ActiveFling>()
 
     val isActive: Boolean get() = isTouched || flings > 0
 
-    // Whether a drag tried to scroll since the last call.
-    fun takeDrag(): Boolean = hasDragged.also { hasDragged = false }
+    // Whether a vertical drag or fling ran since the last call.
+    fun consume(): Outcome = Outcome(isDragged = hasDragged, isFlung = hasFlung).also {
+        hasDragged = false
+        hasFlung = false
+    }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (isTouched) hasDragged = true
+        if (isTouched && source == NestedScrollSource.UserInput && available.y != 0f) hasDragged = true
         return Offset.Zero
     }
 
-    // The coroutine that flings also settles the pane. Watching it, rather than waiting for onPostFling, also notices
-    // when the scrollable leaves in the middle of its fling.
+    // Finishes normally in onPostFling (even if the caller uses a long-lived coroutine), and falls back to job
+    // completion when a scrollable leaves composition mid-fling before onPostFling can run.
     override suspend fun onPreFling(available: Velocity): Velocity {
+        hasFlung = true
+        val fling = ActiveFling(job = currentCoroutineContext().job)
         flings++
-        currentCoroutineContext().job.invokeOnCompletion { flings-- }
+        synchronized(activeFlings) { activeFlings += fling }
+        fling.completionHandle = fling.job.invokeOnCompletion { finishFling(fling) }
+        return Velocity.Zero
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        val job = currentCoroutineContext().job
+        val fling = synchronized(activeFlings) { activeFlings.lastOrNull { it.job === job } }
+        if (fling != null) finishFling(fling)
         return Velocity.Zero
     }
 
@@ -69,6 +86,26 @@ internal class PaneGesture : NestedScrollConnection {
             }
         } finally {
             isTouched = false
+        }
+    }
+
+    private fun finishFling(fling: ActiveFling) {
+        if (!fling.finish()) return
+        synchronized(activeFlings) { activeFlings.remove(fling) }
+        flings--
+    }
+
+    data class Outcome(val isDragged: Boolean, val isFlung: Boolean)
+
+    private class ActiveFling(val job: Job) {
+        private val finished = AtomicBoolean(false)
+
+        var completionHandle: DisposableHandle? = null
+
+        fun finish(): Boolean {
+            if (!finished.compareAndSet(false, true)) return false
+            completionHandle?.dispose()
+            return true
         }
     }
 }

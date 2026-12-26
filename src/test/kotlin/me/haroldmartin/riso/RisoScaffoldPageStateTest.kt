@@ -1,22 +1,30 @@
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -29,6 +37,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -38,6 +47,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.awaitCancellation
 
 @RunWith(AndroidJUnit4::class)
 class RisoScaffoldPageStateTest {
@@ -166,6 +176,213 @@ class RisoScaffoldPageStateTest {
         composeRule.runOnIdle {
             assertEquals(2, state.primary.page?.number)
             assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+    }
+
+    // A cancelled drag during a resize to a larger step snaps cleanly without reporting a false turn.
+    @Test
+    fun aDragCancelledByAResizeToALargerStepIsNotATurn() {
+        // 32dp vertical screenPadding on each side leaves a 200dp viewport, resizing to 380dp where snap(200) is 380.
+        var height by mutableStateOf(264.dp)
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = height),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            )
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+
+        composeRule.onNodeWithTag("scaffold").performTouchInput {
+            down(center)
+            repeat(2) { moveBy(Offset(0f, -12f), delayMillis = 50) }
+        }
+        composeRule.runOnIdle { height = 444.dp }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("scaffold").performTouchInput { cancel() }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+    }
+
+    // A nested scrollable that spills movement into the pane and leaves composition mid-drag during a resize leaves the
+    // pane unsnapped and must not report a false turn against a snapped baseline.
+    @Test
+    fun aNestedScrollRemovedMidDragDuringAResizeIsNotATurn() {
+        var height by mutableStateOf(264.dp)
+        var isInnerShown by mutableStateOf(true)
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = height),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(200.dp))
+                    if (isInnerShown) {
+                        Column(
+                            modifier = Modifier
+                                .testTag("inner")
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            Spacer(modifier = Modifier.fillMaxWidth().height(120.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+
+        composeRule.onNodeWithTag("inner").performTouchInput {
+            down(center)
+            repeat(2) { moveBy(Offset(0f, -15f), delayMillis = 50) }
+        }
+        composeRule.runOnIdle {
+            height = 444.dp
+            isInnerShown = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("scaffold").performTouchInput { up() }
+
+        composeRule.runOnIdle {
+            assertEquals(1, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+    }
+
+    // Scrolling solely within a nested vertical scrollable during a resize must not report a page turn when the outer
+    // pane itself did not move.
+    @Test
+    fun aVerticalNestedScrollDuringAResizeIsNotATurn() {
+        var height by mutableStateOf(264.dp)
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = height),
+                paging = RisoPaging(overlap = 0.dp, snap = false),
+                pageButtons = false,
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(200.dp))
+                    Column(
+                        modifier = Modifier
+                            .testTag("inner")
+                            .fillMaxWidth()
+                            .height(120.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(1000.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+
+        composeRule.onNodeWithTag("inner").performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(0f, -30f), delayMillis = 50) }
+        }
+        composeRule.runOnIdle { height = 444.dp }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inner").performTouchInput { up() }
+
+        composeRule.runOnIdle {
+            assertEquals(1, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+    }
+
+    // A horizontal fling inside a pane does not drag the pane vertically, so a concurrent resize must not report a
+    // page turn even if the pane snaps when the nested fling finishes.
+    @Test
+    fun aHorizontalNestedDragDuringAResizeIsNotATurn() {
+        var height by mutableStateOf(264.dp)
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = height),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(200.dp))
+                    Row(
+                        modifier = Modifier
+                            .testTag("horizontal")
+                            .fillMaxWidth()
+                            .height(120.dp)
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.width(1000.dp).height(120.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+
+        composeRule.onNodeWithTag("horizontal").performTouchInput {
+            down(center)
+            moveBy(Offset(-30f, 0f), delayMillis = 16)
+        }
+        composeRule.runOnIdle { height = 444.dp }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("horizontal").performTouchInput {
+            repeat(4) { moveBy(Offset(-40f, 0f), delayMillis = 16) }
+            up()
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+    }
+
+    // A nested fling dispatched from a long-lived coroutine must finish in onPostFling instead of blocking later turns.
+    @Test
+    fun aNestedFlingOnALongLivedCoroutineStillAllowsLaterTurns() {
+        composeRule.setContent {
+            Scaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp)) {
+                val dispatcher = remember { NestedScrollDispatcher() }
+                val connection = remember { object : NestedScrollConnection {} }
+                LaunchedEffect(dispatcher) {
+                    dispatcher.dispatchPreFling(Velocity(0f, -500f))
+                    dispatcher.dispatchPostFling(Velocity(0f, -500f), Velocity.Zero)
+                    awaitCancellation()
+                }
+                Box(modifier = Modifier.nestedScroll(connection, dispatcher)) {
+                    Spacer(modifier = Modifier.height(contentHeight))
+                }
+            }
+        }
+        composeRule.runOnIdle { turns.clear() }
+
+        composeRule.onNode(hasScrollAction())
+            .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> assertTrue(scroll(0f, 400f)) }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage })
         }
     }
 
@@ -416,6 +633,8 @@ class RisoScaffoldPageStateTest {
     private fun Scaffold(
         modifier: Modifier,
         hasSecondary: Boolean = false,
+        paging: RisoPaging = RisoPaging(),
+        pageButtons: Boolean = true,
         content: @Composable () -> Unit = { Spacer(modifier = Modifier.height(contentHeight)) },
     ) {
         RisoTheme {
@@ -424,6 +643,8 @@ class RisoScaffoldPageStateTest {
                 modifier = modifier.testTag("scaffold"),
                 layoutMode = layout,
                 scrollPanes = isScrolling,
+                paging = paging,
+                pageButtons = pageButtons,
                 pagingState = state,
                 onPageTurn = { turn ->
                     val pane = if (turn.pane == RisoPane.Primary) state.primary else state.secondary

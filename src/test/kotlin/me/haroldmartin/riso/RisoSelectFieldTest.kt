@@ -189,6 +189,37 @@ class RisoSelectFieldTest {
         assertEquals(listOf(false), changes)
     }
 
+    // A caller that closes asynchronously must not be notified again on unrelated recompositions.
+    @Test
+    fun disablingAsksTheCallerToCloseOnlyOnceAcrossRecompositions() {
+        var supportingText by mutableStateOf("Initial")
+        val changes = mutableListOf<Boolean>()
+        composeRule.setContent {
+            RisoTheme {
+                RisoSelectField(
+                    options = options,
+                    selected = selected,
+                    onSelectionChange = { selected = it },
+                    label = "Repeat",
+                    expanded = true,
+                    onExpandedChange = { changes += it },
+                    enabled = isEnabled,
+                    supportingText = supportingText,
+                ) { it }
+            }
+        }
+        composeRule.onNode(isDialog()).assertIsDisplayed()
+
+        isEnabled = false
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        supportingText = "Updated"
+        composeRule.waitForIdle()
+        supportingText = "Updated again"
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(false), changes)
+    }
+
     private fun inDialog(text: String) = composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 
     private fun showField() {

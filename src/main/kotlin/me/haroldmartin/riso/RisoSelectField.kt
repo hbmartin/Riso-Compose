@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
+import java.util.concurrent.atomic.AtomicBoolean
 import android.R as AndroidR
 
 // Room for one option above the page buttons in the dialog.
@@ -87,7 +88,7 @@ public fun <T> RisoSelectField(
         onClick = { onExpandedChange(true) },
     )
     // Otherwise the dialog would open again on its own once the field is enabled.
-    if (expanded && !enabled) SideEffect { onExpandedChange(false) }
+    CloseWhenDisabled(isClosingDisabled = expanded && !enabled, onClose = { onExpandedChange(false) })
     if (expanded && enabled) {
         SelectDialog(
             title = label,
@@ -234,4 +235,14 @@ private fun SelectDialog(
         dismiss = RisoPickerAction(label = stringResource(AndroidR.string.cancel), onClick = onDismiss),
         minimumPaneHeight = RisoTheme.layout.minimumTouchTarget * DIALOG_ROWS,
     )
+}
+
+@Composable
+private fun CloseWhenDisabled(isClosingDisabled: Boolean, onClose: () -> Unit) {
+    val hasNotifiedClose = remember(isClosingDisabled) { AtomicBoolean(false) }
+    if (isClosingDisabled) {
+        SideEffect {
+            if (hasNotifiedClose.compareAndSet(false, true)) onClose()
+        }
+    }
 }

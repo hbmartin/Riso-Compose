@@ -77,7 +77,7 @@ internal class RowContents<T>(
     fun focus(candidates: List<Any>) {
         val focused = candidates.firstOrNull { key -> rows[key]?.run { focusRequester.requestFocus() } == true }
         // A row that Android gave focus to in the meantime has it already, so it doesn't report a change.
-        if (focused != null) place.focusedKey = focused
+        if (focused != null && place.focusedKey == null) place.focusedKey = focused
         place.isFocusMoving = false
     }
 
