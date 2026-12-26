@@ -108,6 +108,28 @@ private fun TextFields() = Gallery {
 @PreviewTest
 @RisoPreviews
 @Composable
+private fun TextFieldSlots() = Gallery {
+    RisoTextField(state = rememberTextFieldState(), label = "Item", placeholder = "Milk, eggs, bread")
+    RisoTextField(
+        state = rememberTextFieldState("4.50"),
+        label = "Price",
+        isError = true,
+        supportingText = "Enter whole dollars",
+        leading = { Text("$") },
+        trailing = { Text("each") },
+    )
+    RisoTextField(
+        state = rememberTextFieldState("Groceries"),
+        label = "List",
+        leading = { RisoGlyph(glyph = RisoGlyphs.Check) },
+        trailing = { RisoLink(text = "Clear", onClick = {}) },
+    )
+    RisoSecureTextField(state = rememberTextFieldState("hunter2"), label = "Password")
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
 private fun Disclosure() = Gallery {
     RisoDisclosureRow(expanded = false, onExpandedChange = {}) { Text("Collapsed") }
     RisoExpandableSection(expanded = true, onExpandedChange = {}, title = { Text("Expanded") }) {

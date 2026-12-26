@@ -280,6 +280,10 @@ public final class me/haroldmartin/riso/RisoPickerDialogKt {
 	public static final fun RisoPickerDialog (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
 }
 
+public final class me/haroldmartin/riso/RisoSecureTextFieldKt {
+	public static final fun RisoSecureTextField (Landroidx/compose/foundation/text/input/TextFieldState;Landroidx/compose/ui/Modifier;ZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Boolean;Ljava/lang/Boolean;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Landroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/input/KeyboardActionHandler;Landroidx/compose/foundation/text/input/InputTransformation;Landroidx/compose/runtime/Composer;III)V
+}
+
 public final class me/haroldmartin/riso/RisoShapes {
 	public static final field $stable I
 	public fun <init> ()V
@@ -327,7 +331,7 @@ public final class me/haroldmartin/riso/RisoStepperKt {
 }
 
 public final class me/haroldmartin/riso/RisoTextFieldKt {
-	public static final fun RisoTextField (Landroidx/compose/foundation/text/input/TextFieldState;Landroidx/compose/ui/Modifier;ZLjava/lang/String;ZLjava/lang/String;Ljava/lang/Boolean;Ljava/lang/Boolean;Landroidx/compose/foundation/text/input/TextFieldLineLimits;Landroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/input/KeyboardActionHandler;Landroidx/compose/foundation/text/input/InputTransformation;Landroidx/compose/foundation/text/input/OutputTransformation;Landroidx/compose/runtime/Composer;III)V
+	public static final fun RisoTextField (Landroidx/compose/foundation/text/input/TextFieldState;Landroidx/compose/ui/Modifier;ZLjava/lang/String;ZLjava/lang/String;Ljava/lang/Boolean;Ljava/lang/Boolean;Landroidx/compose/foundation/text/input/TextFieldLineLimits;Landroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/input/KeyboardActionHandler;Landroidx/compose/foundation/text/input/InputTransformation;Landroidx/compose/foundation/text/input/OutputTransformation;ZLjava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;III)V
 }
 
 public final class me/haroldmartin/riso/RisoTheme {
