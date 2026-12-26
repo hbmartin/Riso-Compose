@@ -23,6 +23,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -60,6 +61,7 @@ class ShowcaseTest {
         assertEquals(2f, composeRule.density.fontScale, 0.01f)
 
         val expectedContent = mapOf(
+            Demo.Todos to "You're offline",
             Demo.Button to "Choose an action",
             Demo.IconButton to "Unmarked",
             Demo.FloatingActionButton to "Notes added: 0",
@@ -74,9 +76,25 @@ class ShowcaseTest {
             Demo.RadioGroup to "Letter",
             Demo.ChoiceButton to "Standard margins",
             Demo.OptionGroup to "Print size",
+            Demo.SegmentedControl to "Show todos",
+            Demo.SelectField to "Choose a notebook",
+            Demo.SecureTextField to "Password",
+            Demo.PinField to "Enter 4 digits",
+            Demo.DatePicker to "No date chosen",
+            Demo.TimePicker to "Reminder at 09:30",
             Demo.TextField to "Notebook title",
             Demo.Stepper to "Copies",
             Demo.ColorChooser to "Choose a color",
+            Demo.ListItem to "Choose a row",
+            Demo.PagedColumn to "Go to 4000",
+            Demo.PageKeys to "Turn pages with the page buttons",
+            Demo.TopBar to "Groceries",
+            Demo.Banner to "You're offline",
+            Demo.UndoBar to "Notes: 5",
+            Demo.EmptyState to "Nothing due today",
+            Demo.LoadingState to "Syncing…",
+            Demo.Clickable to "Borderless row, tapped 0 times",
+            Demo.FocusRing to "Focusable, but not clickable",
             Demo.Surface to "Strong outline",
             Demo.Card to "Tap to change this message",
             Demo.Disclosure to "Expanded",
@@ -94,7 +112,8 @@ class ShowcaseTest {
 
         Demo.entries.forEach { demo ->
             composeRule.onNodeWithText(demo.title).performScrollTo().performClick()
-            composeRule.onNode(hasText(demo.title) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            val title = if (demo.isFullScreen) "Todos" else demo.title
+            composeRule.onNode(hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
                 .assertIsDisplayed()
             val expected = expectedContent.getValue(demo)
             val sample = composeRule.onNode(
@@ -104,7 +123,11 @@ class ShowcaseTest {
             if (sample.fetchSemanticsNode().config.contains(SemanticsActions.GetTextLayoutResult)) {
                 assertTextDoesNotOverflow(sample)
             }
-            composeRule.onNodeWithText("Back to components").performClick()
+            if (demo.isFullScreen) {
+                composeRule.onNodeWithContentDescription("Back").performClick()
+            } else {
+                composeRule.onNodeWithText("Back to components").performClick()
+            }
         }
     }
 

@@ -53,43 +53,54 @@ internal fun Showcase() {
             .semantics { paneTitle = screenTitle },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
-            modifier = Modifier
-                .padding(horizontal = RisoTheme.layout.screenPadding)
-                .widthIn(max = RisoTheme.layout.singlePaneMaxWidth)
-                .fillMaxWidth()
-                .padding(top = RisoTheme.spacing.medium, bottom = RisoTheme.spacing.small),
-        ) {
-            if (demo != null) {
-                RisoLink(stringResource(R.string.back_to_components), onClick = navigateBack)
-            }
-            Text(
-                text = screenTitle,
-                style = RisoTheme.typography.title,
-                modifier = Modifier.semantics { heading() },
-            )
+        if (demo?.isFullScreen != true) {
+            ScreenHeader(title = screenTitle, onBack = navigateBack.takeIf { demo != null })
         }
         savedPages.SaveableStateProvider(demo?.name ?: "catalog") {
-            RisoScaffold(
-                modifier = Modifier.weight(1f),
-                primaryPane = {
-                    if (demo == null) {
-                        Catalog(
-                            focusTarget = focusTarget,
-                            onClearFocusTarget = { focusTarget = null },
-                            onOpen = { selected = it },
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
-                        ) {
-                            demo.content(this)
+            if (demo?.isFullScreen == true) {
+                demo.content(this, navigateBack)
+            } else {
+                RisoScaffold(
+                    modifier = Modifier.weight(1f),
+                    primaryPane = {
+                        if (demo == null) {
+                            Catalog(
+                                focusTarget = focusTarget,
+                                onClearFocusTarget = { focusTarget = null },
+                                onOpen = { selected = it },
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
+                            ) {
+                                demo.content(this, navigateBack)
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun ScreenHeader(title: String, onBack: (() -> Unit)?) {
+    Column(
+        modifier = Modifier
+            .padding(horizontal = RisoTheme.layout.screenPadding)
+            .widthIn(max = RisoTheme.layout.singlePaneMaxWidth)
+            .fillMaxWidth()
+            .padding(top = RisoTheme.spacing.medium, bottom = RisoTheme.spacing.small),
+    ) {
+        if (onBack != null) {
+            RisoLink(stringResource(R.string.back_to_components), onClick = onBack)
+        }
+        Text(
+            text = title,
+            style = RisoTheme.typography.title,
+            modifier = Modifier.semantics { heading() },
+        )
     }
 }
 

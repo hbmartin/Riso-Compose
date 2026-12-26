@@ -282,6 +282,27 @@ class RisoPagedColumnChangesTest {
         assertRowsShown(5, 6, 7, 8)
     }
 
+    // Undoing a deletion brings a row back above the page and asks for it in the same click.
+    @Test
+    fun aRowAddedInTheSameClickCanBeShown() {
+        items = todos(2..20)
+        showList()
+        assertPage(0..3)
+        composeRule.runOnIdle {
+            items = todos(1..20)
+            state.showItem(0)
+        }
+        assertPage(0..3)
+        assertRowsShown(1, 2, 3, 4)
+
+        composeRule.runOnIdle {
+            items = todos(1..40)
+            state.showItem(30)
+        }
+        assertPage(30..33)
+        assertRowsShown(31, 34)
+    }
+
     @Test
     fun focusMovesToTheRowThatReplacesAFinishedOne() {
         items = todos(0..11)

@@ -50,6 +50,7 @@ kotlin {
 dependencies {
     implementation(project(":"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
 
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.junit)

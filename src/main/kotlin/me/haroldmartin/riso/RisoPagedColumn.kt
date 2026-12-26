@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
@@ -104,6 +105,8 @@ private fun HandleListMoves(state: RisoPagedListState, onPageTurn: (RisoListPosi
     LaunchedEffect(state) {
         try {
             for (move in state.moves) {
+                // An item is often asked for in the same click that adds it. By the end of the frame, the list has it.
+                if (move is ListMove.To) withFrameNanos {}
                 val request = ListMoveRequest(move)
                 state.request = request
                 request.result.await()?.let { position -> currentOnPageTurn(position) }
