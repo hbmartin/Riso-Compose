@@ -340,6 +340,34 @@ class RisoPagedColumnTest {
         assertEquals(top, row(0).fetchSemanticsNode().positionInRoot.y, 0.5f)
     }
 
+    // After a jump, the page before isn't one the reader came from. It fills up from the first item, and so can hold
+    // rows that are on this page too.
+    @Test
+    fun followFingerUncoversAPageThatSharesRows() {
+        showRows(heights = List(4) { 40 }, swipeMode = RisoPageSwipeMode.FollowFinger)
+        composeRule.runOnIdle { state.showItem(1) }
+        assertShown(1)
+        val list = composeRule.onNodeWithTag("list")
+        val top = row(1).fetchSemanticsNode().positionInRoot.y
+
+        list.performTouchInput {
+            down(Offset(center.x, 10f))
+            moveTo(Offset(center.x, 90f), delayMillis = 50)
+        }
+        assertTrue(row(1).fetchSemanticsNode().positionInRoot.y > top)
+        assertEquals(
+            100f,
+            row(1).fetchSemanticsNode().positionInRoot.y - row(0).fetchSemanticsNode().positionInRoot.y,
+            0.5f,
+        )
+        list.performTouchInput { up() }
+
+        assertShown(0)
+        assertShown(1)
+        assertEquals(top, row(0).fetchSemanticsNode().positionInRoot.y, 0.5f)
+        assertEquals(top + 40f, row(1).fetchSemanticsNode().positionInRoot.y, 0.5f)
+    }
+
     @Test
     fun passThroughLeavesTheSwipeToTheParent() {
         var distance = 0f
@@ -448,6 +476,22 @@ class RisoPagedColumnTest {
         list.performScrollToNode(hasTestTag("row29"))
         assertShown(29)
         composeRule.runOnIdle { assertEquals(range.maxValue(), range.value()) }
+    }
+
+    // Android offers its scroll actions only while the reported position leaves room to move that way.
+    @Test
+    fun accessibilityCanMoveThroughATallRow() {
+        showRows(heights = listOf(230))
+        val range = checkNotNull(
+            composeRule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().config
+                .getOrNull(SemanticsProperties.VerticalScrollAxisRange),
+        )
+        val canMove = { (range.value() > 0f) to (range.value() < range.maxValue()) }
+        composeRule.runOnIdle { assertEquals(false to true, canMove()) }
+        goForward()
+        composeRule.runOnIdle { assertEquals(true to true, canMove()) }
+        goForward()
+        composeRule.runOnIdle { assertEquals(true to false, canMove()) }
     }
 
     @Test

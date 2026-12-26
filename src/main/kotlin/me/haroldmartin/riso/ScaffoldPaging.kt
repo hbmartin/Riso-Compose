@@ -1,3 +1,5 @@
+@file:Suppress("OneTopLevelClassOrObjectPerFile")
+
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.ScrollState
@@ -44,8 +46,8 @@ internal fun observeScaffoldPaging(
     }
     LaunchedEffect(observation) {
         // Skip the positions a scroll passes through, so an indicator changes once per move.
-        snapshotFlow { if (scroll.isScrollInProgress) null else observation.pageInfo() }
-            .collect { info -> if (info != null || scroll.viewportSize == 0) state.page = info }
+        snapshotFlow { if (scroll.isScrollInProgress) null else observation.place() }
+            .collect { place -> if (place != null) observation.settle(place) }
     }
     LaunchedEffect(observation) {
         scroll.interactionSource.interactions.collectLatest { interaction ->
@@ -70,6 +72,11 @@ internal fun observeScaffoldPaging(
     return observation
 }
 
+// Where a pane is, and the sizes that decide its pages.
+internal data class PanePlace(val page: RisoPageInfo?, val size: PaneSize)
+
+internal data class PaneSize(val content: Int, val viewport: Int, val overlap: Int)
+
 internal class ScaffoldPageObservation(
     private val scroll: ScrollState,
     private val state: RisoPageState,
@@ -80,10 +87,27 @@ internal class ScaffoldPageObservation(
     @Suppress("AvoidVarsExceptWithDelegate")
     private var dragFrom: Int? = null
 
-    fun pageInfo(): RisoPageInfo? = scroll.pageInfo(overlap())
+    @Suppress("AvoidVarsExceptWithDelegate")
+    private var settled: PanePlace? = null
+
+    fun place(): PanePlace {
+        val overlap = overlap()
+        return PanePlace(
+            page = scroll.pageInfo(overlap),
+            size = PaneSize(content = scroll.maxValue, viewport = scroll.viewportSize, overlap = overlap),
+        )
+    }
+
+    // Catches the scrolls that no drag or move reports, such as a mouse wheel's or an accessibility service's. When the
+    // content or the pane changed size, that's what changed the page.
+    fun settle(place: PanePlace) {
+        if (place.page == null && place.size.viewport != 0) return
+        val isScrolled = dragFrom == null && place.size == settled?.size
+        update(place = place, before = if (isScrolled) settled?.page?.number else null)
+    }
 
     fun startDrag() {
-        dragFrom = state.page?.number ?: pageInfo()?.number
+        dragFrom = (state.page ?: place().page)?.number
     }
 
     fun cancelDrag() {
@@ -95,14 +119,19 @@ internal class ScaffoldPageObservation(
     }
 
     suspend fun move(isForward: Boolean, snap: Boolean) {
-        val before = pageInfo()?.number
+        val before = place().page?.number
         scroll.scrollTo(scroll.pageTarget(overlap = overlap(), snap = snap, isForward = isForward))
         publish(before = before)
     }
 
     private fun publish(before: Int?) {
         dragFrom = null
-        val info = pageInfo()
+        update(place = place(), before = before)
+    }
+
+    private fun update(place: PanePlace, before: Int?) {
+        settled = place
+        val info = place.page
         state.page = info
         if (before != null && info != null && before != info.number) {
             onPageTurn(RisoPageTurn(pane = pane, previousPage = before, currentPage = info.number))

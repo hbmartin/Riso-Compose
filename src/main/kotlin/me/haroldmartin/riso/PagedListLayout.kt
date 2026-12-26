@@ -47,18 +47,22 @@ private fun <T> SubcomposeMeasureScope.layoutPage(
     val turn = if (request == null) current else navigator.move(from = current, move = request.move)
     val page = pages.from(turn.start)
     val drag = state.dragOffset.roundToInt().coerceIn(minimumValue = -height, maximumValue = height)
-    // The page a drag uncovers, moving in from below or above. Another slice of the same tall row moves in with the
-    // row itself, which can be placed only once.
+    // The page a drag uncovers, moving in from below or above.
     val uncovered = when {
         drag < 0 -> page.next
         drag > 0 -> navigator.backward(turn).start
         else -> null
-    }?.takeIf { it.index != turn.start.index }?.let(pages::from)
+    }?.let(pages::from)
     val isTurned = turn.start != current.start
     return layout(width = width, height = height) {
         rows.place(page = page, top = drag, placement = this)
         if (uncovered != null) {
-            rows.place(page = uncovered, top = if (drag < 0) drag + height else drag - height, placement = this)
+            rows.place(
+                page = uncovered,
+                top = if (drag < 0) drag + height else drag - height,
+                placement = this,
+                besides = page,
+            )
         }
         val keys = (page.start.index until page.end).map(items::key)
         val position = page.toPosition(itemCount = items.size)

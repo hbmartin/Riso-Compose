@@ -10,10 +10,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -89,6 +93,37 @@ class RisoScaffoldPageStateTest {
             assertEquals(listOf(1 to 2, 2 to 3), turns.map { it.previousPage to it.currentPage })
             assertEquals(3, state.primary.page?.number)
         }
+    }
+
+    @Test
+    fun scrollingWithoutADragReportsTheTurnOnce() {
+        showScaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp), hasSecondary = false)
+        val pane = composeRule.onNode(hasScrollAction())
+
+        // What TalkBack does.
+        pane.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 400f) }
+        composeRule.runOnIdle { assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage }) }
+
+        pane.performMouseInput {
+            moveTo(center)
+            scroll(delta = 20f)
+        }
+        composeRule.runOnIdle {
+            assertEquals(2, turns.size)
+            assertEquals(2, turns.last().previousPage)
+            assertEquals(state.primary.page?.number, turns.last().currentPage)
+        }
+    }
+
+    // A scroll that stays on its page isn't a turn.
+    @Test
+    fun aSmallScrollIsNotATurn() {
+        showScaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp), hasSecondary = false)
+
+        composeRule.onNode(hasScrollAction())
+            .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 20f) }
+
+        composeRule.runOnIdle { assertTrue(turns.isEmpty()) }
     }
 
     @Test
