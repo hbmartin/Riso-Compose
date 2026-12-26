@@ -222,6 +222,22 @@ class RisoTextFieldSlotsTest {
         assertTrue("text gets $room", room >= 12)
     }
 
+    @Test
+    fun aWideLeadingSlotLeavesRoomForTrailingSlot() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(
+                    state = TextFieldState("5"),
+                    leading = { Text("Very long leading label", modifier = Modifier.testTag("leading")) },
+                    trailing = { Box(modifier = Modifier.size(24.dp).testTag("trailing")) },
+                    modifier = Modifier.width(140.dp).testTag("field"),
+                )
+            }
+        }
+
+        assertEquals(24f, bounds("trailing").width.value, HALF_PIXEL)
+    }
+
     // The slot wraps only because the text keeps its room, so the height has to come from that width.
     @Test
     fun intrinsicHeightMeasuresASlotAtTheWidthItGets() {
@@ -313,6 +329,48 @@ class RisoTextFieldSlotsTest {
         val inset = bounds("leading").left - bounds("field").left
         assertTrue("leading slot starts at $inset", inset >= 8.dp)
         assertEquals(bounds("plain").height.value, bounds("field").height.value, HALF_PIXEL)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun asymmetricRoundedCornersDoNotOverPadALeadingOnlyField() {
+        val endRounded = androidx.compose.foundation.shape.RoundedCornerShape(
+            topStartPercent = 0,
+            topEndPercent = 100,
+            bottomEndPercent = 0,
+            bottomStartPercent = 0,
+        )
+        composeRule.setContent {
+            RisoTheme(
+                shapes = RisoShapes(control = endRounded),
+                typography = RisoTypography(
+                    body = RisoThemeDefaults.typography.body.copy(
+                        fontSize = RisoThemeDefaults.typography.body.fontSize * 0.75f,
+                        lineHeight = RisoThemeDefaults.typography.body.lineHeight * 0.5f,
+                    ),
+                ),
+                layout = RisoLayoutTokens(minimumTouchTarget = 60.dp, glyphSize = 44.dp),
+            ) {
+                Column {
+                    RisoTextField(
+                        state = TextFieldState("Leading"),
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        leading = { Box(modifier = Modifier.size(24.dp).testTag("leadOnly")) },
+                        modifier = Modifier.width(240.dp).testTag("leadField"),
+                    )
+                    RisoTextField(
+                        state = TextFieldState("Trailing"),
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        trailing = { Box(modifier = Modifier.size(24.dp).testTag("trailOnly")) },
+                        modifier = Modifier.width(240.dp).testTag("trailField"),
+                    )
+                }
+            }
+        }
+
+        val leadInset = bounds("leadOnly").left - bounds("leadField").left
+        val trailInset = bounds("trailField").right - bounds("trailOnly").right
+        assertTrue("expected leadInset ($leadInset) < trailInset ($trailInset)", leadInset < trailInset)
     }
 
     @Test

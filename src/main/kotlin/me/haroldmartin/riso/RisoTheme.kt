@@ -53,10 +53,11 @@ public data class RisoColors(
  *
  * @property body Styles running text and field values.
  * @property label Styles control labels and button text.
- * @property title Styles screen and dialog titles.
+ * @property title Styles dialog titles such as [RisoPickerDialog].
  * @property supporting Styles helper and secondary text.
- * @property heading Styles the largest text on a screen, such as an empty state's message or a total.
- * @property subheading Styles the title of a section or group.
+ * @property heading Styles screen titles in [RisoTopBar] and large display values such as [RisoTimePicker]'s time.
+ * @property subheading Styles section titles, [RisoPinField] digits, and state messages such as [RisoEmptyState] and
+ * [RisoLoadingState].
  */
 @Immutable
 public data class RisoTypography(
@@ -108,7 +109,7 @@ public data class RisoTypography(
  * @property large The gap between groups.
  * @property extraLarge The gap between sections.
  * @property smallMedium The padding inside a compact item, such as a list row or a banner.
- * @property huge The space around content that stands alone, such as an empty state.
+ * @property huge Generous spacing around content that stands alone.
  */
 @Immutable
 public data class RisoSpacing(

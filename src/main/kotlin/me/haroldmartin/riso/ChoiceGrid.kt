@@ -47,8 +47,9 @@ internal fun ChoiceGrid(
     Column(modifier = modifier.fillMaxWidth().selectableGroup()) {
         choices.chunked(columns).forEachIndexed { row, rowChoices ->
             Row {
-                rowChoices.forEachIndexed { column, choice ->
+                repeat(columns) { column ->
                     val cell = Modifier.weight(1f).heightIn(min = RisoTheme.layout.minimumTouchTarget)
+                    val choice = rowChoices.getOrNull(column)
                     if (choice == null) {
                         Spacer(modifier = cell)
                     } else {

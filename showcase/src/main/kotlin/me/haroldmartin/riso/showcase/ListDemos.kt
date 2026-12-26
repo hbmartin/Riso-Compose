@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ internal fun ColumnScope.ListItemDemo() {
 @Composable
 internal fun ColumnScope.PagedColumnDemo() {
     var firstNumber by rememberSaveable { mutableIntStateOf(1) }
+    val items = remember(firstNumber) { (firstNumber..LONG_LIST_SIZE).toList() }
     val listState = rememberRisoPagedListState()
     ListPosition(listState)
     FlowRow(
@@ -84,7 +86,7 @@ internal fun ColumnScope.PagedColumnDemo() {
     }
     RisoSurface(Modifier.fillMaxWidth().height(320.dp)) {
         RisoPagedColumn(
-            items = (firstNumber..LONG_LIST_SIZE).toList(),
+            items = items,
             itemKey = { it },
             modifier = Modifier.fillMaxSize().padding(RisoTheme.spacing.extraSmall),
             state = listState,
@@ -104,13 +106,14 @@ internal fun ColumnScope.PagedColumnDemo() {
 @Composable
 internal fun ColumnScope.PageKeysDemo() {
     var isOn by rememberSaveable { mutableStateOf(true) }
+    val items = remember { (1..LONG_LIST_SIZE).toList() }
     val listState = rememberRisoPagedListState()
     RisoPageKeys(pager = listState, enabled = isOn)
     RisoSwitchRow(checked = isOn, onCheckedChange = { isOn = it }) { Text("Turn pages with the page buttons") }
     ListPosition(listState)
     RisoSurface(Modifier.fillMaxWidth().height(240.dp)) {
         RisoPagedColumn(
-            items = (1..LONG_LIST_SIZE).toList(),
+            items = items,
             itemKey = { it },
             modifier = Modifier.fillMaxSize().padding(RisoTheme.spacing.extraSmall),
             state = listState,

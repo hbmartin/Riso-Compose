@@ -2,6 +2,8 @@ package me.haroldmartin.riso
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.ViewCompat
@@ -24,12 +26,15 @@ import androidx.core.view.ViewCompat
 @Composable
 public fun RisoPageKeys(pager: RisoPager, enabled: Boolean = true) {
     val view = LocalView.current
-    DisposableEffect(view, pager, enabled) {
+    val currentPager by rememberUpdatedState(pager)
+    val isEnabled by rememberUpdatedState(enabled)
+    DisposableEffect(view) {
         val keys = PagingKeys()
         val listener = ViewCompat.OnUnhandledKeyEventListenerCompat { _, event ->
-            keys.onKey(event = KeyEvent(event), pager = pager)
+            val keyEvent = KeyEvent(event)
+            if (isEnabled) keys.onKey(event = keyEvent, pager = currentPager) else keys.onRelease(keyEvent)
         }
-        if (enabled) ViewCompat.addOnUnhandledKeyEventListener(view, listener)
+        ViewCompat.addOnUnhandledKeyEventListener(view, listener)
         onDispose { ViewCompat.removeOnUnhandledKeyEventListener(view, listener) }
     }
 }

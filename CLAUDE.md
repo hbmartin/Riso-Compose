@@ -73,8 +73,8 @@ showcase app. Use the terms in `GLOSSARY.md`.
   Control mark sizes belong in `RisoLayoutTokens`.
 - Scrolling containers other than `RisoPagedColumn` take a `RisoPaging` parameter and scroll with the internal `pagedVerticalScroll`. Callers get
   the same behavior from the public `Modifier.risoVerticalScroll`, which only delegates to it.
-- Public state belongs to callers. Components take a value and a change callback; only presentational disclosure
-  (`RisoExpandableSection`'s convenience overload) keeps its own state.
+- Public state belongs to callers. Components take a value and a change callback; only presentational UI state
+  (`RisoExpandableSection`, `RisoSelectField`, and `RisoDatePicker`'s convenience overloads) keeps its own state.
 - Interactive components use the internal `risoClickable` (no ripple; a static focus ring drawn inside the bounds), keep
   the `minimumTouchTarget`, and never convey state with color: there is no accent. Apply `risoClickable` before any
   `clip`: Compose hit-tests against the clip shape, so a clip first shrinks the touch target. A control that draws its own

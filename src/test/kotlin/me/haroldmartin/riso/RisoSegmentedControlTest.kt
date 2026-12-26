@@ -171,6 +171,26 @@ class RisoSegmentedControlTest {
         composeRule.onNodeWithText("Show").assertIsDisplayed()
     }
 
+    @Test
+    fun boundedHeightKeepsSegmentsInsideControlBounds() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoSegmentedControl(
+                    options = options,
+                    selected = selected,
+                    onSelectionChange = {},
+                    modifier = Modifier.width(361.dp).height(32.dp).testTag("control"),
+                ) { it }
+            }
+        }
+
+        val control = composeRule.onNodeWithTag("control").getUnclippedBoundsInRoot()
+        options.forEach { option ->
+            val segment = bounds(option)
+            assertTrue("$option bottom ${segment.bottom} > ${control.bottom}", segment.bottom <= control.bottom)
+        }
+    }
+
     private fun showControl() {
         composeRule.setContent {
             input = LocalInputModeManager.current

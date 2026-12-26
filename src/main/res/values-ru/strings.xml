@@ -27,4 +27,6 @@
     <string name="riso_today_named">%1$s, сегодня</string>
     <string name="riso_hour">Часы</string>
     <string name="riso_minute">Минуты</string>
+    <string name="riso_hour_named">Час %1$s</string>
+    <string name="riso_minute_named">Минута %1$s</string>
 </resources>

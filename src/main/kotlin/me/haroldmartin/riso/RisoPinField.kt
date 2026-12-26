@@ -36,7 +36,7 @@ private val NO_SELECTION_COLORS = TextSelectionColors(
  * the next one. It's a single field for the keyboard, for pasting and for accessibility services.
  *
  * It takes only digits, up to [length] of them, and drops anything else from pasted text. The digits show as dots
- * unless [isRevealed], and can't be copied or cut. New digits always go at the end.
+ * unless [isRevealed], and can't be copied or cut while hidden. New digits always go at the end.
  *
  * To act as soon as the last digit is in, collect `snapshotFlow { state.text }` until it has [length] characters.
  *
@@ -47,8 +47,13 @@ private val NO_SELECTION_COLORS = TextSelectionColors(
  * @param isRevealed Whether the digits show instead of dots, for a one-time code for example.
  * @param enabled Whether the field accepts input.
  * @param label The label shown above the field, or `null` for none.
- * @param isError Whether the PIN is wrong. The boxes get a strong outline and an error glyph appears after them.
+ * @param isError Whether the PIN is wrong. The boxes get a strong outline and, unless turned off, an error glyph
+ * appears after them.
  * @param supportingText Helper or error text shown below the field, or `null` for none.
+ * @param showErrorGlyph Whether an error draws [RisoGlyphs.Error] after the boxes, or `null` for
+ * [RisoFieldTokens.showErrorGlyph].
+ * @param showFallbackError Whether an error without [supportingText] shows the generic message, or `null` for
+ * [RisoFieldTokens.showFallbackError].
  * @param onKeyboardAction Handles the keyboard's Done button, or `null` for the default behavior.
  * @throws IllegalArgumentException If [length] isn't positive.
  */
@@ -63,6 +68,8 @@ public fun RisoPinField(
     label: String? = null,
     isError: Boolean = false,
     supportingText: String? = null,
+    showErrorGlyph: Boolean? = null,
+    showFallbackError: Boolean? = null,
     onKeyboardAction: KeyboardActionHandler? = null,
 ) {
     require(length > 0) { "length must be positive" }
@@ -80,8 +87,8 @@ public fun RisoPinField(
                 placeholder = null,
                 isError = isError,
                 supportingText = supportingText,
-                showErrorGlyph = null,
-                showFallbackError = null,
+                showErrorGlyph = showErrorGlyph,
+                showFallbackError = showFallbackError,
                 leading = null,
                 trailing = null,
             ),

@@ -71,8 +71,8 @@ private fun PagedPane(
     PagedLayout(
         isOverflowing = remember(scrollState) { { isOverflowing } },
         modifier = Modifier.onFocusChanged { if (!it.hasFocus) keyHandler.clearMovingKeys() },
-        buttons = {
-            if (pageButtons) {
+        buttons = if (pageButtons) {
+            {
                 PageButtons(
                     hasPrevious = scrollState.canScrollBackward,
                     hasNext = scrollState.canScrollForward,
@@ -82,6 +82,8 @@ private fun PagedPane(
                     },
                 )
             }
+        } else {
+            null
         },
     ) {
         PaneColumn(

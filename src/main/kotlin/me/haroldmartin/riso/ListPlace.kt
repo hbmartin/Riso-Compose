@@ -22,26 +22,43 @@ internal class ListPlace(start: RowPosition) {
     // Whether the focused row is leaving and another is about to take focus. In between, nothing in the list has it.
     var isFocusMoving: Boolean = false
 
+    // Whether the list has shown at least one page since its last reset or detach.
+    var hasShown: Boolean = false
+        private set
+
     fun moveTo(position: RowPosition, key: Any? = null) {
         start = position
         shownKeys = listOfNotNull(key)
         steps = emptyList()
         focusedKey = null
+        hasShown = false
     }
 
     fun settle(turn: ListTurn, keys: List<Any>) {
         start = turn.start
         steps = turn.steps
         shownKeys = keys
+        hasShown = true
     }
 
-    // The row to focus when a new page or a new list leaves out the focused one. A turned page takes focus at its
-    // first row. A removed row hands focus to the row that took its place. Either way, it's asked for once.
-    fun takeNextFocus(keys: List<Any>, isTurned: Boolean): Any? {
-        val focused = focusedKey?.takeUnless { it in keys } ?: return null
-        val index = if (isTurned) 0 else shownKeys.indexOf(focused)
+    fun resetShown() {
+        hasShown = false
+    }
+
+    // The candidate rows to focus when a new page or a new list leaves out the focused one. A turned page starts at
+    // its first row; a removed row starts at the row that took its place. If that row isn't focusable, later rows and
+    // then earlier rows on the page are tried. Kept across rapid turns while a previous focus handoff is still pending.
+    fun takeNextFocus(keys: List<Any>, isTurned: Boolean): List<Any> {
+        val focused = focusedKey?.takeUnless { it in keys }
+        val index = when {
+            focused != null -> if (isTurned) 0 else shownKeys.indexOf(focused)
+            isFocusMoving -> 0
+            else -> return emptyList()
+        }
         focusedKey = null
-        return keys.getOrNull(index.coerceIn(minimumValue = 0, maximumValue = keys.lastIndex))
+        val preferred = index.coerceIn(minimumValue = 0, maximumValue = keys.lastIndex)
+        return keys.subList(fromIndex = preferred, toIndex = keys.size) +
+            keys.subList(fromIndex = 0, toIndex = preferred).asReversed()
     }
 }
 

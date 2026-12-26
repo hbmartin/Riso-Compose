@@ -38,15 +38,21 @@ internal class PagingKeys {
             }
 
             KeyEventType.KeyUp -> {
-                val isTurning = event.key in turningKeys
-                turningKeys = turningKeys - event.key
-                isTurning
+                onRelease(event)
             }
 
             else -> {
                 false
             }
         }
+    }
+
+    // Consumes the release of a key whose press already turned a page, even after key handling turns off.
+    fun onRelease(event: KeyEvent): Boolean {
+        if (event.type != KeyEventType.KeyUp) return false
+        val isTurning = event.key in turningKeys
+        turningKeys = turningKeys - event.key
+        return isTurning
     }
 }
 

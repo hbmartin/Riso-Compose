@@ -8,6 +8,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,21 +81,21 @@ public fun <T> RisoSelectField(
     )
     SelectFieldBox(
         display = display,
-        value = options.getOrNull(selectedIndex)?.let { option -> optionLabel(option) },
+        value = if (selectedIndex in options.indices) optionLabel(options[selectedIndex]) else null,
         modifier = modifier,
         onClick = { onExpandedChange(true) },
     )
-    if (expanded) {
+    if (expanded && enabled) {
         SelectDialog(
             title = label,
             optionCount = options.size,
             selectedIndex = selectedIndex,
             onDismiss = { onExpandedChange(false) },
             onSelect = { index ->
-                onSelectionChange(options[index])
+                if (index in options.indices) onSelectionChange(options[index])
                 onExpandedChange(false)
             },
-            optionLabel = { index -> optionLabel(options[index]) },
+            optionLabel = { index -> if (index in options.indices) optionLabel(options[index]) else "" },
         )
     }
 }
@@ -130,6 +131,7 @@ public fun <T> RisoSelectField(
     optionLabel: @Composable (T) -> String,
 ) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
+    if (!enabled && isExpanded) SideEffect { isExpanded = false }
     RisoSelectField(
         options = options,
         selected = selected,
@@ -207,6 +209,7 @@ private fun SelectDialog(
     onSelect: (Int) -> Unit,
     optionLabel: @Composable (Int) -> String,
 ) {
+    val indices = remember(optionCount) { List(optionCount) { index -> index } }
     RisoPickerDialog(
         onDismissRequest = onDismiss,
         title = title,
@@ -215,7 +218,7 @@ private fun SelectDialog(
             // The caller has no way to add this inside the dialog's own window.
             RisoPageKeys(pager = list)
             RisoPagedColumn(
-                items = List(optionCount) { index -> index },
+                items = indices,
                 itemKey = { index -> index },
                 modifier = Modifier.selectableGroup(),
                 state = list,

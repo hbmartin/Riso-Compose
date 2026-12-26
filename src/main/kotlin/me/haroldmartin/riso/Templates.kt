@@ -210,6 +210,7 @@ public fun RisoScaffold(
             content = content,
         )
     }
+    val isSinglePane = secondaryPane == null || layoutMode == RisoLayoutMode.SinglePane
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = RisoTheme.colors.background,
@@ -221,11 +222,11 @@ public fun RisoScaffold(
                 .padding(RisoTheme.layout.screenPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (topBar != null) ScaffoldBar(isAbovePanes = true, content = topBar)
+            if (topBar != null) ScaffoldBar(isAbovePanes = true, isSinglePane = isSinglePane, content = topBar)
             RisoAdaptivePaneLayout(
                 modifier = Modifier
                     .weight(1f)
-                    .scaffoldWidth(),
+                    .scaffoldWidth(isSinglePane = isSinglePane),
                 layoutMode = layoutMode,
                 activePane = activePane,
                 primaryPane = { scaffoldPane(RisoPane.Primary, primaryPane) },
@@ -234,27 +235,41 @@ public fun RisoScaffold(
             if (floatingActionButton != null) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .scaffoldWidth(isSinglePane = isSinglePane)
                         .gapUnlessEmpty(gap = RisoTheme.spacing.medium, isAbove = true),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     floatingActionButton()
                 }
             }
-            if (bottomBar != null) ScaffoldBar(isAbovePanes = false, content = bottomBar)
+            if (bottomBar != null) ScaffoldBar(isAbovePanes = false, isSinglePane = isSinglePane, content = bottomBar)
         }
     }
 }
 
-// The bars line up with the panes.
+// The bars and docked action line up with the panes.
 @Composable
 @ReadOnlyComposable
-private fun Modifier.scaffoldWidth(): Modifier = widthIn(max = RisoTheme.layout.dialogMaxWidth).fillMaxWidth()
+private fun Modifier.scaffoldWidth(isSinglePane: Boolean): Modifier {
+    val layout = RisoTheme.layout
+    val cap = if (isSinglePane) {
+        minOf(a = layout.dialogMaxWidth, b = layout.singlePaneMaxWidth)
+    } else {
+        layout.dialogMaxWidth
+    }
+    return widthIn(max = cap).fillMaxWidth()
+}
 
 @Composable
-private fun ScaffoldBar(isAbovePanes: Boolean, content: @Composable () -> Unit) {
+private fun ScaffoldBar(isAbovePanes: Boolean, isSinglePane: Boolean, content: @Composable () -> Unit) {
     val gap = RisoTheme.spacing.medium
-    Box(modifier = Modifier.gapUnlessEmpty(gap = gap, isAbove = !isAbovePanes).scaffoldWidth()) { content() }
+    Box(
+        modifier = Modifier
+            .gapUnlessEmpty(gap = gap, isAbove = !isAbovePanes)
+            .scaffoldWidth(isSinglePane = isSinglePane),
+    ) {
+        content()
+    }
 }
 
 // Puts a gap above or below the content, but only when the content takes up space, so a slot that draws nothing

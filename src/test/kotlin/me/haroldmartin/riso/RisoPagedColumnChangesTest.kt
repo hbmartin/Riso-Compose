@@ -396,6 +396,31 @@ class RisoPagedColumnChangesTest {
         composeRule.runOnIdle { assertEquals(setOf("t2"), composed) }
     }
 
+    @Test
+    fun removedRowDropsItsSavedState() {
+        items = todos(0..5)
+        composeRule.setContent {
+            state = rememberRisoPagedListState()
+            RisoTheme {
+                RisoPagedColumn(items = items, itemKey = { it.id }, state = state, modifier = Modifier.size(200.dp)) {
+                    var isOpen by rememberSaveable { mutableStateOf(false) }
+                    Text(
+                        text = "${it.id} ${if (isOpen) "open" else "closed"}",
+                        modifier = Modifier.fillMaxWidth().height(50.dp).risoClickable(onClick = { isOpen = true }),
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("t1 closed").performClick()
+        composeRule.onNodeWithText("t1 open").assertIsDisplayed()
+
+        composeRule.runOnIdle { items = items.filter { it.id != "t1" } }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { items = listOf(Todo("t0"), Todo("t1")) + items.drop(1) }
+
+        composeRule.onNodeWithText("t1 closed").assertIsDisplayed()
+    }
+
     private fun showList(rowHeight: ((Todo) -> Dp)? = { 50.dp }) {
         composeRule.setContent { TodoList(rowHeight) }
     }

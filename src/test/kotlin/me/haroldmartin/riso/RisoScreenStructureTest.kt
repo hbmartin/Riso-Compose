@@ -125,6 +125,27 @@ class RisoScreenStructureTest {
     }
 
     @Test
+    fun wrappedBarWidthIncludesLeadingSpace() {
+        setContent {
+            androidx.compose.foundation.layout.Box(modifier = Modifier.requiredWidth(240.dp)) {
+                BarLayout(
+                    start = {
+                        Spacer(modifier = Modifier.requiredSize(48.dp))
+                    },
+                    text = { Text("A wrapped title", modifier = Modifier.testTag("title")) },
+                    actions = { RisoButton(onClick = {}) { Text("Edit details") } },
+                    modifier = Modifier.testTag("bar"),
+                )
+            }
+        }
+        val bar = composeRule.onNodeWithTag("bar").getUnclippedBoundsInRoot()
+        val title = composeRule.onNodeWithTag("title").getUnclippedBoundsInRoot()
+        val action = composeRule.onNodeWithText("Edit details").getUnclippedBoundsInRoot()
+        assertTrue("actions should wrap below title", action.top >= title.bottom)
+        assertTrue("title ${title.right} > bar ${bar.right}", title.right <= bar.right)
+    }
+
+    @Test
     fun scaffoldBarsStayWhileThePaneTurns() {
         val state = RisoScaffoldPagingState()
         var isUndoShown by mutableStateOf(true)

@@ -18,6 +18,12 @@ internal class KeyedItems<T>(private val items: List<T>, private val itemKey: (T
     fun key(index: Int): Any = itemKey(items[index])
 
     fun indexOf(key: Any): Int? = indexes[key]
+
+    // Checks the row's last known index before building the full map, so steady renders stay O(1).
+    fun contains(key: Any, expectedIndex: Int): Boolean {
+        val isAtExpected = expectedIndex in 0 until items.size && itemKey(items[expectedIndex]) == key
+        return isAtExpected || indexOf(key) != null
+    }
 }
 
 // A snapshot list changes in place, so take its contents as they are now. Reading them recomposes this on a change.

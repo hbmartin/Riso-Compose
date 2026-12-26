@@ -119,4 +119,18 @@ class RowPagesTest {
 
         assertTrue(start(before, 10..10, after = before - "10" + "10") == "10")
     }
+
+    @Test
+    fun `contains checks expected index before indexing the whole list`() {
+        var keyCalls = 0
+        val items = KeyedItems(items = (0 until 5_000).toList()) { item ->
+            keyCalls++
+            item
+        }
+
+        assertTrue(items.contains(key = 4_000, expectedIndex = 4_000))
+        assertEquals(1, keyCalls)
+        assertTrue(items.contains(key = 4_000, expectedIndex = 10))
+        assertEquals(false, items.contains(key = 9_999, expectedIndex = 10))
+    }
 }

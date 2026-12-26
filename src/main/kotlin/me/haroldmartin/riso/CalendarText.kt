@@ -4,7 +4,7 @@ import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLocale
 import java.text.DateFormatSymbols
 import java.text.NumberFormat
 import java.time.DayOfWeek
@@ -20,6 +20,8 @@ import java.time.temporal.WeekFields
 import java.util.Locale
 
 private const val MONTH_SKELETON = "yMMMM"
+private const val TIME_24_SKELETON = "Hm"
+private const val TIME_12_SKELETON = "hm"
 
 // The names, numerals and patterns dates and times are written with in one language and region.
 @Stable
@@ -28,8 +30,14 @@ internal class CalendarText(private val region: Locale) {
 
     private val fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).localized()
     private val monthTitle = pattern(MONTH_SKELETON)
+    private val time24 = pattern(TIME_24_SKELETON)
+    private val time12 = pattern(TIME_12_SKELETON)
+    private val halves = DateFormatSymbols.getInstance(region).amPmStrings.toList()
     private val numbers = NumberFormat.getIntegerInstance(region).apply { isGroupingUsed = false }
-    private val twoDigits = NumberFormat.getIntegerInstance(region).apply { minimumIntegerDigits = 2 }
+    private val twoDigits = NumberFormat.getIntegerInstance(region).apply {
+        isGroupingUsed = false
+        minimumIntegerDigits = 2
+    }
 
     // "24"
     fun number(value: Int): String = numbers.format(value.toLong())
@@ -54,10 +62,10 @@ internal class CalendarText(private val region: Locale) {
     fun fullDay(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL_STANDALONE, region)
 
     // "2:35 PM" or "14:35"
-    fun time(time: LocalTime, is24Hour: Boolean): String = pattern(if (is24Hour) "Hm" else "hm").format(time)
+    fun time(time: LocalTime, is24Hour: Boolean): String = (if (is24Hour) time24 else time12).format(time)
 
     // "AM" and "PM"
-    fun halvesOfDay(): List<String> = DateFormatSymbols.getInstance(region).amPmStrings.toList()
+    fun halvesOfDay(): List<String> = halves
 
     private fun pattern(skeleton: String): DateTimeFormatter =
         DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(region, skeleton)).localized()
@@ -68,6 +76,6 @@ internal class CalendarText(private val region: Locale) {
 
 @Composable
 internal fun rememberCalendarText(): CalendarText {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = LocalLocale.current.platformLocale
     return remember(locale) { CalendarText(locale) }
 }
