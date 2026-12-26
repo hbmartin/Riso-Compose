@@ -115,6 +115,24 @@ class RisoScaffoldPageStateTest {
         }
     }
 
+    // A cancelled drag, such as one the system takes for a gesture, still leaves the pane on the page it reached.
+    @Test
+    fun aCancelledDragReportsThePageItReached() {
+        showScaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp), hasSecondary = false)
+
+        composeRule.onNodeWithTag("scaffold").performTouchInput {
+            down(Offset(center.x, 290f))
+            repeat(4) { moveBy(Offset(0f, -90f), delayMillis = 50) }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("scaffold").performTouchInput { cancel() }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
     // A scroll that stays on its page isn't a turn.
     @Test
     fun aSmallScrollIsNotATurn() {

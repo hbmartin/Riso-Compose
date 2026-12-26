@@ -1,8 +1,8 @@
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -283,6 +283,24 @@ class RisoPagedColumnTest {
         }
 
         assertShown(0)
+        assertTrue(turns.isEmpty())
+    }
+
+    // However far the finger went, bringing it back to where it started takes the swipe back.
+    @Test
+    fun aSwipePastAWholePageCanBeTakenBack() {
+        showRows(heights = List(6) { 60 })
+        goForward()
+        turns.clear()
+
+        composeRule.onNodeWithTag("list").performTouchInput {
+            down(Offset(center.x, 90f))
+            moveTo(Offset(center.x, -160f), delayMillis = 50)
+            moveTo(Offset(center.x, 90f), delayMillis = 50)
+            up()
+        }
+
+        assertShown(1)
         assertTrue(turns.isEmpty())
     }
 

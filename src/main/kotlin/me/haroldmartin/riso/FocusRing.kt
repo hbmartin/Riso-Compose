@@ -7,12 +7,14 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawModifierNode
 import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.DrawResult
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -23,6 +25,9 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -48,10 +53,52 @@ import androidx.compose.ui.unit.max
  */
 @Composable
 public fun Modifier.risoFocusRing(outline: Shape? = null, outlineWidth: Dp = RisoTheme.borders.strong): Modifier {
-    // A parent can request focus before an interaction collector starts. Observe the target directly.
-    var isFocused by remember { mutableStateOf(false) }
-    return onFocusChanged { isFocused = it.isFocused }
-        .risoFocusRing(outline = outline, outlineWidth = outlineWidth) { isFocused }
+    val borders = RisoTheme.borders
+    return this then FocusRingElement(
+        shape = outline ?: RectangleShape,
+        inset = borders.ringInset(outline = outline, outlineWidth = outlineWidth),
+        borders = borders,
+    )
+}
+
+private data class FocusRingElement(val shape: Shape, val inset: Dp, val borders: RisoBorders) :
+    ModifierNodeElement<FocusRingNode>() {
+    override fun create(): FocusRingNode = FocusRingNode(this)
+
+    override fun update(node: FocusRingNode) {
+        node.update(this)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "risoFocusRing"
+        properties["shape"] = shape
+        properties["inset"] = inset
+        properties["borders"] = borders
+    }
+}
+
+// Each control the modifier is on has its own node, so its own focus: a caller may reuse one modifier. A parent can
+// request focus before an interaction collector starts, so this observes the target directly.
+private class FocusRingNode(initial: FocusRingElement) :
+    DelegatingNode(),
+    FocusEventModifierNode {
+    @Suppress("AvoidVarsExceptWithDelegate")
+    private var element = initial
+    private var isFocused by mutableStateOf(false)
+    private val drawing = delegate(
+        CacheDrawModifierNode {
+            drawWithRing(shape = element.shape, inset = element.inset, borders = element.borders) { isFocused }
+        },
+    )
+
+    fun update(new: FocusRingElement) {
+        element = new
+        drawing.invalidateDrawCache()
+    }
+
+    override fun onFocusEvent(focusState: FocusState) {
+        isFocused = focusState.isFocused
+    }
 }
 
 private val MINIMUM_RING_WIDTH = 2.dp
@@ -61,6 +108,9 @@ internal fun RisoBorders.ringDepth(): Dp = ringWidth() + haloWidth()
 
 internal fun RisoBorders.outlineRingInset(outlineWidth: Dp): Dp =
     max(a = outlineWidth.nonNegativeFinite(), b = strong.nonNegativeFinite()) + standard.nonNegativeFinite()
+
+private fun RisoBorders.ringInset(outline: Shape?, outlineWidth: Dp): Dp =
+    if (outline != null) outlineRingInset(outlineWidth) else 0.dp
 
 // The widths of the ring's black band and of the white band inside it.
 private fun RisoBorders.ringWidth(): Dp = max(a = strong.nonNegativeFinite(), b = MINIMUM_RING_WIDTH)
@@ -98,13 +148,20 @@ internal fun Modifier.risoFocusRing(
 ): Modifier {
     val borders = RisoTheme.borders
     val shape = outline ?: RectangleShape
-    val ringInset = if (outline != null) borders.outlineRingInset(outlineWidth) else 0.dp
-    return drawWithCache {
-        val cached by focusRingState(shape = shape, inset = ringInset, borders = borders)
-        onDrawWithContent {
-            drawContent()
-            if (isFocused()) cached?.let { ring -> drawFocusRing(ring) }
-        }
+    val inset = borders.ringInset(outline = outline, outlineWidth = outlineWidth)
+    return drawWithCache { drawWithRing(shape = shape, inset = inset, borders = borders, isFocused = isFocused) }
+}
+
+private fun CacheDrawScope.drawWithRing(
+    shape: Shape,
+    inset: Dp,
+    borders: RisoBorders,
+    isFocused: () -> Boolean,
+): DrawResult {
+    val cached by focusRingState(shape = shape, inset = inset, borders = borders)
+    return onDrawWithContent {
+        drawContent()
+        if (isFocused()) cached?.let { ring -> drawFocusRing(ring) }
     }
 }
 

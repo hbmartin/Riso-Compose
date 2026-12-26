@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -16,7 +17,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -65,6 +65,25 @@ class RisoSelectFieldTest {
         field.assertTextEquals("Repeat", "Weekly").performClick()
         composeRule.onNode(hasRole(Role.RadioButton) and isSelected())
             .assertTextEquals("Weekly")
+    }
+
+    @Test
+    fun nullIsNoChoiceEvenWhenItIsAnOption() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoSelectField(
+                    options = listOf(null, "Daily"),
+                    selected = null,
+                    onSelectionChange = {},
+                    label = "Repeat",
+                    placeholder = "Choose one",
+                ) { it ?: "Never" }
+            }
+        }
+
+        field.assertTextEquals("Repeat", "Choose one").performClick()
+
+        composeRule.onNodeWithText("Never").assertIsNotSelected()
     }
 
     @Test

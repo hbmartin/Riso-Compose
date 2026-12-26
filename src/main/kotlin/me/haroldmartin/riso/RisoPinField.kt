@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.maxTextLength
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 
@@ -66,7 +67,7 @@ public fun RisoPinField(
 ) {
     require(length > 0) { "length must be positive" }
     LaunchedEffect(state) {
-        snapshotFlow { state.selection.start != state.text.length }.collect { isElsewhere ->
+        snapshotFlow { state.selection != TextRange(state.text.length) }.collect { isElsewhere ->
             if (isElsewhere) state.edit { placeCursorAtEnd() }
         }
     }

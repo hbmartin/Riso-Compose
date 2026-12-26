@@ -81,6 +81,19 @@ class RisoPinFieldTest {
         assertEquals("9", state.text.toString())
     }
 
+    // Typing over a selection would replace the digits, which way ever it was made.
+    @Test
+    fun aSelectionMadeBackwardsIsDropped() {
+        val selected = TextFieldState(initialText = "12", initialSelection = TextRange(start = 2, end = 0))
+        composeRule.setContent { RisoTheme { RisoPinField(state = selected, modifier = Modifier.testTag("pin")) } }
+        composeRule.waitForIdle()
+        assertEquals(TextRange(2), selected.selection)
+
+        composeRule.onNodeWithTag("pin").performTextInput("3")
+
+        assertEquals("123", selected.text.toString())
+    }
+
     @Test
     fun doneReachesTheCaller() {
         var done = 0

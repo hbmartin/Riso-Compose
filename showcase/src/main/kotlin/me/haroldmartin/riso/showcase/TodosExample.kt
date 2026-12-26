@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -88,9 +89,7 @@ internal data class Todo(
 internal data class TodoUndo(val message: String, val todos: List<Todo>, val changedId: Int)
 
 internal class TodosViewModel : ViewModel() {
-    val today: LocalDate = LocalDate.now()
-
-    var todos: List<Todo> by mutableStateOf(sampleTodos(today))
+    var todos: List<Todo> by mutableStateOf(sampleTodos(LocalDate.now()))
         private set
 
     // Every change replaces it, so the bar never offers to undo something older than what's on screen.
@@ -159,7 +158,6 @@ internal fun TodosExample(onClose: () -> Unit, viewModel: TodosViewModel = viewM
     } else {
         TodoEditor(
             todo = viewModel.todos.find { it.id == openId } ?: Todo(),
-            today = viewModel.today,
             onSave = { todo ->
                 viewModel.save(todo)
                 if (todo.id == NEW_ID) {
@@ -301,13 +299,7 @@ private fun TodoRow(todo: Todo, onDoneChange: (Boolean) -> Unit, onClick: () -> 
 
 // Edits a draft. The caller's todo changes only when the user saves.
 @Composable
-private fun TodoEditor(
-    todo: Todo,
-    today: LocalDate,
-    onSave: (Todo) -> Unit,
-    onDelete: (Todo) -> Unit,
-    onCancel: () -> Unit,
-) {
+private fun TodoEditor(todo: Todo, onSave: (Todo) -> Unit, onDelete: (Todo) -> Unit, onCancel: () -> Unit) {
     val title = rememberTextFieldState(todo.title)
     var area by rememberSaveable { mutableStateOf(todo.area) }
     var due by rememberSaveable { mutableStateOf(todo.due) }
@@ -334,7 +326,7 @@ private fun TodoEditor(
                     onSelectionChange = { area = it },
                     label = "Area",
                 ) { it.name }
-                DueDateRow(due = due, onDueChange = { due = it }, today = today)
+                DueDateRow(due = due, onDueChange = { due = it })
             }
         },
         topBar = {
@@ -357,10 +349,12 @@ private fun TodoEditor(
 }
 
 @Composable
-private fun DueDateRow(due: LocalDate?, onDueChange: (LocalDate?) -> Unit, today: LocalDate) {
+private fun DueDateRow(due: LocalDate?, onDueChange: (LocalDate?) -> Unit) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     RisoActionRow(onClick = { isOpen = true }) { Text("Due: ${due?.shortText() ?: "no date"}") }
     if (isOpen) {
+        // Asked each time the dialog opens, since the app may have stayed open overnight.
+        val today = remember { LocalDate.now() }
         var draft by rememberSaveable { mutableStateOf(due) }
         RisoPickerDialog(
             onDismissRequest = { isOpen = false },

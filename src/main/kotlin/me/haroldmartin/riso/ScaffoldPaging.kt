@@ -56,15 +56,12 @@ internal fun observeScaffoldPaging(
                     observation.startDrag()
                 }
 
-                is DragInteraction.Stop -> {
+                // A cancelled drag settles on a page too.
+                is DragInteraction.Stop, is DragInteraction.Cancel -> {
                     // The drag releases its scroll mutation before the fling takes it over.
                     withFrameNanos { }
                     snapshotFlow { scroll.isScrollInProgress }.first { !it }
                     observation.finishDrag()
-                }
-
-                is DragInteraction.Cancel -> {
-                    observation.cancelDrag()
                 }
             }
         }
@@ -108,10 +105,6 @@ internal class ScaffoldPageObservation(
 
     fun startDrag() {
         dragFrom = (state.page ?: place().page)?.number
-    }
-
-    fun cancelDrag() {
-        dragFrom = null
     }
 
     fun finishDrag() {
