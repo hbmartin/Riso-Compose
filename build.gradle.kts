@@ -18,7 +18,7 @@ plugins {
 }
 
 group = "me.haroldmartin"
-version = "0.4.0"
+version = "0.5.0"
 
 android {
     namespace = "me.haroldmartin.riso"
@@ -32,8 +32,8 @@ android {
     experimentalProperties["android.experimental.enableScreenshotTest"] = true
 
     defaultConfig {
-        // Compose 1.13.1's AARs declare minSdk 24, so a consumer below it fails the manifest merge.
-        minSdk = 24
+        // Compose 1.13.1's AARs need 24. The date and time pickers use java.time, which is part of Android from 26.
+        minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
     }
 
