@@ -1,0 +1,90 @@
+# Components
+
+These are the reference images the screenshot tests compare against, so they show what the current code draws. The API
+docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
+
+## Actions
+
+### `RisoButton`, `RisoIconButton`, `RisoLink`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Buttons_ltr_dbcad07b_0.png" width="400" alt="RisoButton, RisoIconButton, RisoLink">
+
+### `RisoActionRow`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ActionRows_ltr_dbcad07b_0.png" width="400" alt="RisoActionRow">
+
+## Selection
+
+### `RisoCheckboxRow`, `RisoSwitchRow`, `RisoRadioGroup`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Selections_ltr_dbcad07b_0.png" width="400" alt="RisoCheckboxRow, RisoSwitchRow, RisoRadioGroup">
+
+### `RisoOptionGroup`, `RisoChoiceButton`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Options_ltr_dbcad07b_0.png" width="400" alt="RisoOptionGroup, RisoChoiceButton">
+
+### `RisoSegmentedControl`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SegmentedControls_ltr_dbcad07b_0.png" width="400" alt="RisoSegmentedControl">
+
+### `RisoSelectField`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SelectFields_ltr_dbcad07b_0.png" width="400" alt="RisoSelectField">
+
+## Forms
+
+### `RisoTextField`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/TextFields_ltr_dbcad07b_0.png" width="400" alt="RisoTextField">
+
+### `RisoTextField` with slots and a placeholder, `RisoSecureTextField`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/TextFieldSlots_ltr_dbcad07b_0.png" width="400" alt="RisoTextField with slots and a placeholder, RisoSecureTextField">
+
+### `RisoPinField`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/PinFields_ltr_dbcad07b_0.png" width="400" alt="RisoPinField">
+
+### `RisoDatePicker`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/DatePicker_ltr_dbcad07b_0.png" width="400" alt="RisoDatePicker">
+
+### `RisoTimePicker` with 12 and 24 hours
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/TimePickers_ltr_dbcad07b_0.png" width="400" alt="RisoTimePicker with 12 and 24 hours">
+
+## Lists and status
+
+### `RisoPagedColumn`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/PagedColumn_ltr_dbcad07b_0.png" width="400" alt="RisoPagedColumn">
+
+### `RisoListItem`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ListItems_ltr_dbcad07b_0.png" width="400" alt="RisoListItem">
+
+### `RisoTopBar`, `RisoBanner`, `RisoUndoBar`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Bars_ltr_dbcad07b_0.png" width="400" alt="RisoTopBar, RisoBanner, RisoUndoBar">
+
+### `RisoEmptyState`, `RisoLoadingState`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/States_ltr_dbcad07b_0.png" width="400" alt="RisoEmptyState, RisoLoadingState">
+
+## Structure and templates
+
+### `RisoCard`, `RisoSurface`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Cards_ltr_dbcad07b_0.png" width="400" alt="RisoCard, RisoSurface">
+
+### `RisoExpandableSection`, `RisoDisclosureRow`, `RisoGlyph`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Disclosure_ltr_dbcad07b_0.png" width="400" alt="RisoExpandableSection, RisoDisclosureRow, RisoGlyph">
+
+### `RisoScaffold`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ScaffoldWithPageButtons_ltr_dbcad07b_0.png" width="400" alt="RisoScaffold">
+
+### `RisoThemeDefaults.darkColors`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/DarkTheme_ltr_dbcad07b_0.png" width="400" alt="RisoThemeDefaults.darkColors">

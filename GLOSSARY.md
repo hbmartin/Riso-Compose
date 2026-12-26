@@ -25,8 +25,15 @@ _Avoid_: hit area
 
 **Page**:
 The visible height of a scrolling container less an overlap of one body line, the distance that page keys, page
-buttons and flings move its content.
+buttons and flings move its content. A page of a **Paged column** is the whole rows that fit instead.
 _Avoid_: screen, viewport
+
+**Page turn**:
+A move to another **Page**, whatever caused it.
+_Avoid_: scroll, flip
+
+**Pager**:
+Anything whose **Pages** can be turned from outside it: a **Paged column** or a scrolling **Pane**.
 
 **Focus ring**:
 The static outline drawn inside a control while it has keyboard or D-pad focus: inset from the outline of a control
@@ -62,8 +69,41 @@ from a **Disclosure** row.
 _Avoid_: launcher, navigation row
 
 **Option group**:
-A labeled set of mutually exclusive choice buttons.
-_Avoid_: option row, segmented control
+A labeled set of separate, mutually exclusive choice buttons that wrap onto more lines.
+_Avoid_: option row
+
+**Segmented control**:
+Two to four mutually exclusive choices joined in one outline. It usually changes what a screen shows.
+_Avoid_: tabs, toggle group
+
+**Select field**:
+A form field that shows the chosen option and opens a **Picker dialog** to choose another.
+_Avoid_: dropdown, spinner, menu
+
+**Paged column**:
+A lazy list that shows whole rows a **Page** at a time.
+_Avoid_: lazy column, pager
+
+**List item**:
+A row with a title, and optionally supporting text and a control at either end. Its body and its controls are separate
+**Touch targets**.
+_Avoid_: tile, cell
+
+**Banner**:
+A message about the state of the whole screen that stays until the state changes.
+_Avoid_: alert, notification
+
+**Undo bar**:
+A **Banner** that says what just changed and offers to undo it. It has no timeout.
+_Avoid_: snackbar, toast
+
+**Empty state**:
+What a list or **Pane** shows when it has nothing in it.
+_Avoid_: placeholder, blank slate
+
+**Loading state**:
+The still text a list or **Pane** shows while its content loads.
+_Avoid_: spinner, progress indicator, skeleton
 
 ### Layout templates
 
@@ -78,19 +118,23 @@ The **Pane** shown when only one fits.
 How **Panes** are arranged: Auto, SinglePane or TwoPane. Auto decides from the available size.
 
 **Scaffold**:
-The screen template made of a background, padding, one or two scrolling **Panes**, and an optional action docked at the
-bottom end.
+The screen template made of a background, padding, one or two scrolling **Panes**, optional bars above and below them,
+and an optional action docked at the bottom end.
 _Avoid_: settings screen
+
+**Top bar**:
+A screen's title, with an optional Back button and actions. It never scrolls.
+_Avoid_: app bar, toolbar, header
 
 **Dialog**:
 An outlined modal surface with finite bounds. The caller arranges its content and handles dismissal.
 
 **Picker dialog**:
-A **Dialog** with a text title, one or two **Panes**, and optional dismiss and confirm **Picker actions**.
+A **Dialog** with a text title, one or two **Panes**, and optional auxiliary, dismiss and confirm **Picker actions**.
 
 **Picker action**:
-A labeled button with a caller-supplied callback and enabled state. Dismiss appears first and confirm has
-strong emphasis. Neither closes the **Picker dialog** automatically.
+A labeled button with a caller-supplied callback and enabled state. An auxiliary action comes first, then dismiss, then
+confirm, which has strong emphasis. Neither closes the **Picker dialog** automatically.
 
 ### Color
 

@@ -1,0 +1,73 @@
+package me.haroldmartin.riso
+
+import android.text.format.DateFormat
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import java.text.DateFormatSymbols
+import java.text.NumberFormat
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.Month
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
+import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
+import java.util.Locale
+
+private const val MONTH_SKELETON = "yMMMM"
+
+// The names, numerals and patterns dates and times are written with in one language and region.
+@Stable
+internal class CalendarText(private val region: Locale) {
+    val firstDayOfWeek: DayOfWeek = WeekFields.of(region).firstDayOfWeek
+
+    private val fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).localized()
+    private val monthTitle = pattern(MONTH_SKELETON)
+    private val numbers = NumberFormat.getIntegerInstance(region).apply { isGroupingUsed = false }
+    private val twoDigits = NumberFormat.getIntegerInstance(region).apply { minimumIntegerDigits = 2 }
+
+    // "24"
+    fun number(value: Int): String = numbers.format(value.toLong())
+
+    // "05"
+    fun paddedNumber(value: Int): String = twoDigits.format(value.toLong())
+
+    // "Thursday, December 24, 2026"
+    fun date(date: LocalDate): String = fullDate.format(date)
+
+    // "December 2026", with the month in the form it takes without a day.
+    fun month(month: YearMonth): String = monthTitle.format(month)
+
+    // The longest title a month of that year has.
+    fun longestMonth(year: Int): String =
+        Month.entries.map { month -> month(YearMonth.of(year, month)) }.maxByOrNull { it.length }.orEmpty()
+
+    // "T"
+    fun narrowDay(day: DayOfWeek): String = day.getDisplayName(TextStyle.NARROW_STANDALONE, region)
+
+    // "Thursday"
+    fun fullDay(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL_STANDALONE, region)
+
+    // "2:35 PM" or "14:35"
+    fun time(time: LocalTime, is24Hour: Boolean): String = pattern(if (is24Hour) "Hm" else "hm").format(time)
+
+    // "AM" and "PM"
+    fun halvesOfDay(): List<String> = DateFormatSymbols.getInstance(region).amPmStrings.toList()
+
+    private fun pattern(skeleton: String): DateTimeFormatter =
+        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(region, skeleton)).localized()
+
+    private fun DateTimeFormatter.localized(): DateTimeFormatter =
+        withLocale(region).withDecimalStyle(DecimalStyle.of(region))
+}
+
+@Composable
+internal fun rememberCalendarText(): CalendarText {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(locale) { CalendarText(locale) }
+}

@@ -20,10 +20,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.KeyInputModifierNode
-import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.node.ModifierNodeElement
@@ -72,7 +69,7 @@ public data class RisoPaging(val keys: Boolean = true, val snap: Boolean = true,
 }
 
 // A fling slower than this settles on the nearest page instead of moving to the next one.
-private val PAGE_FLING_VELOCITY = 400.dp
+internal val PAGE_FLING_VELOCITY = 400.dp
 private const val PAGE_KEYS_TRAVERSAL_KEY = "me.haroldmartin.riso.PageKeys"
 
 // Scrolls vertically without overscroll (e-ink displays cannot animate a stretch) and applies paging. The key handler
@@ -245,53 +242,31 @@ private class PageKeysNode(initial: PageKeysElement) :
     }
 }
 
-// Remembers the keys whose press moved the content, so their releases are consumed too.
-internal class PageKeyHandler(private val state: ScrollState, private val scope: CoroutineScope) {
-    private var movingKeys: Set<Key> = emptySet()
+// Moves a scroll with the paging keys. An observed scroll moves through its observation, which reports the turn.
+internal class PageKeyHandler(
+    private val state: ScrollState,
+    private val scope: CoroutineScope,
+    private val observation: ScaffoldPageObservation? = null,
+) {
+    private val keys = PagingKeys()
 
-    fun onKey(event: KeyEvent, overlap: Int, snap: Boolean): Boolean {
-        val isForward = when (event.key) {
-            Key.PageDown, Key.VolumeDown -> true
-            Key.PageUp, Key.VolumeUp -> false
-            else -> return false
-        }
-        return when (event.type) {
-            KeyEventType.KeyDown -> press(event = event, isForward = isForward, overlap = overlap, snap = snap)
-            KeyEventType.KeyUp -> release(event.key)
-            else -> false
-        }
-    }
+    fun onKey(event: KeyEvent, overlap: Int, snap: Boolean): Boolean = keys.onKey(
+        event = event,
+        canTurn = { isForward -> if (isForward) state.canScrollForward else state.canScrollBackward },
+        turn = { isForward ->
+            // Read the position when the move runs, so presses queued before it each move a page.
+            scope.launch {
+                if (observation != null) {
+                    observation.move(isForward = isForward, snap = snap)
+                } else {
+                    state.scrollTo(state.pageTarget(overlap = overlap, snap = snap, isForward = isForward))
+                }
+            }
+        },
+    )
 
     fun clearMovingKeys() {
-        movingKeys = emptySet()
-    }
-
-    // A key that can't move the content goes on to the system, so the volume keys still change the volume.
-    private fun press(event: KeyEvent, isForward: Boolean, overlap: Int, snap: Boolean): Boolean {
-        val isMovable = !isShortcut(event) && if (isForward) state.canScrollForward else state.canScrollBackward
-        if (isMovable) {
-            movingKeys = movingKeys + event.key
-            // Read the position when the move runs, so presses queued before it each move a page.
-            scope.launch { state.scrollTo(state.pageTarget(overlap = overlap, snap = snap, isForward = isForward)) }
-        } else {
-            // Clear any earlier repeat of this key so its release isn't swallowed after passing KeyDown through.
-            movingKeys = movingKeys - event.key
-        }
-        return isMovable
-    }
-
-    private fun release(key: Key): Boolean {
-        val isMoving = key in movingKeys
-        if (isMoving) movingKeys = movingKeys - key
-        return isMoving
-    }
-
-    // Shortcuts pass on: Ctrl with any paging key, and Shift, Alt or Meta with a volume key. verticalScroll only leaves
-    // Page Up and Page Down alone with Ctrl, so passing them on with another modifier would scroll a raw viewport.
-    private fun isShortcut(event: KeyEvent): Boolean {
-        if (event.isCtrlPressed) return true
-        val isPageKey = event.key == Key.PageDown || event.key == Key.PageUp
-        return !isPageKey && (event.isAltPressed || event.isMetaPressed || event.isShiftPressed)
+        keys.clear()
     }
 }
 

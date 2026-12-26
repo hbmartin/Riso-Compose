@@ -12,6 +12,42 @@ permissions:
   contents: read
 
 jobs:
+  docs:
+    name: Check the docs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The gallery links to reference screenshots, whose names change with their previews.
+      - name: Check that linked images exist
+        run: |
+          missing=0
+          while read -r image; do
+            if [[ ! -f "docs/$image" ]]; then
+              echo "::error file=docs/components.md::There is no $image"
+              missing=1
+            fi
+          done < <(grep -oP '(?<=src=")[^"]+' docs/components.md)
+          exit "$missing"
+      # A version that isn't published yet makes everyone who follows the README fail. Maven Central also limits how
+      # often shared runners may ask, which says nothing about the version, so that only warns.
+      - name: Check that the version to install is on Maven Central
+        run: |
+          version="$(grep -oP 'me\.haroldmartin:riso-compose:\K[^"]+' README.md | sort -u)"
+          if [[ ! "$version" =~ ^[0-9A-Za-z.-]+$ ]]; then
+            echo "::error file=README.md::Expected one version of riso-compose to install, but found: ${version//$'\n'/, }"
+            exit 1
+          fi
+          url="https://repo1.maven.org/maven2/me/haroldmartin/riso-compose/$version/riso-compose-$version.pom"
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' --retry 4 --max-time 30 "$url" || true)"
+          case "$status" in
+            200) echo "riso-compose $version is on Maven Central." ;;
+            404)
+              echo "::error file=README.md::riso-compose $version is not on Maven Central. Publish it, or name a published version."
+              exit 1
+              ;;
+            *) echo "::warning file=README.md::Maven Central answered ${status:-nothing}, so riso-compose $version was not checked." ;;
+          esac
   build:
     name: Build, test, lint, and run Detekt
     runs-on: ubuntu-latest

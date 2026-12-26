@@ -30,6 +30,9 @@ showcase app. Use the terms in `GLOSSARY.md`.
   runs the checks without publishing secrets, and then publishes and releases to Maven Central. Release Drafter names
   the draft after the Gradle version (skipping if that tag already exists). The docs site (`pages.yml`) deploys after
   the latest release publishes, or by hand against a published release tag.
+- After a release is on Maven Central, update the version in the README's install snippet and its compatibility table.
+  The README on `main` describes the next version, and CI fails when the install snippet names a version that Maven
+  Central doesn't have.
 - Snapshots: run the "Publish snapshot to Maven Central" workflow (`publish-snapshot.yml`) by hand on `main`. It
   refuses versions without `-SNAPSHOT` and uploads to `https://central.sonatype.com/repository/maven-snapshots/`.
 
@@ -37,9 +40,9 @@ showcase app. Use the terms in `GLOSSARY.md`.
 
 - AGP 9 built-in Kotlin: there is no `org.jetbrains.kotlin.android` plugin, and `gradle.properties` must not opt out
   with `android.builtInKotlin=false` or `android.newDsl=false`.
-- `compileSdk` is 37.1 and `minSdk` is 24 because Compose 1.13.1's AARs require both. A library's manifest doesn't
-  merge its dependencies' manifests, so a lower `minSdk` still builds here but fails in every consumer. Bytecode
-  targets JVM 21.
+- `compileSdk` is 37.1 because Compose 1.13.1's AARs require it. `minSdk` is 26 for `java.time` in the date and time
+  pickers, and 24 is the least Compose allows. A library's manifest doesn't merge its dependencies' manifests, so a
+  `minSdk` below theirs still builds here but fails in every consumer. Bytecode targets JVM 21.
 - `explicitApi()` is strict. detekt's `RedundantVisibilityModifier` is off because it conflicts with this.
 - Dokka must be applied after `com.android.library` (Kotlin/dokka#4415). Configure its source sets with
   `configureEach`, not `named("release")` (Kotlin/dokka#4499).
@@ -54,11 +57,21 @@ showcase app. Use the terms in `GLOSSARY.md`.
 
 ## API conventions
 
+- Name callbacks by what they report: `onCheckedChange` for a control that's on or off, `onClick` for one option of a
+  set, `onSelectionChange` for the whole set, and `onDateChange` and the like for a named value.
+- A pageable component's state implements `RisoPager`, so `RisoPageKeys` works with it. A list reports the range of
+  items it shows, never a page number: numbering pages of uneven rows would mean measuring all of them.
+- Nothing times out, blinks or spins. A message stays until the caller removes it.
+- Inside an extension function or a function with a receiver, a class property loses to a member of the receiver with
+  the same name, without a warning: `length` in `TextFieldBuffer.transformInput()`, or `locale` in an extension of
+  `DateTimeFormatter`. Name the property something else.
+- `docs/components.md` shows the reference screenshots. Add new components to it, to `Demo.kt` in the showcase and to
+  the README's list. CI fails when an image it links to is gone.
 - Every public symbol has KDoc (detekt's `UndocumentedPublic*` rules are on). Document every parameter, and every
   primary constructor property with `@property`.
 - Theme tokens are data classes, so adding a field is a breaking change: note it in the release, and give it a default.
   Control mark sizes belong in `RisoLayoutTokens`.
-- Scrolling containers take a `RisoPaging` parameter and scroll with the internal `pagedVerticalScroll`. Callers get
+- Scrolling containers other than `RisoPagedColumn` take a `RisoPaging` parameter and scroll with the internal `pagedVerticalScroll`. Callers get
   the same behavior from the public `Modifier.risoVerticalScroll`, which only delegates to it.
 - Public state belongs to callers. Components take a value and a change callback; only presentational disclosure
   (`RisoExpandableSection`'s convenience overload) keeps its own state.
@@ -83,8 +96,8 @@ showcase app. Use the terms in `GLOSSARY.md`.
   take those minimums, then shrink together, so focus shows both while any room is left inside the inset. An edge a
   caller draws around a borderless control belongs on a wrapper with padding, so the ring sits inside it, and so does a
   rounded clip, with padding of at least a third of its corner radius so the square ring stays whole.
-- Use `RisoPickerDialog` for a localized text title, bounded panes and optional `RisoPickerAction` values.
-  Dismiss and confirm invoke their own callbacks. The caller owns visibility, selection and scrolling within
+- Use `RisoPickerDialog` for a localized text title, bounded panes and up to three optional `RisoPickerAction` values.
+  Auxiliary, dismiss and confirm invoke their own callbacks. The caller owns visibility, selection and scrolling within
   each pane. Only the title and the buttons can receive unbounded height. Keep placement in `PickerLayout.kt`
   in start-relative pixels. Use `placeRelative` once. Use `RisoDialog` for a custom title, footer or layout.
 - Library string resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.

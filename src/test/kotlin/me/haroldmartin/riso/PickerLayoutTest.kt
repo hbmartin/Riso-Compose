@@ -44,6 +44,17 @@ class PickerLayoutTest {
     }
 
     @Test
+    fun threeActionsShareALineOrAllStack() {
+        val clear = Button(30, 40)
+        val dismiss = Button(40, 56)
+        val confirm = Button(50, 48)
+        val line = layout(clear, dismiss, confirm, width = 136, height = 300)
+        assertEquals(PickerLayout(60, 152, listOf(Position(16, 228), Position(54, 228), Position(102, 228)), 300), line)
+        val stack = layout(clear, dismiss, confirm, width = 135, height = 300)
+        assertEquals(PickerLayout(60, 48, listOf(Position(121, 124), Position(111, 172), Position(101, 236)), 300), stack)
+    }
+
+    @Test
     fun viewportCanBeShorterThanATouchTarget() {
         assertEquals(PickerLayout(60, 48, emptyList(), 124), layout(height = 24))
     }

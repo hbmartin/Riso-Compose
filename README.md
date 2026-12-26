@@ -10,10 +10,14 @@ dependencies {
 }
 ```
 
+That's the latest release. The rest of this page describes the next one, 0.5.0, which isn't published yet.
+For the version you use, pick its tag from the [releases](https://github.com/hbmartin/Riso-Compose/releases) and read
+the README there.
+
 Riso exposes Compose BOM 2026.12.00 (Compose 1.13.1) along with Compose UI, Foundation and Material 3 as API
 dependencies. Gradle resolves an older BOM in your app up to those versions, so use that BOM or a later one.
-Compose 1.13.1 requires `compileSdk` 37.1 or later and `minSdk` 24 or later. With AGP 9, set the minor API level in
-the `compileSdk` block:
+Compose 1.13.1 requires `compileSdk` 37.1 or later. Riso itself requires `minSdk` 26 or later, or 24 up to version
+0.4.0. With AGP 9, set the minor API level in the `compileSdk` block:
 
 ```kotlin
 android {
@@ -23,13 +27,59 @@ android {
         }
     }
     defaultConfig {
-        minSdk = 24
+        minSdk = 26
     }
 }
 ```
 
-Riso is built with AGP 9.5.3, Kotlin 2.5.0 (with the matching Compose compiler plugin), and JVM 21 bytecode (so
-consumers build with JDK 21 or later). If your build fails on a version conflict, compare against those.
+Consumers need JDK 21 or later, and the Compose compiler plugin of their Kotlin version.
+
+| Riso | `minSdk` | `compileSdk` | Compose BOM | AGP | Kotlin |
+|---|---|---|---|---|---|
+| 0.5.0 (next) | 26 | 37.1 | 2026.12.00 | 9.1.0 or later | 2.4.0 or later |
+| 0.2.0 to 0.4.0 | 24 | 37.1 | 2026.12.00 | 9.1.0 or later | 2.4.0 or later |
+
+Riso is built with AGP 9.5.3 and Kotlin 2.5.0. The table's AGP and Kotlin versions are the oldest that built a small app
+with Riso: AGP 9.0.1 is refused by Compose, and Kotlin 2.3.21 can't read Riso's classes.
+
+## Build a screen
+
+```kotlin
+@Composable
+fun TodosScreen(todos: List<Todo>, onDoneChange: (Todo, Boolean) -> Unit, onOpen: (Todo) -> Unit, onAdd: () -> Unit) {
+    val listState = rememberRisoPagedListState()
+    // The device's page buttons turn the page even while nothing has focus.
+    RisoPageKeys(pager = listState)
+    RisoTheme {
+        RisoScaffold(
+            primaryPane = {
+                RisoPagedColumn(items = todos, itemKey = { it.id }, state = listState) { todo ->
+                    RisoListItem(
+                        title = { Text(todo.title) },
+                        onClick = { onOpen(todo) },
+                        leading = {
+                            RisoCheckbox(
+                                checked = todo.isDone,
+                                onCheckedChange = { onDoneChange(todo, it) },
+                                modifier = Modifier.semantics { contentDescription = "Done: ${todo.title}" },
+                            )
+                        },
+                    )
+                }
+            },
+            // The list turns its own pages.
+            scrollPanes = false,
+            topBar = {
+                RisoTopBar(title = "Todos") { RisoButton(onClick = onAdd) { Text("Add") } }
+            },
+        )
+    }
+}
+```
+
+[`TodosExample.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/TodosExample.kt) is the whole app in one file
+to copy from: a filter, a paged list, an editor that validates, a due date dialog, undo, and offline and empty states.
+The showcase app runs it, and its tests check it.
 
 ## Try the component showcase
 
@@ -46,7 +96,8 @@ ADB can install the same APK when the device is connected with USB debugging ena
 adb install -r showcase/build/outputs/apk/debug/showcase-debug.apk
 ```
 
-Open **Riso Compose Showcase** and select a component to try it and see its common states. Use Android's Back action to
+Open **Riso Compose Showcase** and select a component to try it and see its common states. **Example: Todos** at the
+top is a complete app. Use Android's Back action to
 return to the same spot in the catalog. Change Android's theme to see the showcase in light or dark.
 
 ## Principles
@@ -54,7 +105,7 @@ return to the same spot in the catalog. Change Android's theme to see the showca
 - Every state is understandable in black and white. Components draw state with shape, fill and weight, never with an
   accent color.
 - Components draw no ripple, elevation, shadow, or authored transition animation, and dialogs open and close without
-  the platform's window animation. Keyboard and D-pad focus is a static
+  the platform's window animation. The text cursor doesn't blink. Keyboard and D-pad focus is a static
   black and white ring inside the control. Outlined controls inset the ring past the outline. Borderless
   controls use square corners. Selection, disclosure and action rows reserve a ring on each horizontal edge, even
   with filling labels. The gap between the mark and the content shrinks only in a row too short for the touch target
@@ -108,17 +159,43 @@ override the theme when they aren't `null`. The field announces the error either
 
 ## Components
 
+[See what they look like](docs/components.md).
+
 - Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`
 - Selection: `RisoCheckbox`, `RisoCheckboxRow`, `RisoSwitch`, `RisoSwitchRow`, `RisoRadioButton`, `RisoRadioRow`,
-  `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`
-- Forms: `RisoTextField` (backed by `TextFieldState`), `RisoStepper`, `RisoColorChooser`
+  `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`, `RisoSegmentedControl`, `RisoSelectField`
+- Forms: `RisoTextField` and `RisoSecureTextField` (backed by `TextFieldState`), `RisoPinField`, `RisoStepper`,
+  `RisoDatePicker`, `RisoTimePicker`, `RisoColorChooser`
+- Lists: `RisoPagedColumn`, `RisoListItem`
+- Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
-- Glyphs: `RisoGlyph` with `RisoGlyphs.ArrowUp`, `ArrowDown`, `Close`, `Check`, `DisclosureCollapsed`,
-  `DisclosureExpanded`, `Error`, `Ellipsis`
-- Templates: `RisoScaffold`, `RisoDialog`, `RisoPickerDialog`, `RisoAdaptivePaneLayout`
+- Glyphs: `RisoGlyph` with `RisoGlyphs.ArrowUp`, `ArrowDown`, `ArrowBack`, `ArrowForward`, `Close`, `Check`,
+  `DisclosureCollapsed`, `DisclosureExpanded`, `Error`, `Ellipsis`
+- Templates: `RisoScaffold`, `RisoTopBar`, `RisoDialog`, `RisoPickerDialog`, `RisoAdaptivePaneLayout`
+- Interaction: `Modifier.risoClickable`, `Modifier.risoFocusRing` and `Modifier.risoFocusRingPadding` for
+  [your own controls](#your-own-controls), `RisoPageKeys` for the device's page buttons
 - Utilities: `Modifier.risoVerticalScroll` for paging content you scroll yourself, `RisoHideSystemBars()` for
   full-screen dialogs, `RisoPaletteColor.random(except)` for resolving a `RisoColorChoice.Random`,
   `RisoPaletteColor.displayName()` for localized palette color names
+
+### Which selection control to use
+
+| To choose | Use |
+|---|---|
+| Whether a setting is on, right away | `RisoSwitchRow` |
+| Whether an item is included or done, or several of a list | `RisoCheckboxRow`, or `RisoCheckbox` in a `RisoListItem` |
+| What a screen shows, from two to four short choices | `RisoSegmentedControl` |
+| One of a few short choices in a form | `RisoOptionGroup` |
+| One of a few choices that need a line each | `RisoRadioGroup` |
+| One of many, in one line of a form | `RisoSelectField` |
+| A number in a small range | `RisoStepper` |
+
+The callbacks follow one rule. A control with its own on and off reports `onCheckedChange(Boolean)`. One option of a
+set, which only knows it was clicked, reports `onClick()`. A whole set reports `onSelectionChange(option)`. A control
+that holds a value names it: `onValueChange`, `onDateChange`, `onTimeChange`. None of them changes until you pass the
+new value back.
+
+### More about some components
 
 Pass `onClick` to `RisoCard` to make the whole card actionable. It takes the same composable content slot, adds the
 standard touch target and static focus ring, defaults `contentPadding` to at least `RisoTheme.spacing.medium` (unlike
@@ -131,8 +208,9 @@ the scaffold's scroll position, so hoist anything else it must keep.
 
 `RisoScaffold` docks its action at the bottom end, below the panes, so pane content never sits underneath it. Each
 pane stacks its children with `RisoTheme.spacing.extraLarge` (32dp by default) between them, so wrap children in a
-`Column` of your own for tighter groups. It scrolls each pane by default; pass `scrollPanes = false` when a pane scrolls
-itself, for example with a `LazyColumn`. Paging, page buttons and pane scrolling are independent settings:
+`Column` of your own for tighter groups. `topBar` and `bottomBar` take space of their own too, so turning a page
+redraws only the pane. It scrolls each pane by default; pass `scrollPanes = false` when a pane scrolls itself, for
+example with a `RisoPagedColumn`. Paging, page buttons and pane scrolling are independent settings:
 
 ```kotlin
 // Page keys and snapping, without the page buttons.
@@ -141,8 +219,11 @@ RisoScaffold(primaryPane = { Settings() }, pageButtons = false)
 // Compose's standard keys and flings. The page buttons still appear, and each moves one page without snapping.
 RisoScaffold(primaryPane = { Settings() }, paging = RisoPaging.Disabled)
 
-// The pane scrolls itself, so paging and pageButtons have no effect. A lazy list doesn't page.
-RisoScaffold(primaryPane = { LazyColumn { items(rows) { row -> RowItem(row) } } }, scrollPanes = false)
+// The pane scrolls itself, so the scaffold's paging and pageButtons have no effect.
+RisoScaffold(
+    primaryPane = { RisoPagedColumn(items = rows, itemKey = { it.id }) { row -> RowItem(row) } },
+    scrollPanes = false,
+)
 ```
 
 Pass both `pageButtons = false` and `paging = RisoPaging.Disabled` for plain Compose scrolling (still without
@@ -175,34 +256,33 @@ RisoDialog(onDismissRequest = onDismiss) {
 }
 ```
 
-`RisoPickerDialog` renders a localized title and up to two `RisoPickerAction` buttons. Dismiss comes
-first, then the emphasized confirm button. The buttons stack when their labels need more room. A button
-calls its own callback. Back and outside taps call `onDismissRequest`. In every case the caller decides
-when to close the picker.
+`RisoPickerDialog` renders a localized title and up to three `RisoPickerAction` buttons. An auxiliary one, such as
+"Clear", comes first, then dismiss, then the emphasized confirm button. The buttons stack when their labels need
+more room. A button calls its own callback. Back and outside taps call `onDismissRequest`. In every case the caller
+decides when to close the picker.
 
 The picker fixes the pane area's height and passes bounded constraints to each pane, so don't give a pane an
-explicit height of its own. Give it its own scrolling content: `Modifier.risoVerticalScroll` pages a form like the
-rest of Riso, while a lazy list scrolls continuously, because lazy lists don't page. The picker's `paging` covers only
-its body. The picker reserves at
-least one touch target of height for the panes. If the title, panes, buttons and padding exceed the
-available height, the whole body scrolls so every section is reachable. `Auto` uses the available pane area.
+explicit height of its own. Give it its own scrolling content: `RisoPagedColumn` for a list, or
+`Modifier.risoVerticalScroll` for a form. `RisoDatePicker` and `RisoTimePicker` scroll on their own. The picker's
+`paging` covers only its body. The picker reserves at least one touch target of height for the panes, or
+`minimumPaneHeight` if that's more. If the title, panes, buttons and padding exceed the available height, the whole
+body scrolls so every section is reachable. `Auto` uses the available pane area.
 
 ```kotlin
 RisoPickerDialog(
     onDismissRequest = onCancel,
     title = "Calendars",
     primaryPane = {
-        LazyColumn {
-            items(calendars, key = { it.id }) { calendar ->
-                RisoCheckboxRow(
-                    checked = calendar.id in draft,
-                    onCheckedChange = { checked -> setSelected(calendar.id, checked) },
-                ) { Text(calendar.name) }
-            }
+        RisoPagedColumn(items = calendars, itemKey = { it.id }) { calendar ->
+            RisoCheckboxRow(
+                checked = calendar.id in draft,
+                onCheckedChange = { checked -> setSelected(calendar.id, checked) },
+            ) { Text(calendar.name) }
         }
     },
     dismiss = RisoPickerAction("Cancel", onCancel),
     confirm = RisoPickerAction("Done", onConfirm, enabled = draft.isNotEmpty()),
+    minimumPaneHeight = 144.dp,
 )
 ```
 
@@ -216,7 +296,8 @@ grayscale, so on a monochrome e-ink display only the spoken names tell them apar
 ## Paging
 
 An e-ink display redraws slowly and ghosts during continuous scrolling, so Riso's scrolling containers move by pages:
-the scaffold's panes, the picker body, `RisoColorChooser` and `RisoOptionGroup`. Each takes a `paging` parameter.
+the scaffold's panes, the picker body, `RisoColorChooser`, `RisoOptionGroup` and the date and time pickers. Each takes
+a `paging` parameter. For a list, see [Lists](#lists).
 
 - Page Up and Page Down, and the volume keys, move one page while focus is inside. A volume key goes to the system as
   usual when the content can't move that way.
@@ -242,7 +323,7 @@ To page content you scroll yourself, such as a form in a picker pane or a scaffo
 use `Modifier.risoVerticalScroll` in place of `verticalScroll`. Like `verticalScroll`, it requires a bounded height:
 pass `scrollPanes = false` in `RisoScaffold`, or give a nested scroll an explicit bounded height. It takes the same
 `paging` settings and draws no overscroll effect. Inside another paged scroll, a paging key that can't move the inner
-content moves the enclosing one. Lazy lists don't page: a `LazyColumn` keeps Compose's standard scrolling.
+content moves the enclosing one.
 
 ```kotlin
 Column(Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState())) {
@@ -251,6 +332,55 @@ Column(Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState())) {
     }
 }
 ```
+
+### Lists
+
+A `LazyColumn` keeps Compose's standard scrolling. `RisoPagedColumn` is a lazy list that pages: it shows as many whole
+rows as fit, and turning the page replaces them all.
+
+- It composes and measures only the page it shows and the one it turns to, so thousands of rows of different heights
+  are fine.
+- Rows added or removed above the page don't move it. When the row at its top goes away, the next one takes its place.
+  To go to a row you've just added, call `showItem(index)`.
+- `RisoPagedListState` reports the rows on the page rather than a page number, which a list of uneven rows would have to
+  measure entirely to know: `state.position?.run { "${firstIndex + 1}–${lastIndex + 1} of $itemCount" }`.
+- Swiping sideways on a row is up to you. The list only takes vertical drags.
+
+### Page buttons
+
+Android sends a key to the focused element, so after a tap on the screen a device's page buttons reach nothing. Add
+`RisoPageKeys` to a screen to turn pages with them, and with Page Up, Page Down and the volume keys, whenever nothing
+else uses the key. It works for a list and for a scaffold's pane:
+
+```kotlin
+val paging = rememberRisoScaffoldPagingState()
+RisoPageKeys(pager = paging.primary)
+RisoScaffold(
+    primaryPane = { Article() },
+    pagingState = paging,
+    bottomBar = { paging.primary.page?.let { page -> Text("Page ${page.number} of ${page.total}") } },
+    // For example, ask the device for a full refresh.
+    onPageTurn = { turn -> if (turn.currentPage % 5 == 0) refreshDisplay() },
+)
+```
+
+## Your own controls
+
+`Modifier.risoClickable` gives a control of your own Riso's behavior: no ripple, and a static focus ring inside its
+bounds. Apply it before any `clip`, which would shrink the touch target. With an outline, pass its shape so the ring
+sits inside it. Without one, make room for the ring with `risoFocusRingPadding`.
+
+```kotlin
+val shape = RisoTheme.shapes.control
+Box(
+    Modifier
+        .risoClickable(role = Role.Button, outline = shape, onClick = onClick)
+        .border(RisoTheme.borders.standard, RisoTheme.colors.outline, shape)
+        .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+)
+```
+
+Use `Modifier.risoFocusRing` for a control that handles its own input, for example with `draggable`.
 
 The vocabulary used throughout the API is defined in [GLOSSARY.md](GLOSSARY.md). API docs for the latest release
 are published at <https://hbmartin.github.io/Riso-Compose/>.

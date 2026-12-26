@@ -18,4 +18,13 @@
     <string name="riso_increase_named">Увеличить: %1$s</string>
     <string name="riso_previous_page">Предыдущая страница</string>
     <string name="riso_next_page">Следующая страница</string>
+    <string name="riso_back">Назад</string>
+    <string name="riso_undo">Отменить</string>
+    <string name="riso_dismiss">Закрыть</string>
+    <string name="riso_loading">Загрузка…</string>
+    <string name="riso_previous_month">Предыдущий месяц</string>
+    <string name="riso_next_month">Следующий месяц</string>
+    <string name="riso_today_named">%1$s, сегодня</string>
+    <string name="riso_hour">Часы</string>
+    <string name="riso_minute">Минуты</string>
 </resources>

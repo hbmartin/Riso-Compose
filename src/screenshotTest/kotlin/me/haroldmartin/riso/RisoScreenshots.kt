@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import java.time.LocalDate
+import java.time.LocalTime
 
 // Every screenshot renders left to right and right to left, at the default font scale and at twice that.
 @Preview(name = "ltr", showBackground = true, widthDp = 400)
@@ -64,7 +67,9 @@ private fun Selections() = Gallery {
     RisoCheckboxRow(checked = false, onCheckedChange = {}, enabled = false) { Text("Disabled") }
     RisoSwitchRow(checked = true, onCheckedChange = {}) { Text("On") }
     RisoSwitchRow(checked = false, onCheckedChange = {}) { Text("Off") }
-    RisoRadioGroup(options = listOf("One", "Two"), selected = "One", onSelectionChange = {}) { Text(it) }
+    RisoRadioGroup(options = listOf("One", "Two"), selected = "One", onSelectionChange = {}, label = "Pick one") {
+        Text(it)
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
         verticalAlignment = Alignment.CenterVertically,
@@ -103,6 +108,173 @@ private fun TextFields() = Gallery {
         supportingText = "Add the survival counts",
     )
     RisoTextField(state = rememberTextFieldState("B3/S23"), label = "Rule", enabled = false)
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun TextFieldSlots() = Gallery {
+    RisoTextField(state = rememberTextFieldState(), label = "Item", placeholder = "Milk, eggs, bread")
+    RisoTextField(
+        state = rememberTextFieldState("4.50"),
+        label = "Price",
+        isError = true,
+        supportingText = "Enter whole dollars",
+        leading = { Text("$") },
+        trailing = { Text("each") },
+    )
+    RisoTextField(
+        state = rememberTextFieldState("Groceries"),
+        label = "List",
+        leading = { RisoGlyph(glyph = RisoGlyphs.Check) },
+        trailing = { RisoLink(text = "Clear", onClick = {}) },
+    )
+    RisoSecureTextField(state = rememberTextFieldState("hunter2"), label = "Password")
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun SegmentedControls() = Gallery {
+    RisoSegmentedControl(
+        options = listOf("All", "Open", "Done"),
+        selected = "Open",
+        onSelectionChange = {},
+        label = "Show",
+    ) { it }
+    RisoSegmentedControl(options = listOf("Day", "Week"), selected = "Day", onSelectionChange = {}, enabled = false) {
+        it
+    }
+    RisoSegmentedControl(
+        options = listOf("Newest first", "Oldest first", "By name"),
+        selected = "Newest first",
+        onSelectionChange = {},
+        label = "Sort",
+    ) { it }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun SelectFields() = Gallery {
+    RisoSelectField(
+        options = listOf("Never", "Every day"),
+        selected = "Every day",
+        onSelectionChange = {},
+        label = "Repeat",
+    ) { it }
+    RisoSelectField(
+        options = listOf("Home", "Work"),
+        selected = null,
+        onSelectionChange = {},
+        label = "List",
+        placeholder = "Choose a list",
+        isError = true,
+        supportingText = "Every task needs a list",
+    ) { it }
+    RisoSelectField(
+        options = listOf("Home", "Work"),
+        selected = "Work",
+        onSelectionChange = {},
+        label = "List",
+        enabled = false,
+    ) { it }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun ListItems() = Gallery {
+    RisoListItem(
+        title = { Text("Return the library books") },
+        onClick = {},
+        supporting = { Text("Today") },
+        leading = { RisoCheckbox(checked = false, onCheckedChange = {}) },
+        trailing = {
+            RisoIconButton(onClick = {}, contentDescription = "Delete") { RisoGlyph(glyph = RisoGlyphs.Close) }
+        },
+    )
+    RisoListItem(
+        title = { Text("Plan the trip to the mountains with everyone") },
+        onClick = {},
+        leading = { RisoCheckbox(checked = true, onCheckedChange = {}) },
+    )
+    RisoListItem(title = { Text("Storage") }, supporting = { Text("12 GB of 64 GB used") })
+    RisoListItem(title = { Text("Sync") }, onClick = {}, enabled = false, supporting = { Text("Offline") })
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Bars() = Gallery {
+    RisoTopBar(title = "Groceries", onBack = {}) {
+        RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphs.Close) }
+    }
+    RisoTopBar(title = "Settings")
+    RisoBanner(message = "You're offline. Changes sync when you're back.", glyph = RisoGlyphs.Error) {
+        RisoButton(onClick = {}) { Text("Try again") }
+    }
+    RisoBanner(message = "Synced")
+    RisoUndoBar(message = "Task deleted", onUndo = {}, onDismiss = {})
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun States() = Gallery {
+    RisoEmptyState(
+        message = "Nothing due today",
+        modifier = Modifier.height(280.dp),
+        supporting = "Tasks with a due date show up here",
+        glyph = RisoGlyphs.Check,
+    ) { RisoButton(onClick = {}) { Text("Add a task") } }
+    RisoLoadingState(modifier = Modifier.height(160.dp), supporting = "120 of 400")
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun DatePicker() = Gallery {
+    RisoDatePicker(
+        date = LocalDate.of(2026, 9, 10),
+        onDateChange = {},
+        today = LocalDate.of(2026, 9, 24),
+        minDate = LocalDate.of(2026, 9, 7),
+    )
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun TimePickers() = Gallery {
+    RisoTimePicker(time = LocalTime.of(14, 35), onTimeChange = {}, is24Hour = false)
+    RisoTimePicker(time = LocalTime.of(14, 32), onTimeChange = {}, is24Hour = true)
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun PinFields() = Gallery {
+    RisoPinField(state = TextFieldState("12"), label = "PIN", supportingText = "4 digits")
+    RisoPinField(state = TextFieldState("123456"), length = 6, isRevealed = true, label = "Code")
+    RisoPinField(state = TextFieldState("1234"), label = "PIN", isError = true, supportingText = "Wrong PIN")
+    RisoPinField(state = TextFieldState("12"), enabled = false, label = "PIN")
+}
+
+// Rows of different heights: a page ends after the last one that fits, and the buttons keep their own space.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun PagedColumn() = Gallery {
+    RisoPagedColumn(
+        items = (1..12).toList(),
+        itemKey = { it },
+        modifier = Modifier.height(320.dp),
+    ) { item ->
+        RisoCheckboxRow(checked = item == 1, onCheckedChange = {}) {
+            Text(if (item == 2) "Item 2 has a longer title that wraps onto a second line" else "Item $item")
+        }
+    }
 }
 
 @PreviewTest

@@ -1,0 +1,248 @@
+package me.haroldmartin.riso
+
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
+
+@RunWith(AndroidJUnit4::class)
+class RisoDatePickerTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private var date by mutableStateOf<LocalDate?>(LocalDate.of(2026, 12, 10))
+    private val today = LocalDate.of(2026, 12, 24)
+
+    @Test
+    fun aMonthAlwaysTakesSixWeeks() {
+        for (month in 1..12) {
+            for (firstDay in DayOfWeek.entries) {
+                val shown = YearMonth.of(2026, month)
+                val days = monthGrid(month = shown, firstDayOfWeek = firstDay)
+                assertEquals(42, days.size)
+                assertEquals((1..shown.lengthOfMonth()).map(shown::atDay), days.filterNotNull())
+                days.forEachIndexed { index, day ->
+                    if (day != null) assertEquals(firstDay.plus(index.toLong()), day.dayOfWeek)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun oneTapChoosesADay() {
+        setContent()
+        val chosen = composeRule.onNodeWithContentDescription("Thursday, December 10, 2026")
+        chosen.assertIsSelected()
+        composeRule.onNodeWithContentDescription("Thursday, December 24, 2026, today").assertIsNotSelected()
+
+        composeRule.onNodeWithText("31").performClick()
+
+        assertEquals(LocalDate.of(2026, 12, 31), date)
+        chosen.assertIsNotSelected()
+        composeRule.onNodeWithContentDescription("Thursday, December 31, 2026").assertIsSelected()
+    }
+
+    @Test
+    fun monthsTurnWithoutMovingAnything() {
+        val fontScale = mutableStateOf(1f)
+        setContent(fontScale = { fontScale.value })
+        for (scale in listOf(1f, 2f)) {
+            fontScale.value = scale
+            composeRule.waitForIdle()
+            val height = pickerHeight()
+            val next = composeRule.onNodeWithContentDescription("Next month")
+            val nextBounds = next.getUnclippedBoundsInRoot()
+            repeat(14) {
+                next.performClick()
+                assertEquals(height, pickerHeight())
+                assertEquals(nextBounds, next.getUnclippedBoundsInRoot())
+            }
+            repeat(14) { composeRule.onNodeWithContentDescription("Previous month").performClick() }
+            composeRule.onNodeWithText("December 2026").assertIsDisplayed()
+        }
+        assertEquals(LocalDate.of(2026, 12, 10), date)
+    }
+
+    @Test
+    fun limitsStopTheMonthsAndTheDays() {
+        setContent(minDate = LocalDate.of(2026, 12, 10), maxDate = LocalDate.of(2027, 1, 5))
+        composeRule.onNodeWithContentDescription("Previous month").assertIsNotEnabled()
+        composeRule.onNodeWithText("9").assertIsNotEnabled().performClick()
+        assertEquals(LocalDate.of(2026, 12, 10), date)
+        composeRule.onNodeWithText("10").assertIsEnabled()
+
+        composeRule.onNodeWithContentDescription("Next month").performClick()
+
+        composeRule.onNodeWithText("January 2027").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Next month").assertIsNotEnabled()
+        composeRule.onNodeWithText("6").assertIsNotEnabled()
+        composeRule.onNodeWithText("5").performClick()
+        assertEquals(LocalDate.of(2027, 1, 5), date)
+    }
+
+    @Test
+    fun theMonthFollowsTheDateAndSurvivesRecreation() {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { Picker() }
+        composeRule.onNodeWithContentDescription("Previous month").performClick()
+        composeRule.onNodeWithText("November 2026").assertIsDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("November 2026").assertIsDisplayed()
+
+        date = LocalDate.of(2027, 3, 1)
+        composeRule.onNodeWithText("March 2027").assertIsDisplayed()
+
+        date = null
+        composeRule.onNodeWithText("December 2026").assertIsDisplayed()
+    }
+
+    @Test
+    fun theCallerCanOwnTheMonth() {
+        var month by mutableStateOf(YearMonth.of(2026, 2))
+        composeRule.setContent {
+            RisoTheme {
+                RisoDatePicker(
+                    date = date,
+                    onDateChange = { date = it },
+                    month = month,
+                    onMonthChange = { month = it },
+                )
+            }
+        }
+        composeRule.onNodeWithText("February 2026").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Next month").performClick()
+        assertEquals(YearMonth.of(2026, 3), month)
+    }
+
+    @Test
+    @Config(qualifiers = "de-rDE")
+    fun theWeekAndNamesFollowTheLanguage() {
+        setContent()
+        composeRule.onNodeWithText("Dezember 2026").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Donnerstag, 24. Dezember 2026, heute").assertIsDisplayed()
+        val monday = composeRule.onNodeWithContentDescription("Montag").assertHasNoClickAction()
+        val sunday = composeRule.onNodeWithContentDescription("Sonntag")
+        assertTrue(monday.getUnclippedBoundsInRoot().left < sunday.getUnclippedBoundsInRoot().left)
+    }
+
+    @Test
+    fun daysAreBigEnoughToTouch() {
+        setContent()
+        val day = composeRule.onNodeWithText("15").getUnclippedBoundsInRoot()
+        assertTrue(day.height >= 48.dp)
+        assertEquals(320f / 7, day.width.value, 1f)
+    }
+
+    // In less height than it needs, the last week is a page away instead of out of reach.
+    @Test
+    fun aShortSpaceScrolls() {
+        setContent(modifier = Modifier.height(200.dp))
+        composeRule.onNodeWithText("31").performScrollTo().performClick()
+        assertEquals(LocalDate.of(2026, 12, 31), date)
+    }
+
+    @Test
+    fun aDialogKeepsADraftUntilItsConfirmed() {
+        var isOpen by mutableStateOf(true)
+        date = null
+        composeRule.setContent {
+            RisoTheme {
+                if (isOpen) {
+                    var draft by rememberSaveable { mutableStateOf(date) }
+                    RisoPickerDialog(
+                        onDismissRequest = { isOpen = false },
+                        title = "Due date",
+                        primaryPane = {
+                            RisoDatePicker(date = draft, onDateChange = { draft = it }, today = today)
+                        },
+                        dismiss = RisoPickerAction(label = "Cancel", onClick = { isOpen = false }),
+                        confirm = RisoPickerAction(
+                            label = "Set",
+                            onClick = {
+                                date = draft
+                                isOpen = false
+                            },
+                            enabled = draft != null,
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("Set").assertIsNotEnabled()
+        composeRule.onNodeWithText("3").performScrollTo().performClick()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.runOnIdle { assertNull(date) }
+
+        isOpen = true
+        composeRule.onNodeWithText("4").performScrollTo().performClick()
+        composeRule.onNodeWithText("Set").performClick()
+        composeRule.runOnIdle { assertEquals(LocalDate.of(2026, 12, 4), date) }
+    }
+
+    private fun pickerHeight() = composeRule.onNodeWithTag("picker").getUnclippedBoundsInRoot().height
+
+    @Composable
+    private fun Picker(modifier: Modifier = Modifier, minDate: LocalDate? = null, maxDate: LocalDate? = null) {
+        RisoTheme {
+            RisoDatePicker(
+                date = date,
+                onDateChange = { date = it },
+                modifier = modifier.width(320.dp).testTag("picker"),
+                today = today,
+                minDate = minDate,
+                maxDate = maxDate,
+            )
+        }
+    }
+
+    private fun setContent(
+        modifier: Modifier = Modifier,
+        minDate: LocalDate? = null,
+        maxDate: LocalDate? = null,
+        fontScale: () -> Float = { 1f },
+    ) {
+        composeRule.setContent {
+            val density = Density(density = LocalDensity.current.density, fontScale = fontScale())
+            CompositionLocalProvider(LocalDensity provides density) {
+                Picker(modifier = modifier, minDate = minDate, maxDate = maxDate)
+            }
+        }
+    }
+}

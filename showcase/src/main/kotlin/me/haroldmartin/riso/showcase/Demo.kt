@@ -3,7 +3,13 @@ package me.haroldmartin.riso.showcase
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 
-internal enum class Demo(val title: String, val content: @Composable ColumnScope.() -> Unit) {
+// The content gets a callback that leaves the demo. A full-screen demo draws its own title and scaffold.
+internal enum class Demo(
+    val title: String,
+    val content: @Composable ColumnScope.(onBack: () -> Unit) -> Unit,
+    val isFullScreen: Boolean = false,
+) {
+    Todos("Example: Todos", { onBack -> TodosExample(onClose = onBack) }, isFullScreen = true),
     Button("RisoButton", { ButtonDemo() }),
     IconButton("RisoIconButton", { IconButtonDemo() }),
     FloatingActionButton("RisoFloatingActionButton", { FloatingActionButtonDemo() }),
@@ -18,9 +24,18 @@ internal enum class Demo(val title: String, val content: @Composable ColumnScope
     RadioGroup("RisoRadioGroup", { RadioGroupDemo() }),
     ChoiceButton("RisoChoiceButton", { ChoiceButtonDemo() }),
     OptionGroup("RisoOptionGroup", { OptionGroupDemo() }),
+    SegmentedControl("RisoSegmentedControl", { SegmentedControlDemo() }),
+    SelectField("RisoSelectField", { SelectFieldDemo() }),
     TextField("RisoTextField", { TextFieldDemo() }),
+    SecureTextField("RisoSecureTextField", { SecureTextFieldDemo() }),
+    PinField("RisoPinField", { PinFieldDemo() }),
+    DatePicker("RisoDatePicker", { DatePickerDemo() }),
+    TimePicker("RisoTimePicker", { TimePickerDemo() }),
     Stepper("RisoStepper", { StepperDemo() }),
     ColorChooser("RisoColorChooser", { ColorChooserDemo() }),
+    ListItem("RisoListItem", { ListItemDemo() }),
+    PagedColumn("RisoPagedColumn", { PagedColumnDemo() }),
+    PageKeys("RisoPageKeys", { PageKeysDemo() }),
     Surface("RisoSurface", { SurfaceDemo() }),
     Card("RisoCard", { CardDemo() }),
     Disclosure("RisoDisclosure", { DisclosureDemo() }),
@@ -29,8 +44,15 @@ internal enum class Demo(val title: String, val content: @Composable ColumnScope
     Glyph("RisoGlyph", { GlyphDemo() }),
     Scaffold("RisoScaffold", { ScaffoldDemo() }),
     AdaptivePaneLayout("RisoAdaptivePaneLayout", { AdaptivePaneLayoutDemo() }),
+    TopBar("RisoTopBar", { TopBarDemo() }),
+    Banner("RisoBanner", { BannerDemo() }),
+    UndoBar("RisoUndoBar", { UndoBarDemo() }),
+    EmptyState("RisoEmptyState", { EmptyStateDemo() }),
+    LoadingState("RisoLoadingState", { LoadingStateDemo() }),
     Dialog("RisoDialog", { DialogDemo() }),
     PickerDialog("RisoPickerDialog", { PickerDialogDemo() }),
+    Clickable("risoClickable", { ClickableDemo() }),
+    FocusRing("risoFocusRing", { FocusRingDemo() }),
     VerticalScroll("risoVerticalScroll", { VerticalScrollDemo() }),
     HideSystemBars("RisoHideSystemBars", { HideSystemBarsDemo() }),
 }

@@ -52,14 +52,15 @@ private val CIRCULAR_GLYPH_HEIGHT_FACTOR = SQRT_TWO - 1f
 
 // The least height a control takes, the heights of one line of text and of two, what each further line adds to them,
 // and the fixed slot width of an optional circular glyph (which stays glyphDiameter wide even when height-constrained
-// and draws its circle centered inside that slot). The glyph sits at the control's end. maxLines is the most lines of
-// text the control can show at a time.
+// and draws its circle centered inside that slot). The glyph sits at the control's end, and with hasStartGlyph there is
+// one at the start too. maxLines is the most lines of text the control can show at a time.
 internal data class PercentageSideClearance(
     val minimumHeight: Dp,
     val lineHeight: Dp,
     val twoLineHeight: Dp = lineHeight * 2,
     val addedLineHeight: Dp = twoLineHeight - lineHeight,
     val glyphDiameter: Dp = 0.dp,
+    val hasStartGlyph: Boolean = false,
     val maxLines: Int = Int.MAX_VALUE,
 )
 
@@ -334,7 +335,7 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
                 layoutDirection = layoutDirection,
                 box = box,
                 content = content,
-                maxLines = spec.maxLines,
+                spec = spec,
             ),
         )
         val widthCap = if (maxWidth != Constraints.Infinity) {
@@ -392,57 +393,53 @@ private class RingClearancePaddingNode(initial: RingClearancePaddingElement) :
             )
         }
 
-        // The glyph only comes near the corners at the control's end, where height capping adds horizontal endInset
-        // inside its slot. Lines of text fit beside a tall glyph without making the box any taller, and they reach
-        // toward any cut at the control's start. So unless the control never shows a second line, a cut at the start
-        // keeps room for the whole lines (up to maxLines) that are no taller than the glyph's equivalent rectangle is
-        // without the endInset, which text doesn't have. Room for part of a line would narrow the text without clearing
-        // any more of it. Rounded shapes intentionally check only end corners.
+        // A glyph only comes near the corners at its own end, where height capping adds horizontal endInset inside its
+        // slot. Lines of text fit beside a tall glyph without making the box any taller, and they reach toward any cut
+        // at the control's start. So unless the control never shows a second line, a cut at the start keeps room for
+        // the whole lines (up to maxLines) that are no taller than the glyph's equivalent rectangle is without the
+        // endInset, which text doesn't have. Room for part of a line would narrow the text without clearing any more
+        // of it. Rounded shapes intentionally check only the corners beside a glyph.
         fun RingClearancePaddingElement.glyphClearancePx(
             density: Density,
             layoutDirection: LayoutDirection,
             box: WrappedBox,
             content: ClearanceHeights,
-            maxLines: Int,
+            spec: PercentageSideClearance,
         ): Int {
             val glyph = content.glyph
             val bound = box.height.takeIf { it.isFinite() && it > 0f }
             if (glyph == null || bound == null) return 0
-            val endCorner = sideCornerPx(
+
+            fun cornerPx(isEnd: Boolean): Float = sideCornerPx(
                 shape = shape,
                 layoutDirection = layoutDirection,
-                isEnd = true,
+                isEnd = isEnd,
                 density = density,
                 bound = bound,
             )
+
+            val endCorner = cornerPx(isEnd = true)
+            val startCorner = cornerPx(isEnd = false)
             return if (shape is RoundedCornerShape || shape is AbsoluteRoundedCornerShape) {
-                roundedGlyphClearancePx(density = density, corner = endCorner, bound = bound, glyph = glyph)
+                val corner = if (spec.hasStartGlyph) maxOf(a = endCorner, b = startCorner) else endCorner
+                roundedGlyphClearancePx(density = density, corner = corner, bound = bound, glyph = glyph)
             } else {
-                val endClearance = diagonalClearancePx(
-                    density = density,
-                    corner = endCorner,
-                    box = box,
-                    height = glyph.equivalentHeight,
-                )
-                val startLines = content.linesWithin(limit = glyph.uninsetHeight, maxLines = maxLines)
-                if (startLines > 0f) {
-                    val startCorner = sideCornerPx(
-                        shape = shape,
-                        layoutDirection = layoutDirection,
-                        isEnd = false,
+                val startLines = content.linesWithin(limit = glyph.uninsetHeight, maxLines = spec.maxLines)
+                val startGlyph = if (spec.hasStartGlyph) glyph.equivalentHeight else 0f
+                val startHeight = maxOf(a = startLines, b = startGlyph)
+                maxOf(
+                    a = diagonalClearancePx(
                         density = density,
-                        bound = bound,
-                    )
-                    val startClearance = diagonalClearancePx(
-                        density = density,
-                        corner = startCorner,
+                        corner = endCorner,
                         box = box,
-                        height = startLines,
-                    )
-                    maxOf(a = endClearance, b = startClearance)
-                } else {
-                    endClearance
-                }
+                        height = glyph.equivalentHeight,
+                    ),
+                    b = if (startHeight > 0f) {
+                        diagonalClearancePx(density = density, corner = startCorner, box = box, height = startHeight)
+                    } else {
+                        0
+                    },
+                )
             }
         }
 

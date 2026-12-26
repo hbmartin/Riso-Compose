@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         applicationId = "me.haroldmartin.riso.showcase"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = rootProject.version.toString()
@@ -50,6 +50,7 @@ kotlin {
 dependencies {
     implementation(project(":"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
 
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.junit)
