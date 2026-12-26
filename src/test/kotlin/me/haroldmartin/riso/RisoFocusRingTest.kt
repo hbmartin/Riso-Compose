@@ -2,6 +2,7 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
@@ -520,6 +522,39 @@ class RisoFocusRingTest {
             val pixel = diagonal[index]
             val chroma = maxOf(abs(pixel.red - pixel.green), abs(pixel.green - pixel.blue))
             assertTrue("red surface bled into black/white seam at index $index: $pixel", chroma < 0.05f)
+        }
+    }
+
+    @Test
+    fun publicRingFollowsAFocusTargetOfTheCallersOwn() {
+        assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
+            Text(
+                text = "Drag me",
+                modifier = focusModifier.risoFocusRing().focusable().risoFocusRingPadding(),
+            )
+        }
+    }
+
+    @Test
+    fun publicRingSitsInsideAnOutlineOfTheCallersOwn() {
+        assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
+            Box(
+                modifier = focusModifier
+                    .risoFocusRing(outline = RisoTheme.shapes.control)
+                    .focusable()
+                    .border(RisoTheme.borders.strong, RisoTheme.colors.outline, RisoTheme.shapes.control)
+                    .size(80.dp),
+            )
+        }
+    }
+
+    // The focused element is often inside the control, as with a text field, rather than on the same modifier chain.
+    @Test
+    fun publicRingFollowsAFocusTargetInsideTheControl() {
+        assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
+            Box(modifier = focusModifier.semantics(mergeDescendants = true) {}.risoFocusRing().size(80.dp)) {
+                Box(modifier = Modifier.fillMaxSize().focusable())
+            }
         }
     }
 

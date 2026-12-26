@@ -12,6 +12,15 @@ public final class me/haroldmartin/riso/DisclosureKt {
 	public static final fun RisoExpandableSection (ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
+public final class me/haroldmartin/riso/FocusRingKt {
+	public static final fun risoFocusRing-6a0pyJM (Landroidx/compose/ui/Modifier;Landroidx/compose/ui/graphics/Shape;FLandroidx/compose/runtime/Composer;II)Landroidx/compose/ui/Modifier;
+}
+
+public final class me/haroldmartin/riso/InteractionKt {
+	public static final fun risoClickable-XhJ9JRk (Landroidx/compose/ui/Modifier;ZLandroidx/compose/ui/semantics/Role;Ljava/lang/String;Landroidx/compose/ui/graphics/Shape;FLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Landroidx/compose/ui/Modifier;
+	public static final fun risoFocusRingPadding (Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;I)Landroidx/compose/ui/Modifier;
+}
+
 public final class me/haroldmartin/riso/OptionsKt {
 	public static final fun RisoChoiceButton (ZLkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 	public static final fun RisoOptionGroup (Ljava/util/List;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLjava/lang/String;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
