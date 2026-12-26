@@ -397,6 +397,39 @@ class RisoPagedColumnTest {
         }
     }
 
+    // The first and last page have nothing to uncover on one side. Pulling that way does nothing, but turning around in
+    // the same gesture starts a swipe from there.
+    @Test
+    fun followFingerFollowsAFingerThatTurnsAround() {
+        showRows(heights = List(2) { 60 }, swipeMode = RisoPageSwipeMode.FollowFinger)
+        val list = composeRule.onNodeWithTag("list")
+        val top = row(0).fetchSemanticsNode().positionInRoot.y
+
+        list.performTouchInput {
+            down(Offset(center.x, 30f))
+            repeat(3) { moveBy(Offset(0f, 20f), delayMillis = 50) }
+            repeat(2) { moveBy(Offset(0f, -20f), delayMillis = 50) }
+        }
+        assertTrue(row(0).fetchSemanticsNode().positionInRoot.y < top)
+        list.performTouchInput {
+            repeat(3) { moveBy(Offset(0f, -20f), delayMillis = 50) }
+            up()
+        }
+        assertShown(1)
+
+        list.performTouchInput {
+            down(Offset(center.x, 70f))
+            repeat(3) { moveBy(Offset(0f, -20f), delayMillis = 50) }
+            repeat(2) { moveBy(Offset(0f, 20f), delayMillis = 50) }
+        }
+        assertTrue(row(1).fetchSemanticsNode().positionInRoot.y > top)
+        list.performTouchInput {
+            repeat(3) { moveBy(Offset(0f, 20f), delayMillis = 50) }
+            up()
+        }
+        assertShown(0)
+    }
+
     @Test
     fun followFingerMovesTheRowsAndCancellingReturnsThem() {
         showRows(heights = List(3) { 80 }, swipeMode = RisoPageSwipeMode.FollowFinger)
