@@ -198,12 +198,125 @@ public final class me/haroldmartin/riso/RisoLayoutTokens {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class me/haroldmartin/riso/RisoListPosition {
+	public static final field $stable I
+	public fun <init> (IIIZZ)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun copy (IIIZZ)Lme/haroldmartin/riso/RisoListPosition;
+	public static synthetic fun copy$default (Lme/haroldmartin/riso/RisoListPosition;IIIZZILjava/lang/Object;)Lme/haroldmartin/riso/RisoListPosition;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFirstIndex ()I
+	public final fun getHasNext ()Z
+	public final fun getHasPrevious ()Z
+	public final fun getItemCount ()I
+	public final fun getLastIndex ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class me/haroldmartin/riso/RisoMarkPosition : java/lang/Enum {
 	public static final field End Lme/haroldmartin/riso/RisoMarkPosition;
 	public static final field Start Lme/haroldmartin/riso/RisoMarkPosition;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lme/haroldmartin/riso/RisoMarkPosition;
 	public static fun values ()[Lme/haroldmartin/riso/RisoMarkPosition;
+}
+
+public final class me/haroldmartin/riso/RisoPageInfo {
+	public static final field $stable I
+	public fun <init> (IIZZ)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun copy (IIZZ)Lme/haroldmartin/riso/RisoPageInfo;
+	public static synthetic fun copy$default (Lme/haroldmartin/riso/RisoPageInfo;IIZZILjava/lang/Object;)Lme/haroldmartin/riso/RisoPageInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHasNext ()Z
+	public final fun getHasPrevious ()Z
+	public final fun getNumber ()I
+	public final fun getTotal ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class me/haroldmartin/riso/RisoPageKeysKt {
+	public static final fun RisoPageKeys (Lme/haroldmartin/riso/RisoPager;ZLandroidx/compose/runtime/Composer;II)V
+}
+
+public final class me/haroldmartin/riso/RisoPageState : me/haroldmartin/riso/RisoPager {
+	public static final field $stable I
+	public fun getHasNext ()Z
+	public fun getHasPrevious ()Z
+	public final fun getPage ()Lme/haroldmartin/riso/RisoPageInfo;
+	public fun nextPage ()V
+	public fun previousPage ()V
+}
+
+public final class me/haroldmartin/riso/RisoPageStateKt {
+	public static final fun rememberRisoScaffoldPagingState (Landroidx/compose/runtime/Composer;I)Lme/haroldmartin/riso/RisoScaffoldPagingState;
+}
+
+public final class me/haroldmartin/riso/RisoPageSwipeMode : java/lang/Enum {
+	public static final field FollowFinger Lme/haroldmartin/riso/RisoPageSwipeMode;
+	public static final field OnRelease Lme/haroldmartin/riso/RisoPageSwipeMode;
+	public static final field PassThrough Lme/haroldmartin/riso/RisoPageSwipeMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lme/haroldmartin/riso/RisoPageSwipeMode;
+	public static fun values ()[Lme/haroldmartin/riso/RisoPageSwipeMode;
+}
+
+public final class me/haroldmartin/riso/RisoPageTurn {
+	public static final field $stable I
+	public fun <init> (Lme/haroldmartin/riso/RisoPane;II)V
+	public final fun component1 ()Lme/haroldmartin/riso/RisoPane;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (Lme/haroldmartin/riso/RisoPane;II)Lme/haroldmartin/riso/RisoPageTurn;
+	public static synthetic fun copy$default (Lme/haroldmartin/riso/RisoPageTurn;Lme/haroldmartin/riso/RisoPane;IIILjava/lang/Object;)Lme/haroldmartin/riso/RisoPageTurn;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCurrentPage ()I
+	public final fun getPane ()Lme/haroldmartin/riso/RisoPane;
+	public final fun getPreviousPage ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class me/haroldmartin/riso/RisoPagedColumnKt {
+	public static final fun RisoPagedColumn (Ljava/util/List;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoPagedListState;Lme/haroldmartin/riso/RisoPageSwipeMode;ZZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class me/haroldmartin/riso/RisoPagedListState : me/haroldmartin/riso/RisoPager {
+	public static final field $stable I
+	public static final field Companion Lme/haroldmartin/riso/RisoPagedListState$Companion;
+	public fun <init> ()V
+	public fun <init> (I)V
+	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getHasNext ()Z
+	public fun getHasPrevious ()Z
+	public final fun getPosition ()Lme/haroldmartin/riso/RisoListPosition;
+	public fun nextPage ()V
+	public fun previousPage ()V
+	public final fun showItem (I)V
+}
+
+public final class me/haroldmartin/riso/RisoPagedListState$Companion {
+	public final fun getSaver ()Landroidx/compose/runtime/saveable/Saver;
+}
+
+public final class me/haroldmartin/riso/RisoPagedListStateKt {
+	public static final fun rememberRisoPagedListState (ILandroidx/compose/runtime/Composer;II)Lme/haroldmartin/riso/RisoPagedListState;
+}
+
+public abstract interface class me/haroldmartin/riso/RisoPager {
+	public abstract fun getHasNext ()Z
+	public abstract fun getHasPrevious ()Z
+	public abstract fun nextPage ()V
+	public abstract fun previousPage ()V
 }
 
 public final class me/haroldmartin/riso/RisoPaging {
@@ -277,7 +390,14 @@ public final class me/haroldmartin/riso/RisoPickerAction {
 }
 
 public final class me/haroldmartin/riso/RisoPickerDialogKt {
-	public static final fun RisoPickerDialog (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoPickerDialog-fwlkeO0 (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPaging;Lme/haroldmartin/riso/RisoPickerAction;FLandroidx/compose/runtime/Composer;III)V
+}
+
+public final class me/haroldmartin/riso/RisoScaffoldPagingState {
+	public static final field $stable I
+	public fun <init> ()V
+	public final fun getPrimary ()Lme/haroldmartin/riso/RisoPageState;
+	public final fun getSecondary ()Lme/haroldmartin/riso/RisoPageState;
 }
 
 public final class me/haroldmartin/riso/RisoSecureTextFieldKt {
@@ -414,6 +534,6 @@ public final class me/haroldmartin/riso/SystemBarsKt {
 
 public final class me/haroldmartin/riso/TemplatesKt {
 	public static final fun RisoAdaptivePaneLayout (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
-	public static final fun RisoScaffold (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;ZLme/haroldmartin/riso/RisoPaging;ZLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoScaffold (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;ZLme/haroldmartin/riso/RisoPaging;ZLkotlin/jvm/functions/Function2;Lme/haroldmartin/riso/RisoScaffoldPagingState;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;III)V
 }
 

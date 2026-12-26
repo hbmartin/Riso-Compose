@@ -1,0 +1,433 @@
+package me.haroldmartin.riso
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val LONG_LIST = 5_000
+private const val DEEP = 4_000
+
+private data class Todo(val id: String, val isDone: Boolean = false)
+
+private fun todos(vararg ids: Int) = ids.map { Todo("t$it") }
+
+private fun todos(ids: IntRange) = todos(*ids.toList().toIntArray())
+
+// Keeping the reader's place while the list changes under it. A page holds four 50dp rows unless a test says otherwise.
+@RunWith(AndroidJUnit4::class)
+class RisoPagedColumnChangesTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val turns = mutableListOf<RisoListPosition>()
+    private val composed = mutableSetOf<String>()
+    private lateinit var state: RisoPagedListState
+    private lateinit var inputMode: InputModeManager
+    private var items by mutableStateOf(emptyList<Todo>())
+    private var width by mutableStateOf(300.dp)
+    private var height by mutableStateOf(200.dp)
+    private var fontScale by mutableStateOf(1f)
+    private var isShown by mutableStateOf(true)
+
+    @Test
+    fun aLongListOfUnevenRowsReturnsToItsPlaceWithoutMeasuringTheRest() {
+        val restoration = StateRestorationTester(composeRule)
+        items = todos(0 until LONG_LIST)
+        val heights = { todo: Todo -> (30 + todo.id.drop(1).toInt() * 7 % 60).dp }
+        restoration.setContent { TodoList(rowHeight = heights) }
+        composeRule.runOnIdle { state.showItem(DEEP) }
+        composeRule.runOnIdle {
+            assertEquals(DEEP, state.position?.firstIndex)
+            assertTrue("composed ${composed.size}", composed.size < 20)
+            composed.clear()
+        }
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.runOnIdle { assertEquals(DEEP, state.position?.firstIndex) }
+        assertRowsShown(DEEP)
+        composeRule.runOnIdle { assertTrue("composed ${composed.size}", composed.size < 10) }
+        composed.clear()
+        repeat(3) { goBack() }
+        repeat(3) { goForward() }
+        composeRule.runOnIdle {
+            assertEquals(DEEP, state.position?.firstIndex)
+            assertTrue("composed ${composed.size}", composed.size < 40)
+        }
+    }
+
+    @Test
+    fun rowsSyncedAboveThePageDoNotMoveIt() {
+        items = todos(0..99)
+        showList()
+        composeRule.runOnIdle { state.showItem(40) }
+        assertPage(40..43)
+
+        composeRule.runOnIdle { items = todos(1000..1024) + items }
+        assertPage(65..68)
+        assertRowsShown(40, 41, 42, 43)
+
+        composeRule.runOnIdle { items = items.drop(50) }
+        assertPage(15..18)
+        assertRowsShown(40, 41, 42, 43)
+
+        // Changes below the page leave it alone too.
+        composeRule.runOnIdle { items = items.dropLast(20) }
+        assertPage(15..18)
+        composeRule.runOnIdle { assertEquals("only showItem turned", 1, turns.size) }
+    }
+
+    @Test
+    fun goingBackAfterRowsArriveAboveStillReachesTheStart() {
+        items = todos(0..19)
+        showList()
+        repeat(2) { goForward() }
+        composeRule.runOnIdle { items = todos(100..101) + items }
+        assertRowsShown(8, 9, 10, 11)
+
+        goBack()
+        assertRowsShown(4, 5, 6, 7)
+        goBack()
+        assertRowsShown(0, 1, 2, 3)
+        goBack()
+
+        // Two rows are left above, so the first page fills up with rows seen on the one before.
+        assertPage(0..3)
+        composeRule.runOnIdle { assertEquals(false, state.hasPrevious) }
+    }
+
+    @Test
+    fun aFinishedTodoLeavesAndTheNextTakesItsPlace() {
+        items = todos(0..11)
+        showList()
+        goForward()
+
+        composeRule.runOnIdle { items = items.filter { it.id != "t4" } }
+        assertPage(4..7)
+        assertRowsShown(5, 6, 7, 8)
+
+        composeRule.runOnIdle { items = items.filter { it.id != "t6" } }
+        assertRowsShown(5, 7, 8, 9)
+        composeRule.runOnIdle { assertEquals(1, turns.size) }
+    }
+
+    @Test
+    fun aFinishedTodoSortedToTheEndDoesNotTakeThePageAlong() {
+        items = todos(0..39)
+        showList()
+        goForward()
+
+        composeRule.runOnIdle { items = items.filter { it.id != "t4" } + Todo("t4", isDone = true) }
+
+        assertRowsShown(5, 6, 7, 8)
+    }
+
+    @Test
+    fun removingEveryRowOnTheLastPageShowsThePageBefore() {
+        items = todos(0..8)
+        showList()
+        repeat(2) { goForward() }
+        assertPage(8..8)
+
+        composeRule.runOnIdle { items = items.dropLast(1) }
+
+        assertPage(4..7)
+        composeRule.runOnIdle { assertEquals(false, state.hasNext) }
+    }
+
+    @Test
+    fun anEmptiedListStartsOver() {
+        items = todos(0..11)
+        showList()
+        goForward()
+
+        composeRule.runOnIdle { items = emptyList() }
+        composeRule.runOnIdle {
+            assertNull(state.position)
+            assertEquals(false, state.hasNext)
+            state.nextPage()
+            items = todos(20..29)
+        }
+
+        assertPage(0..3)
+    }
+
+    @Test
+    fun aListRestoredBeforeItsItemsLoadStillReturnsToItsPlace() {
+        val restoration = StateRestorationTester(composeRule)
+        lateinit var load: (List<Todo>) -> Unit
+        restoration.setContent {
+            var loaded by remember { mutableStateOf(emptyList<Todo>()) }
+            load = { loaded = it }
+            state = rememberRisoPagedListState()
+            RisoTheme {
+                RisoPagedColumn(items = loaded, itemKey = { it.id }, state = state, modifier = Modifier.size(200.dp)) {
+                    TodoRow(todo = it, height = 50.dp)
+                }
+            }
+        }
+        composeRule.runOnIdle { load(todos(0..99)) }
+        composeRule.runOnIdle { state.showItem(60) }
+        composeRule.runOnIdle { assertEquals(60, state.position?.firstIndex) }
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.runOnIdle { assertNull(state.position) }
+        // The list also gained rows above while the app was away.
+        composeRule.runOnIdle { load(todos(200..209) + todos(0..99)) }
+
+        composeRule.runOnIdle { assertEquals(70, state.position?.firstIndex) }
+        assertRowsShown(60)
+    }
+
+    @Test
+    fun rotationAndFontSizeKeepTheTopRow() {
+        items = todos(0..99)
+        showList(rowHeight = null)
+        composeRule.runOnIdle { state.showItem(30) }
+
+        composeRule.runOnIdle {
+            width = 500.dp
+            height = 120.dp
+        }
+        composeRule.runOnIdle { assertEquals(30, state.position?.firstIndex) }
+        composeRule.runOnIdle { fontScale = 2f }
+        composeRule.runOnIdle { assertEquals(30, state.position?.firstIndex) }
+        composeRule.runOnIdle {
+            width = 300.dp
+            height = 200.dp
+            fontScale = 1f
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(30, state.position?.firstIndex)
+            assertEquals(1, turns.size)
+        }
+    }
+
+    // A place inside a tall row stays in that row, on a slice that starts where the new page size puts one.
+    @Test
+    fun aTallRowKeepsItsPlaceWhenThePageShrinks() {
+        items = todos(0..2)
+        showList(rowHeight = { if (it.id == "t1") 700.dp else 50.dp })
+        repeat(3) { goForward() }
+        assertPage(1..1)
+
+        composeRule.runOnIdle { height = 150.dp }
+
+        assertPage(1..1)
+        goBack()
+        assertPage(1..1)
+    }
+
+    @Test
+    fun theStateKeepsTheReadersPlaceWhileItsTabIsHidden() {
+        items = todos(0..19)
+        showList()
+        goForward()
+        composeRule.runOnIdle { isShown = false }
+        composeRule.runOnIdle { isShown = true }
+
+        assertPage(4..7)
+    }
+
+    @Test
+    fun aSnapshotListCanChangeInPlace() {
+        val list = mutableStateListOf(*todos(0..11).toTypedArray())
+        items = list
+        showList()
+        goForward()
+
+        composeRule.runOnIdle { list.removeAt(0) }
+        assertPage(3..6)
+        composeRule.runOnIdle { list.removeAt(3) }
+        assertRowsShown(5, 6, 7, 8)
+    }
+
+    @Test
+    fun focusMovesToTheRowThatReplacesAFinishedOne() {
+        items = todos(0..11)
+        showList()
+        goForward()
+        composeRule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        row(5).requestFocus()
+
+        composeRule.runOnIdle { items = items.filter { it.id != "t5" } }
+        row(6).assertIsFocused()
+
+        // The last row on the last page has no row after it, so the one before takes over.
+        composeRule.onNodeWithTag("list").performKeyInput { pressKey(Key.PageDown) }
+        row(9).assertIsFocused()
+        row(11).requestFocus()
+        composeRule.runOnIdle { items = items.dropLast(1) }
+        row(10).assertIsFocused()
+    }
+
+    @Test
+    fun aListWithoutFocusNeverTakesIt() {
+        items = todos(0..11)
+        composeRule.setContent {
+            Column {
+                RisoTheme { RisoButton(onClick = {}, modifier = Modifier.testTag("other")) { Text("Other") } }
+                TodoList()
+            }
+        }
+        composeRule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithTag("other").requestFocus()
+
+        goForward()
+        composeRule.runOnIdle { items = items.drop(6) }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("other").assertIsFocused()
+    }
+
+    // A caller often looks a row's details up in the same data that changed.
+    @Test
+    fun aRemovedRowIsNotDrawnFromTheNewData() {
+        var details by mutableStateOf(mapOf("a" to "Alpha", "b" to "Beta"))
+        composeRule.setContent {
+            val current = details
+            RisoTheme {
+                RisoPagedColumn(items = current.keys.toList(), itemKey = { it }, modifier = Modifier.size(200.dp)) {
+                    Text(text = current.getValue(it), modifier = Modifier.height(50.dp))
+                }
+            }
+        }
+
+        composeRule.runOnIdle { details = mapOf("b" to "Bravo") }
+
+        composeRule.onNodeWithText("Bravo").assertIsDisplayed()
+        composeRule.onNodeWithText("Alpha").assertDoesNotExist()
+    }
+
+    @Test
+    fun aRowKeepsItsSavedStateWhileItsPageIsAway() {
+        items = todos(0..11)
+        composeRule.setContent {
+            state = rememberRisoPagedListState()
+            RisoTheme {
+                RisoPagedColumn(items = items, itemKey = { it.id }, state = state, modifier = Modifier.size(200.dp)) {
+                    var isOpen by rememberSaveable { mutableStateOf(false) }
+                    Text(
+                        text = "${it.id} ${if (isOpen) "open" else "closed"}",
+                        modifier = Modifier.fillMaxWidth().height(50.dp).risoClickable(onClick = { isOpen = true }),
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("t1 closed").performClick()
+
+        goForward()
+        goBack()
+
+        composeRule.onNodeWithText("t1 open").assertIsDisplayed()
+        composeRule.onNodeWithText("t0 closed").assertIsDisplayed()
+    }
+
+    // An equal item keeps its row as it is, and a changed one redraws only itself.
+    @Test
+    fun aChangeRecomposesOnlyTheRowsThatChanged() {
+        items = todos(0..11)
+        showList()
+        composeRule.runOnIdle { composed.clear() }
+
+        composeRule.runOnIdle { items = items.map { if (it.id == "t2") it.copy(isDone = true) else it.copy() } }
+
+        composeRule.runOnIdle { assertEquals(setOf("t2"), composed) }
+    }
+
+    private fun showList(rowHeight: ((Todo) -> Dp)? = { 50.dp }) {
+        composeRule.setContent { TodoList(rowHeight) }
+    }
+
+    @Composable
+    private fun TodoList(rowHeight: ((Todo) -> Dp)? = { 50.dp }) {
+        inputMode = LocalInputModeManager.current
+        state = rememberRisoPagedListState()
+        val density = Density(density = LocalDensity.current.density, fontScale = fontScale)
+        CompositionLocalProvider(LocalDensity provides density) {
+            RisoTheme {
+                if (isShown) {
+                    RisoPagedColumn(
+                        items = items,
+                        itemKey = { it.id },
+                        state = state,
+                        modifier = Modifier.width(width).height(height).testTag("list"),
+                        pageButtons = false,
+                        onPageTurn = { turns += it },
+                    ) { todo ->
+                        TodoRow(todo = todo, height = rowHeight?.invoke(todo))
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun TodoRow(todo: Todo, height: Dp?) {
+        composed += todo.id
+        val size = if (height == null) Modifier else Modifier.height(height)
+        Box(modifier = size.fillMaxWidth().testTag(todo.id).risoClickable(onClick = {})) {
+            Text("${todo.id}: buy a book about mountains, rivers and the sea")
+        }
+    }
+
+    private fun row(id: Int) = composeRule.onNodeWithTag("t$id")
+
+    private fun goForward() {
+        composeRule.runOnIdle { state.nextPage() }
+        composeRule.waitForIdle()
+    }
+
+    private fun goBack() {
+        composeRule.runOnIdle { state.previousPage() }
+        composeRule.waitForIdle()
+    }
+
+    private fun assertPage(expected: IntRange) {
+        composeRule.runOnIdle { assertEquals(expected, state.position?.run { firstIndex..lastIndex }) }
+    }
+
+    private fun assertRowsShown(vararg ids: Int) {
+        ids.forEach { row(it).assertIsDisplayed() }
+    }
+}

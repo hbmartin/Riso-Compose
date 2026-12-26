@@ -3,7 +3,6 @@
 
 package me.haroldmartin.riso
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,32 +13,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.constrainWidth
-import kotlinx.coroutines.launch
 
 /** How an adaptive template arranges its panes. */
 public enum class RisoLayoutMode {
@@ -169,7 +155,7 @@ private fun rememberOptionalPaneContent(
  *
  * By default each pane scrolls vertically by pages. Pass `false` for [scrollPanes] when a pane scrolls itself: both a
  * `LazyColumn` and a `Column` with [Modifier.risoVerticalScroll][risoVerticalScroll] need a bounded height (the latter
- * pages, while a `LazyColumn` keeps standard scrolling).
+ * pages, while a `LazyColumn` keeps standard scrolling). For a list that pages, use [RisoPagedColumn].
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the scaffold.
@@ -185,6 +171,10 @@ private fun rememberOptionalPaneContent(
  * fit them, the pane reserves room for them and shows them while its content overflows that remaining space; otherwise
  * it omits them and gives the content the full pane.
  * @param floatingActionButton The screen's main action, usually a [RisoFloatingActionButton], or `null` for none.
+ * @param pagingState Observes the page each scrolling pane is on and turns pages, for a page indicator or your own
+ * controls. Pass one of its panes to [RisoPageKeys] to turn pages with the device's page buttons.
+ * @param onPageTurn Called each time the user or [pagingState] moves a scrolling pane to a different page, for example
+ * to ask the device for a full refresh. It isn't called when the content or the pane's size change.
  * @param secondaryPane The secondary pane's content, or `null` for a single-pane screen.
  */
 @Composable
@@ -198,6 +188,8 @@ public fun RisoScaffold(
     paging: RisoPaging = RisoPaging(),
     pageButtons: Boolean = true,
     floatingActionButton: (@Composable () -> Unit)? = null,
+    pagingState: RisoScaffoldPagingState = rememberRisoScaffoldPagingState(),
+    onPageTurn: (RisoPageTurn) -> Unit = {},
     secondaryPane: (@Composable () -> Unit)? = null,
 ) {
     Scaffold(
@@ -220,15 +212,26 @@ public fun RisoScaffold(
                 activePane = activePane,
                 primaryPane = {
                     ScaffoldPane(
+                        pane = RisoPane.Primary,
                         scroll = scrollPanes,
                         paging = paging,
                         pageButtons = pageButtons,
+                        state = pagingState.primary,
+                        onPageTurn = onPageTurn,
                         content = primaryPane,
                     )
                 },
                 secondaryPane = secondaryPane?.let { pane ->
                     {
-                        ScaffoldPane(scroll = scrollPanes, paging = paging, pageButtons = pageButtons, content = pane)
+                        ScaffoldPane(
+                            pane = RisoPane.Secondary,
+                            scroll = scrollPanes,
+                            paging = paging,
+                            pageButtons = pageButtons,
+                            state = pagingState.secondary,
+                            onPageTurn = onPageTurn,
+                            content = pane,
+                        )
                     }
                 },
             )
@@ -242,144 +245,6 @@ public fun RisoScaffold(
                     floatingActionButton()
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ScaffoldPane(scroll: Boolean, paging: RisoPaging, pageButtons: Boolean, content: @Composable () -> Unit) {
-    if (scroll) {
-        PagedPane(paging = paging, pageButtons = pageButtons, content = content)
-    } else {
-        PaneColumn(modifier = Modifier.fillMaxSize(), content = content)
-    }
-}
-
-@Composable
-private fun PaneColumn(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraLarge)) {
-        content()
-    }
-}
-
-// The pane keeps room for its page buttons below the content, so it's measured once and the content never moves when
-// the buttons appear. They're placed only while the content overflows; an unplaced button can't take focus. A pane too
-// short to keep a touch target of content above them, or too narrow to fit both buttons, leaves them out.
-@Composable
-private fun PagedPane(paging: RisoPaging, pageButtons: Boolean, content: @Composable () -> Unit) {
-    val scrollState = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    val keyHandler = remember(scrollState, scope) { PageKeyHandler(state = scrollState, scope = scope) }
-    val overflowing = remember(scrollState) { derivedStateOf { scrollState.maxValue > 0 } }
-    val gap = RisoTheme.spacing.small
-    val minimumContent = RisoTheme.layout.minimumTouchTarget
-    Layout(
-        contents = listOf(
-            {
-                PaneColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pagedVerticalScroll(state = scrollState, paging = paging, keyHandler = keyHandler),
-                    content = content,
-                )
-            },
-            {
-                if (pageButtons) {
-                    PageButtons(
-                        state = scrollState,
-                        paging = paging,
-                        modifier = Modifier.pageKeys(state = scrollState, paging = paging, handler = keyHandler),
-                    )
-                }
-            },
-        ),
-        modifier = Modifier
-            .fillMaxSize()
-            .onFocusChanged { if (!it.hasFocus) keyHandler.clearMovingKeys() },
-    ) { (paneNodes, buttonNodes), constraints ->
-        val buttons = buttonNodes.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        val reserved = buttonReservation(
-            buttonSpace = buttons.maxOfOrNull { it.height + gap.roundToPx() } ?: 0,
-            constraints = constraints,
-            minimumContent = minimumContent.roundToPx(),
-            minimumWidth = (minimumContent * 2 + gap).roundToPx(),
-        )
-        // An unbounded height reaches the scroll unchanged, so it reports the usual error.
-        val paneHeight = if (constraints.hasBoundedHeight) {
-            (constraints.maxHeight - reserved).coerceAtLeast(minimumValue = 0)
-        } else {
-            Constraints.Infinity
-        }
-        val panes = paneNodes.map { it.measure(constraints.copy(minHeight = 0, maxHeight = paneHeight)) }
-        val width = constraints.constrainWidth(panes.maxOfOrNull { it.width } ?: 0)
-        val height = if (constraints.hasBoundedHeight) {
-            constraints.maxHeight
-        } else {
-            panes.maxOfOrNull { it.height } ?: 0
-        }
-        layout(width = width, height = height) {
-            panes.forEach { pane -> pane.placeRelative(x = 0, y = 0) }
-            // Read derivedStateOf during placement so content growth while overflowing never remeasures.
-            if (reserved > 0 && overflowing.value) {
-                buttons.forEach { button -> button.placeRelative(x = width - button.width, y = height - button.height) }
-            }
-        }
-    }
-}
-
-// The room kept below a pane for its page buttons, or none when the pane is too short or too narrow for them.
-private fun buttonReservation(
-    buttonSpace: Int,
-    constraints: Constraints,
-    minimumContent: Int,
-    minimumWidth: Int,
-): Int {
-    val hasHeight = !constraints.hasBoundedHeight || constraints.maxHeight - buttonSpace >= minimumContent
-    val hasWidth = !constraints.hasBoundedWidth || constraints.maxWidth >= minimumWidth
-    return if (hasHeight && hasWidth) buttonSpace else 0
-}
-
-@Composable
-private fun PageButtons(state: ScrollState, paging: RisoPaging, modifier: Modifier = Modifier) {
-    val scope = rememberCoroutineScope()
-    val overlap = paging.overlapPx()
-    val previousFocus = remember { FocusRequester() }
-    val nextFocus = remember { FocusRequester() }
-    var isPreviousFocused by remember { mutableStateOf(false) }
-    var isNextFocused by remember { mutableStateOf(false) }
-    val hasPrevious = state.canScrollBackward
-    val hasNext = state.canScrollForward
-
-    // Keep focus on the remaining enabled page button when reaching an end disables the focused one.
-    if (isNextFocused && !hasNext && hasPrevious) {
-        SideEffect { previousFocus.requestFocus() }
-    } else if (isPreviousFocused && !hasPrevious && hasNext) {
-        SideEffect { nextFocus.requestFocus() }
-    }
-
-    fun move(isForward: Boolean) {
-        scope.launch { state.scrollTo(state.pageTarget(overlap = overlap, snap = paging.snap, isForward = isForward)) }
-    }
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
-        RisoIconButton(
-            onClick = { move(isForward = false) },
-            contentDescription = stringResource(R.string.riso_previous_page),
-            modifier = Modifier
-                .focusRequester(previousFocus)
-                .onFocusChanged { isPreviousFocused = it.isFocused },
-            enabled = hasPrevious,
-        ) {
-            RisoGlyph(glyph = RisoGlyphs.ArrowUp)
-        }
-        RisoIconButton(
-            onClick = { move(isForward = true) },
-            contentDescription = stringResource(R.string.riso_next_page),
-            modifier = Modifier
-                .focusRequester(nextFocus)
-                .onFocusChanged { isNextFocused = it.isFocused },
-            enabled = hasNext,
-        ) {
-            RisoGlyph(glyph = RisoGlyphs.ArrowDown)
         }
     }
 }

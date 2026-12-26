@@ -127,6 +127,22 @@ private fun TextFieldSlots() = Gallery {
     RisoSecureTextField(state = rememberTextFieldState("hunter2"), label = "Password")
 }
 
+// Rows of different heights: a page ends after the last one that fits, and the buttons keep their own space.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun PagedColumn() = Gallery {
+    RisoPagedColumn(
+        items = (1..12).toList(),
+        itemKey = { it },
+        modifier = Modifier.height(320.dp),
+    ) { item ->
+        RisoCheckboxRow(checked = item == 1, onCheckedChange = {}) {
+            Text(if (item == 2) "Item 2 has a longer title that wraps onto a second line" else "Item $item")
+        }
+    }
+}
+
 @PreviewTest
 @RisoPreviews
 @Composable

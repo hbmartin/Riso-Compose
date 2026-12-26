@@ -1,0 +1,510 @@
+package me.haroldmartin.riso
+
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private val LIST = Modifier.size(width = 240.dp, height = 156.dp).testTag("list")
+
+// Turning pages: what a page holds, and every way to turn it. The list is 156dp tall: 100dp of rows above the 48dp page
+// buttons and their gap.
+@RunWith(AndroidJUnit4::class)
+class RisoPagedColumnTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val state = RisoPagedListState()
+    private val turns = mutableListOf<RisoListPosition>()
+    private lateinit var inputMode: InputModeManager
+
+    @Test
+    fun turnsWholeRowsAndSlicesOfATallRow() {
+        showRows(heights = listOf(40, 60, 60, 230, 30))
+        assertEquals(
+            RisoListPosition(firstIndex = 0, lastIndex = 1, itemCount = 5, hasPrevious = false, hasNext = true),
+            state.position,
+        )
+
+        goForward()
+        assertShown(2)
+        row(3).assertIsNotDisplayed()
+        // The tall row takes three pages, which all report the same item.
+        repeat(3) {
+            goForward()
+            assertShown(3)
+            assertEquals(3 to 3, state.position?.run { firstIndex to lastIndex })
+        }
+        goForward()
+        assertShown(4)
+        assertEquals(false, state.hasNext)
+        goForward()
+
+        assertEquals(listOf(2, 3, 3, 3, 4), turns.map { it.firstIndex })
+        repeat(5) { goBack() }
+        assertEquals(listOf(3, 3, 3, 2, 0), turns.drop(5).map { it.firstIndex })
+        assertEquals(false, state.hasPrevious)
+    }
+
+    // Filling a page upward from its end can break rows differently than downward from its start did.
+    @Test
+    fun goingBackShowsThePagesTheReaderCameFrom() {
+        showRows(heights = listOf(60, 60, 30, 60, 30, 60, 60))
+        val forward = generateSequence { state.position?.firstIndex.also { goForward() } }.take(4).toList()
+
+        val back = generateSequence { state.position?.firstIndex.also { goBack() } }.take(4).toList()
+
+        assertEquals(listOf(0, 1, 3, 5), forward)
+        assertEquals(listOf(6, 5, 3, 1), back)
+    }
+
+    @Test
+    fun movesAskedForTogetherEachTurnAPageInOrder() {
+        showRows(heights = List(10) { 60 })
+
+        composeRule.runOnIdle {
+            repeat(3) { state.nextPage() }
+            state.previousPage()
+        }
+
+        composeRule.runOnIdle { assertEquals(listOf(1, 2, 3, 2), turns.map { it.firstIndex }) }
+    }
+
+    @Test
+    fun callbackRunsOnceThePageHasTurned() {
+        val published = mutableListOf<RisoListPosition?>()
+        showRows(heights = List(4) { 60 }) { published += state.position }
+
+        goForward()
+
+        assertEquals(turns, published)
+        assertEquals(1, turns.single().firstIndex)
+    }
+
+    @Test
+    fun showItemStartsThePageAtTheItem() {
+        showRows(heights = List(20) { 50 })
+
+        composeRule.runOnIdle { state.showItem(7) }
+        composeRule.runOnIdle { assertEquals(7 to 8, state.position?.run { firstIndex to lastIndex }) }
+        // An item too near the end to fill a page shows on the last full one, and so does an index past the end.
+        composeRule.runOnIdle { state.showItem(19) }
+        composeRule.runOnIdle { assertEquals(18 to 19, state.position?.run { firstIndex to lastIndex }) }
+        composeRule.runOnIdle { state.showItem(900) }
+        composeRule.runOnIdle {
+            assertEquals(18, state.position?.firstIndex)
+            assertEquals(listOf(7, 18), turns.map { it.firstIndex })
+            assertThrows(IllegalArgumentException::class.java) { state.showItem(-1) }
+        }
+        goBack()
+        assertEquals(16, state.position?.firstIndex)
+    }
+
+    @Test
+    fun pageButtonsAppearOnlyWhileThereIsAnotherPage() {
+        var heights by mutableStateOf(listOf(60, 60))
+        composeRule.setContent { RisoTheme { Rows(heights = heights, modifier = LIST) } }
+        val next = composeRule.onNodeWithContentDescription("Next page")
+        next.performClick()
+        assertShown(1)
+        composeRule.onNodeWithContentDescription("Previous page").performClick()
+        assertShown(0)
+        val top = row(0).fetchSemanticsNode().positionInRoot
+
+        composeRule.runOnIdle { heights = listOf(60) }
+
+        next.assertIsNotDisplayed()
+        assertEquals(top, row(0).fetchSemanticsNode().positionInRoot)
+    }
+
+    @Test
+    fun aListTooSmallForButtonsKeepsItsRows() {
+        composeRule.setContent {
+            RisoTheme { Rows(heights = listOf(60, 60), modifier = Modifier.size(width = 240.dp, height = 90.dp)) }
+        }
+
+        assertShown(0)
+        composeRule.onNodeWithContentDescription("Next page").assertIsNotDisplayed()
+        assertEquals(true, state.hasNext)
+    }
+
+    @Test
+    fun keysTurnPagesAndFocusMovesToTheNewPage() {
+        showRows(heights = List(6) { 50 })
+        requestKeyboardFocus(0)
+
+        listOf(Key.PageDown to 2, Key.VolumeDown to 4, Key.PageUp to 2, Key.VolumeUp to 0).forEach { (key, first) ->
+            composeRule.onNodeWithTag("list").performKeyInput { pressKey(key) }
+            composeRule.runOnIdle { assertEquals("$key", first, state.position?.firstIndex) }
+            row(first).assertIsFocused()
+        }
+    }
+
+    // A held key repeats without a release in between, while each turn removes the focused row.
+    @Test
+    fun aHeldKeyKeepsTurningPages() {
+        showRows(heights = List(12) { 50 })
+        requestKeyboardFocus(1)
+
+        composeRule.onNodeWithTag("list").performKeyInput {
+            keyDown(Key.PageDown)
+            advanceEventTime(1_000)
+            keyUp(Key.PageDown)
+        }
+
+        composeRule.runOnIdle { assertEquals(false, state.hasNext) }
+        row(10).assertIsFocused()
+    }
+
+    @Test
+    fun aKeyThatCannotTurnThePagePassesOn() {
+        var isHandlingKeys by mutableStateOf(true)
+        val passed = mutableListOf<Key>()
+        composeRule.setContent {
+            RisoTheme {
+                Box(modifier = Modifier.onKeyEvent { passed += it.key; false }) {
+                    Rows(heights = listOf(60, 60), modifier = LIST, keys = isHandlingKeys)
+                }
+            }
+        }
+        requestKeyboardFocus(0)
+        composeRule.onNodeWithTag("list").performKeyInput { pressKey(Key.VolumeUp) }
+        assertEquals(listOf(Key.VolumeUp, Key.VolumeUp), passed)
+        composeRule.onNodeWithTag("list").performKeyInput { pressKey(Key.VolumeDown) }
+        assertEquals(2, passed.size)
+        composeRule.onNodeWithTag("list").performKeyInput { pressKey(Key.VolumeDown) }
+        assertEquals(4, passed.size)
+
+        composeRule.runOnIdle { isHandlingKeys = false }
+        composeRule.onNodeWithTag("list").performKeyInput { pressKey(Key.PageUp) }
+        assertEquals(6, passed.size)
+        assertEquals(1, state.position?.firstIndex)
+    }
+
+    @Test
+    fun aSwipeTurnsOnePageWhenItEnds() {
+        showRows(heights = List(4) { 60 })
+        val list = composeRule.onNodeWithTag("list")
+        list.performTouchInput {
+            down(Offset(center.x, 90f))
+            moveTo(Offset(center.x, 25f), delayMillis = 50)
+        }
+        assertShown(0)
+        assertTrue(turns.isEmpty())
+
+        list.performTouchInput { up() }
+
+        assertShown(1)
+        assertEquals(1, turns.size)
+    }
+
+    @Test
+    fun movingTheFingerBackTakesTheSwipeBack() {
+        showRows(heights = List(4) { 60 })
+
+        composeRule.onNodeWithTag("list").performTouchInput {
+            down(Offset(center.x, 90f))
+            moveTo(Offset(center.x, 25f), delayMillis = 50)
+            moveTo(Offset(center.x, 88f), delayMillis = 50)
+            up()
+        }
+
+        assertShown(0)
+        assertTrue(turns.isEmpty())
+    }
+
+    @Test
+    fun followFingerMovesTheRowsAndCancellingReturnsThem() {
+        showRows(heights = List(3) { 80 }, swipeMode = RisoPageSwipeMode.FollowFinger)
+        val list = composeRule.onNodeWithTag("list")
+        val top = row(0).fetchSemanticsNode().positionInRoot.y
+
+        list.performTouchInput {
+            down(Offset(center.x, 90f))
+            moveTo(Offset(center.x, 25f), delayMillis = 50)
+        }
+        assertTrue(row(0).fetchSemanticsNode().positionInRoot.y < top)
+        // The next page follows, one page below.
+        assertEquals(
+            100f,
+            row(1).fetchSemanticsNode().positionInRoot.y - row(0).fetchSemanticsNode().positionInRoot.y,
+            0.5f,
+        )
+        list.performTouchInput { cancel() }
+        assertEquals(top, row(0).fetchSemanticsNode().positionInRoot.y)
+        assertTrue(turns.isEmpty())
+
+        list.performTouchInput {
+            down(Offset(center.x, 90f))
+            moveTo(Offset(center.x, 10f), delayMillis = 50)
+            up()
+        }
+        assertShown(1)
+        assertEquals(top, row(1).fetchSemanticsNode().positionInRoot.y)
+    }
+
+    @Test
+    fun passThroughLeavesTheSwipeToTheParent() {
+        var distance = 0f
+        composeRule.setContent {
+            RisoTheme {
+                Box(modifier = Modifier.pointerInput(Unit) { detectVerticalDragGestures { _, y -> distance += y } }) {
+                    Rows(heights = List(3) { 60 }, modifier = LIST, swipeMode = RisoPageSwipeMode.PassThrough)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("list").performTouchInput {
+            down(Offset(center.x, 90f))
+            moveTo(Offset(center.x, 25f))
+            up()
+        }
+
+        assertTrue(distance < 0f)
+        assertShown(0)
+    }
+
+    // A row's own horizontal swipe, such as swipe to delete, and the list's vertical one don't take each other's.
+    @Test
+    fun horizontalRowSwipesWorkBesideVerticalPaging() {
+        var swiped = 0f
+        composeRule.setContent {
+            RisoTheme {
+                RisoPagedColumn(items = (0..5).toList(), itemKey = { it }, state = state, modifier = LIST) { item ->
+                    val drag = rememberDraggableState { delta -> swiped += delta }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .draggable(state = drag, orientation = Orientation.Horizontal)
+                            .testTag("row$item"),
+                    )
+                }
+            }
+        }
+        val list = composeRule.onNodeWithTag("list")
+
+        list.performTouchInput {
+            down(Offset(200f, 25f))
+            repeat(5) { moveBy(Offset(-30f, 4f)) }
+            up()
+        }
+        assertTrue("swiped $swiped", swiped < -100f)
+        assertShown(0)
+
+        swiped = 0f
+        list.performTouchInput {
+            down(Offset(120f, 90f))
+            repeat(4) { moveBy(Offset(3f, -18f)) }
+            up()
+        }
+        assertShown(2)
+        assertEquals(0f, swiped)
+    }
+
+    @Test
+    fun aSwipeOnACheckboxTurnsThePageWithoutTogglingIt() {
+        var isChecked by mutableStateOf(false)
+        composeRule.setContent {
+            RisoTheme {
+                RisoPagedColumn(items = listOf("Calendar"), itemKey = { it }, state = state, modifier = LIST) { item ->
+                    RisoCheckboxRow(
+                        checked = isChecked,
+                        onCheckedChange = { isChecked = it },
+                        modifier = Modifier.height(230.dp).testTag("choice"),
+                    ) { Text(item) }
+                }
+            }
+        }
+        val list = composeRule.onNodeWithTag("list")
+
+        list.performTouchInput {
+            down(Offset(center.x, 90f))
+            moveTo(Offset(center.x, 25f))
+            up()
+        }
+        composeRule.onNodeWithTag("choice").assertIsOff()
+        assertEquals(true, state.hasPrevious)
+
+        list.performTouchInput { click(Offset(center.x, 50f)) }
+        composeRule.onNodeWithTag("choice").assertIsOn()
+    }
+
+    @Test
+    fun accessibilityHearsAListAndCanMoveThroughIt() {
+        showRows(heights = List(30) { 50 })
+        val list = composeRule.onNode(hasScrollToIndexAction())
+        val semantics = list.fetchSemanticsNode().config
+        val range = checkNotNull(semantics.getOrNull(SemanticsProperties.VerticalScrollAxisRange))
+        val info = semantics.getOrNull(SemanticsProperties.CollectionInfo)
+        assertEquals(30 to 1, info?.run { rowCount to columnCount })
+        assertEquals(0f to 29f, range.value() to range.maxValue())
+
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> assertTrue(scroll(0f, 100f)) }
+        assertShown(2)
+        list.performSemanticsAction(SemanticsActions.PageDown) { turn -> assertTrue(turn()) }
+        assertShown(4)
+        list.performSemanticsAction(SemanticsActions.PageUp) { turn -> assertTrue(turn()) }
+        assertShown(2)
+        list.performScrollToIndex(20)
+        assertShown(20)
+        list.performScrollToNode(hasTestTag("row29"))
+        assertShown(29)
+        composeRule.runOnIdle { assertEquals(range.maxValue(), range.value()) }
+    }
+
+    @Test
+    fun oneStateCannotDriveTwoLists() {
+        val error = assertThrows(IllegalStateException::class.java) {
+            composeRule.setContent {
+                RisoTheme {
+                    Column {
+                        Rows(heights = listOf(60), modifier = LIST)
+                        Rows(heights = listOf(60), modifier = LIST)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+        }
+        assertTrue(error.message.orEmpty().contains("RisoPagedListState"))
+    }
+
+    @Test
+    fun anUnboundedHeightExplainsWhatToDo() {
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            composeRule.setContent {
+                RisoTheme { RisoScaffold(primaryPane = { Rows(heights = listOf(60), modifier = Modifier) }) }
+            }
+            composeRule.waitForIdle()
+        }
+        assertTrue(error.message.orEmpty().contains("scrollPanes = false"))
+    }
+
+    @Test
+    fun positionIsUnknownWhileTheListIsOffScreen() {
+        var isShown by mutableStateOf(true)
+        composeRule.setContent { RisoTheme { if (isShown) Rows(heights = List(9) { 50 }, modifier = LIST) } }
+        goForward()
+
+        composeRule.runOnIdle { isShown = false }
+        composeRule.runOnIdle {
+            assertNull(state.position)
+            state.nextPage()
+            state.showItem(6)
+            isShown = true
+        }
+
+        assertShown(6)
+        assertEquals(1, turns.size)
+    }
+
+    private fun showRows(
+        heights: List<Int>,
+        swipeMode: RisoPageSwipeMode = RisoPageSwipeMode.OnRelease,
+        onPageTurn: () -> Unit = {},
+    ) {
+        composeRule.setContent {
+            RisoTheme { Rows(heights = heights, modifier = LIST, swipeMode = swipeMode, onPageTurn = onPageTurn) }
+        }
+    }
+
+    @Composable
+    private fun Rows(
+        heights: List<Int>,
+        modifier: Modifier,
+        swipeMode: RisoPageSwipeMode = RisoPageSwipeMode.OnRelease,
+        keys: Boolean = true,
+        onPageTurn: () -> Unit = {},
+    ) {
+        inputMode = LocalInputModeManager.current
+        RisoPagedColumn(
+            items = heights.indices.toList(),
+            itemKey = { it },
+            modifier = modifier,
+            state = state,
+            swipeMode = swipeMode,
+            keys = keys,
+            onPageTurn = {
+                turns += it
+                onPageTurn()
+            },
+        ) { index ->
+            Box(modifier = Modifier.height(heights[index].dp).testTag("row$index").risoClickable(onClick = {})) {
+                Text("Row $index")
+            }
+        }
+    }
+
+    private fun requestKeyboardFocus(index: Int) {
+        composeRule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        row(index).requestFocus().assertIsFocused()
+    }
+
+    private fun goForward() {
+        composeRule.runOnIdle { state.nextPage() }
+        composeRule.waitForIdle()
+    }
+
+    private fun goBack() {
+        composeRule.runOnIdle { state.previousPage() }
+        composeRule.waitForIdle()
+    }
+
+    private fun row(index: Int) = composeRule.onNodeWithTag("row$index")
+
+    private fun assertShown(index: Int) {
+        row(index).assertIsDisplayed()
+        composeRule.runOnIdle { assertTrue(index in checkNotNull(state.position).run { firstIndex..lastIndex }) }
+    }
+}
