@@ -1,9 +1,12 @@
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -21,6 +25,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -142,6 +147,37 @@ class RisoScaffoldPageStateTest {
             .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 20f) }
 
         composeRule.runOnIdle { assertTrue(turns.isEmpty()) }
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w900dp-h600dp")
+    fun singlePaneBarsAndActionAlignWithSinglePaneMaxWidth() {
+        composeRule.setContent {
+            RisoTheme(layout = RisoLayoutTokens(singlePaneMaxWidth = 360.dp, dialogMaxWidth = 700.dp)) {
+                Box(modifier = Modifier.size(width = 900.dp, height = 600.dp)) {
+                    RisoScaffold(
+                        primaryPane = { Box(modifier = Modifier.fillMaxWidth().height(20.dp).testTag("pane")) },
+                        layoutMode = RisoLayoutMode.SinglePane,
+                        topBar = { RisoTopBar(title = "Tasks", modifier = Modifier.testTag("top")) },
+                        bottomBar = { RisoBanner(message = "Saved", modifier = Modifier.testTag("bottom")) },
+                        floatingActionButton = {
+                            RisoFloatingActionButton(onClick = {}, modifier = Modifier.testTag("fab")) { Text("Add") }
+                        },
+                    )
+                }
+            }
+        }
+
+        val pane = composeRule.onNodeWithTag("pane").getUnclippedBoundsInRoot()
+        val top = composeRule.onNodeWithTag("top").getUnclippedBoundsInRoot()
+        val bottom = composeRule.onNodeWithTag("bottom").getUnclippedBoundsInRoot()
+        val fab = composeRule.onNodeWithTag("fab").getUnclippedBoundsInRoot()
+        assertEquals(360f, pane.width.value, 0.5f)
+        assertEquals(pane.left.value, top.left.value, 0.5f)
+        assertEquals(pane.right.value, top.right.value, 0.5f)
+        assertEquals(pane.left.value, bottom.left.value, 0.5f)
+        assertEquals(pane.right.value, bottom.right.value, 0.5f)
+        assertEquals(pane.right.value, fab.right.value, 0.5f)
     }
 
     @Test

@@ -69,17 +69,19 @@ internal class SegmentMeasurePolicy(
         return if (isStacked) {
             val segments = measurables.map { it.measure(Constraints.fixedWidth(width)) }
             val tops = segments.runningFold(initial = 0) { top, segment -> top + segment.height - shared }
-            val height = segments.sumOf { it.height - shared } + shared
+            val height = (segments.sumOf { it.height - shared } + shared).coerceAtLeast(minimumValue = 0)
             layout(width = width, height = constraints.constrainHeight(height)) {
                 segments.zip(tops).forEach { (segment, top) -> segment.placeRelative(x = 0, y = top) }
             }
         } else {
             val starts = segmentStarts(width = width, shared = shared)
-            val height = rowHeight(segments = measurables, starts = starts, shared = shared)
+            val height = constraints.constrainHeight(
+                rowHeight(segments = measurables, starts = starts, shared = shared),
+            )
             val segments = measurables.zip(starts.segmentWidths(shared)).map { (segment, size) ->
                 segment.measure(Constraints.fixed(width = size, height = height))
             }
-            layout(width = width, height = constraints.constrainHeight(height)) {
+            layout(width = width, height = height) {
                 segments.zip(starts).forEach { (segment, start) -> segment.placeRelative(x = start, y = 0) }
             }
         }
@@ -129,7 +131,7 @@ internal class SegmentMeasurePolicy(
                 shared = shared,
             )
         } else {
-            measurables.sumOf { it.maxIntrinsicHeight(total) - shared } + shared
+            (measurables.sumOf { it.maxIntrinsicHeight(total) - shared } + shared).coerceAtLeast(minimumValue = 0)
         }
     }
 

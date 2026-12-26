@@ -14,6 +14,8 @@ private fun Window.hasTakenThePress(event: KeyEvent): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
     val root = checkNotNull(View::class.java.getMethod("getViewRootImpl").invoke(decorView))
     val manager = root.javaClass.getDeclaredField("mUnhandledKeyManager").apply { isAccessible = true }.get(root)
+    manager.javaClass.getDeclaredMethod("preDispatch", KeyEvent::class.java).apply { isAccessible = true }
+        .invoke(manager, event)
     val offer = manager.javaClass.getDeclaredMethod("preViewDispatch", KeyEvent::class.java)
     return offer.apply { isAccessible = true }.invoke(manager, event) as Boolean
 }

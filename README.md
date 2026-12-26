@@ -124,7 +124,8 @@ return to the same spot in the catalog. Change Android's theme to see the showca
 - Direct interaction remains intact, including scrolling, text entry, focus, and IME behavior.
 - Controls use opaque colors, persistent outlines, and at least 48dp touch targets.
 - Scrolling moves by pages, which suit an e-ink display that redraws slowly. See [Paging](#paging).
-- Callers own public state. Built-in state is limited to presentational disclosure.
+- Callers own public state. Built-in state is limited to presentational UI state in convenience overloads
+  (`RisoExpandableSection`, `RisoSelectField`, and `RisoDatePicker`).
 
 ## Theme
 

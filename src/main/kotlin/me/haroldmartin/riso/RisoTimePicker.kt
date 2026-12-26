@@ -65,7 +65,12 @@ public fun RisoTimePicker(
             ChoiceGrid(
                 choices = (0 until MINUTES_IN_HOUR step MINUTES_BETWEEN_CHOICES).map { minute ->
                     val shown = text.paddedNumber(minute)
-                    GridChoice(key = minute, text = shown, description = shown, isSelected = minute == time.minute)
+                    GridChoice(
+                        key = minute,
+                        text = shown,
+                        description = stringResource(R.string.riso_minute_named, shown),
+                        isSelected = minute == time.minute,
+                    )
                 },
                 columns = GRID_COLUMNS,
                 onClick = { index -> onTimeChange(minutes.withMinute(index * MINUTES_BETWEEN_CHOICES)) },
@@ -86,7 +91,12 @@ private fun HourChoices(time: LocalTime, onTimeChange: (LocalTime) -> Unit, is24
                     index == 0 -> text.number(HOURS_IN_HALF_DAY)
                     else -> text.number(index)
                 }
-                GridChoice(key = index, text = shown, description = shown, isSelected = start + index == time.hour)
+                GridChoice(
+                    key = index,
+                    text = shown,
+                    description = stringResource(R.string.riso_hour_named, shown),
+                    isSelected = start + index == time.hour,
+                )
             },
             columns = GRID_COLUMNS,
             onClick = { index -> onTimeChange(time.withHour(start + index)) },

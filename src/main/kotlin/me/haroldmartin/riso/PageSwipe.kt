@@ -42,12 +42,13 @@ private suspend fun AwaitPointerEventScope.handlePageSwipe(
             if (isFollowing) state.dragOffset = if (state.canSwipe(drag.offset)) drag.offset else 0f
         }
         // Moving the finger back to where it started takes the swipe back.
+        val swipeDelta = if (isFollowing) drag.offset else drag.distance
         val isTurn = if (isFollowing) {
             drag.crossedPage(flingThreshold)
         } else {
-            abs(drag.offset) > viewConfiguration.touchSlop
+            abs(swipeDelta) > viewConfiguration.touchSlop
         }
-        if (isComplete && isTurn && state.canSwipe(drag.offset)) state.turnPage(isForward = drag.offset < 0f)
+        if (isComplete && isTurn && state.canSwipe(swipeDelta)) state.turnPage(isForward = swipeDelta < 0f)
     } finally {
         state.dragOffset = 0f
     }
@@ -55,16 +56,22 @@ private suspend fun AwaitPointerEventScope.handlePageSwipe(
 
 private class PageDrag(down: PointerInputChange, viewport: Int) {
     private val limit = viewport.toFloat()
+    private val startY = down.position.y
     private val velocity = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
 
     // How far the finger is from where it started, also past a full page, so moving it all the way back cancels.
     @Suppress("AvoidVarsExceptWithDelegate")
-    private var distance = 0f
+    private var deltaTotal = 0f
 
-    val offset: Float get() = distance.coerceIn(minimumValue = -limit, maximumValue = limit)
+    val offset: Float get() = deltaTotal.coerceIn(minimumValue = -limit, maximumValue = limit)
+
+    @Suppress("AvoidVarsExceptWithDelegate")
+    var distance: Float = 0f
+        private set
 
     fun consume(change: PointerInputChange, delta: Float) {
-        distance += delta
+        deltaTotal += delta
+        distance = change.position.y - startY
         velocity.addPosition(change.uptimeMillis, change.position)
         change.consume()
     }

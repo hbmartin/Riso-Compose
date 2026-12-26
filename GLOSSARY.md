@@ -134,7 +134,7 @@ A **Dialog** with a text title, one or two **Panes**, and optional auxiliary, di
 
 **Picker action**:
 A labeled button with a caller-supplied callback and enabled state. An auxiliary action comes first, then dismiss, then
-confirm, which has strong emphasis. Neither closes the **Picker dialog** automatically.
+confirm, which has strong emphasis. None of them closes the **Picker dialog** automatically.
 
 ### Color
 

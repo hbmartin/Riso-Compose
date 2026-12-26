@@ -15,84 +15,85 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.MeasureResult
-import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.layout.MultiContentMeasurePolicy
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.max
+
+private enum class PagedSlot {
+    Content,
+    Buttons,
+}
 
 // Paged content with its page buttons. The content keeps room for the buttons below it, so it's measured once and
-// never moves when they appear. They're placed only while there's another page; an unplaced button can't take focus.
-// Content too short to keep a touch target above them, or too narrow to fit both buttons, leaves them out.
+// never moves when they appear. Buttons are subcomposed only after content measures and reports overflow, so their
+// enabled state is settled on the first frame without a disabled-to-enabled flash. Content too short to keep a touch
+// target above them, or too narrow to fit both buttons, leaves them out.
 @Composable
 internal fun PagedLayout(
     isOverflowing: () -> Boolean,
-    buttons: @Composable () -> Unit,
+    buttons: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val gap = RisoTheme.spacing.small
     val minimumContent = RisoTheme.layout.minimumTouchTarget
-    Layout(
-        contents = listOf(content, buttons),
-        modifier = modifier.fillMaxSize(),
-        measurePolicy = remember(key1 = isOverflowing, key2 = gap, key3 = minimumContent) {
-            PagedMeasurePolicy(isOverflowing = isOverflowing, gap = gap, minimumContent = minimumContent)
-        },
-    )
-}
-
-private class PagedMeasurePolicy(
-    private val isOverflowing: () -> Boolean,
-    private val gap: Dp,
-    private val minimumContent: Dp,
-) : MultiContentMeasurePolicy {
-    override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
-        val (contentNodes, buttonNodes) = measurables
-        val buttons = buttonNodes.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        val reserved = buttonReservation(
-            buttonSpace = buttons.maxOfOrNull { it.height + gap.roundToPx() } ?: 0,
-            constraints = constraints,
-            minimumContent = minimumContent.roundToPx(),
-            minimumWidth = (minimumContent * 2 + gap).roundToPx(),
-        )
+    val buttonSize = max(a = minimumContent, b = RisoTheme.layout.glyphSize + gap * 2)
+    SubcomposeLayout(modifier = modifier.fillMaxSize()) { constraints ->
+        val gapPx = gap.roundToPx()
+        val buttonPx = buttonSize.roundToPx()
+        val reserved = if (buttons == null) {
+            0
+        } else {
+            buttonReservation(
+                buttonSpace = buttonPx + gapPx,
+                constraints = constraints,
+                minimumContent = minimumContent.roundToPx(),
+                minimumWidth = buttonPx * 2 + gapPx,
+            )
+        }
         // An unbounded height reaches the content unchanged, so it reports the usual error.
         val contentHeight = if (constraints.hasBoundedHeight) {
             (constraints.maxHeight - reserved).coerceAtLeast(minimumValue = 0)
         } else {
             Constraints.Infinity
         }
-        val contents = contentNodes.map { it.measure(constraints.copy(minHeight = 0, maxHeight = contentHeight)) }
+        val contents = subcompose(slotId = PagedSlot.Content, content = content).map { measurable ->
+            measurable.measure(constraints.copy(minHeight = 0, maxHeight = contentHeight))
+        }
         val width = constraints.constrainWidth(contents.maxOfOrNull { it.width } ?: 0)
         val height = if (constraints.hasBoundedHeight) {
             constraints.maxHeight
         } else {
             contents.maxOfOrNull { it.height } ?: 0
         }
-        return layout(width = width, height = height) {
-            contents.forEach { content -> content.placeRelative(x = 0, y = 0) }
-            // Read this during placement, so content that grows while overflowing never remeasures.
-            if (reserved > 0 && isOverflowing()) {
-                buttons.forEach { button -> button.placeRelative(x = width - button.width, y = height - button.height) }
+        val placedButtons = if (buttons != null && reserved > 0 && isOverflowing()) {
+            subcompose(slotId = PagedSlot.Buttons, content = buttons).map { measurable ->
+                measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+            }
+        } else {
+            emptyList()
+        }
+        layout(width = width, height = height) {
+            contents.forEach { placeable -> placeable.placeRelative(x = 0, y = 0) }
+            placedButtons.forEach { button ->
+                button.placeRelative(x = width - button.width, y = height - button.height)
             }
         }
     }
+}
 
-    // The room kept below the content for its page buttons, or none when it's too short or too narrow for them.
-    private fun buttonReservation(
-        buttonSpace: Int,
-        constraints: Constraints,
-        minimumContent: Int,
-        minimumWidth: Int,
-    ): Int {
-        val hasHeight = !constraints.hasBoundedHeight || constraints.maxHeight - buttonSpace >= minimumContent
-        val hasWidth = !constraints.hasBoundedWidth || constraints.maxWidth >= minimumWidth
-        return if (hasHeight && hasWidth) buttonSpace else 0
-    }
+// The room kept below the content for its page buttons, or none when it's too short or too narrow for them.
+private fun buttonReservation(
+    buttonSpace: Int,
+    constraints: Constraints,
+    minimumContent: Int,
+    minimumWidth: Int,
+): Int {
+    val hasHeight = !constraints.hasBoundedHeight || constraints.maxHeight - buttonSpace >= minimumContent
+    val hasWidth = !constraints.hasBoundedWidth || constraints.maxWidth >= minimumWidth
+    return if (hasHeight && hasWidth) buttonSpace else 0
 }
 
 @Composable

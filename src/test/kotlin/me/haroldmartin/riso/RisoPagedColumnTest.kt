@@ -23,11 +23,14 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -555,6 +558,70 @@ class RisoPagedColumnTest {
 
         assertShown(6)
         assertEquals(1, turns.size)
+    }
+
+    @Test
+    fun aShortOnReleaseSwipeJustPastTouchSlopTurnsThePage() {
+        lateinit var viewConfig: ViewConfiguration
+        composeRule.setContent {
+            viewConfig = LocalViewConfiguration.current
+            RisoTheme { Rows(heights = List(4) { 60 }, modifier = LIST) }
+        }
+        val travel = viewConfig.touchSlop * 1.5f
+        composeRule.onNodeWithTag("list").performTouchInput {
+            down(Offset(center.x, 90f))
+            moveTo(Offset(center.x, 90f - travel), delayMillis = 50)
+            up()
+        }
+        assertShown(1)
+    }
+
+    @Test
+    fun pageButtonsAreEnabledOnTheFirstFrame() {
+        composeRule.mainClock.autoAdvance = false
+        try {
+            showRows(heights = List(4) { 60 })
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onNodeWithContentDescription("Next page").assertIsEnabled()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun rapidPageTurnsPreserveKeyboardFocus() {
+        showRows(heights = List(6) { 50 })
+        requestKeyboardFocus(0)
+
+        composeRule.runOnIdle {
+            state.nextPage()
+            state.nextPage()
+        }
+        composeRule.waitForIdle()
+
+        assertShown(4)
+        row(4).assertIsFocused()
+    }
+
+    @Test
+    fun nonFocusableFirstRowFallsBackToNextFocusableRow() {
+        composeRule.setContent {
+            inputMode = LocalInputModeManager.current
+            RisoTheme {
+                RisoPagedColumn(items = (0..3).toList(), itemKey = { it }, modifier = LIST, state = state) { index ->
+                    val clickable = if (index == 2) Modifier else Modifier.risoClickable(onClick = {})
+                    Box(modifier = Modifier.height(50.dp).testTag("row$index").then(clickable)) {
+                        Text("Row $index")
+                    }
+                }
+            }
+        }
+        requestKeyboardFocus(0)
+
+        composeRule.onNodeWithTag("list").performKeyInput { pressKey(Key.PageDown) }
+
+        assertShown(2)
+        row(3).assertIsFocused()
     }
 
     private fun showRows(

@@ -8,13 +8,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -102,7 +107,7 @@ public fun RisoDatePicker(
                 }
             },
             columns = DAYS_IN_WEEK,
-            onClick = { index -> days[index]?.let(onDateChange) },
+            onClick = { index -> days.getOrNull(index)?.let(onDateChange) },
         )
     }
 }
@@ -163,6 +168,19 @@ private fun MonthHeader(
     hasNext: Boolean,
     text: CalendarText,
 ) {
+    val previousFocus = remember { FocusRequester() }
+    val nextFocus = remember { FocusRequester() }
+    var isPreviousFocused by remember { mutableStateOf(false) }
+    var isNextFocused by remember { mutableStateOf(false) }
+    val longestMonth = remember(text, month.year) { text.longestMonth(month.year) }
+
+    // Keep focus on the remaining enabled month button when reaching a limit disables the focused one.
+    if (isNextFocused && !hasNext && hasPrevious) {
+        SideEffect { previousFocus.requestFocus() }
+    } else if (isPreviousFocused && !hasPrevious && hasNext) {
+        SideEffect { nextFocus.requestFocus() }
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
@@ -171,11 +189,14 @@ private fun MonthHeader(
         RisoIconButton(
             onClick = { onMonthChange(month.minusMonths(1)) },
             contentDescription = stringResource(R.string.riso_previous_month),
+            modifier = Modifier
+                .focusRequester(previousFocus)
+                .onFocusChanged { isPreviousFocused = it.isFocused },
             enabled = hasPrevious,
         ) { RisoGlyph(glyph = RisoGlyphs.ArrowBack) }
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
             // Room for the longest name, so a name that wraps doesn't move the days.
-            MonthTitle(title = text.longestMonth(month.year), modifier = Modifier.alpha(0f).clearAndSetSemantics {})
+            MonthTitle(title = longestMonth, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
             MonthTitle(
                 title = text.month(month),
                 // The buttons don't announce the month they turn to.
@@ -185,6 +206,9 @@ private fun MonthHeader(
         RisoIconButton(
             onClick = { onMonthChange(month.plusMonths(1)) },
             contentDescription = stringResource(R.string.riso_next_month),
+            modifier = Modifier
+                .focusRequester(nextFocus)
+                .onFocusChanged { isNextFocused = it.isFocused },
             enabled = hasNext,
         ) { RisoGlyph(glyph = RisoGlyphs.ArrowForward) }
     }

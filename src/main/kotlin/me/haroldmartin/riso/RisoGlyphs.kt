@@ -48,7 +48,10 @@ public enum class RisoGlyphs {
     /** A stroked circle around an exclamation mark, for a field in error. */
     Error,
 
-    /** Three filled dots in a row, for a control that opens a dialog or another screen, such as a [RisoActionRow]. */
+    /**
+     * Three filled dots in a row, for a control that opens a dialog or another screen, such as a [RisoActionRow], or
+     * for [RisoLoadingState].
+     */
     Ellipsis,
 }
 

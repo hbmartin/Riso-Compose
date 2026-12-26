@@ -145,6 +145,19 @@ class RisoSelectFieldTest {
         assertNull(field.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
     }
 
+    @Test
+    fun disablingClosesAnOpenDialog() {
+        showField()
+        field.performClick()
+        composeRule.onNode(isDialog()).assertIsDisplayed()
+
+        isEnabled = false
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+
+        isEnabled = true
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+    }
+
     private fun inDialog(text: String) = composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 
     private fun showField() {

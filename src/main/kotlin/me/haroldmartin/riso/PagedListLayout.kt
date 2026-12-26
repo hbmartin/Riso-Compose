@@ -24,7 +24,8 @@ internal fun <T> PagedListLayout(
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         if (items.size == 0 || width == 0 || height == 0) {
-            layout(width = width, height = height) { state.settleEmpty(isListEmpty = items.size == 0) }
+            state.settleEmpty(isListEmpty = items.size == 0)
+            layout(width = width, height = height) { state.request?.run { result.complete(null) } }
         } else {
             layoutPage(items = items, state = state, contents = contents, width = width, height = height)
         }
@@ -54,6 +55,9 @@ private fun <T> SubcomposeMeasureScope.layoutPage(
         else -> null
     }?.let(pages::from)
     val isTurned = turn.start != current.start
+    val position = page.toPosition(itemCount = items.size)
+    // Publish during measure so PagedLayout can subcompose PageButtons with the settled enabled state on frame 1.
+    state.position = position
     return layout(width = width, height = height) {
         rows.place(page = page, top = drag, placement = this)
         if (uncovered != null) {
@@ -65,10 +69,9 @@ private fun <T> SubcomposeMeasureScope.layoutPage(
             )
         }
         val keys = (page.start.index until page.end).map(items::key)
-        val position = page.toPosition(itemCount = items.size)
-        state.place.takeNextFocus(keys = keys, isTurned = isTurned)?.let(contents::moveFocus)
+        val nextFocus = state.place.takeNextFocus(keys = keys, isTurned = isTurned)
+        if (nextFocus.isNotEmpty()) contents.moveFocus(nextFocus)
         state.place.settle(turn = turn, keys = keys)
-        state.position = position
         contents.retain(rows.measuredKeys())
         request?.run { result.complete(position.takeIf { isTurned }) }
     }
@@ -85,7 +88,6 @@ private fun RowPage.toPosition(itemCount: Int): RisoListPosition = RisoListPosit
 // An emptied list starts over. One that hasn't shown any items yet keeps its place, so a list restored before its
 // items load still returns to it.
 private fun RisoPagedListState.settleEmpty(isListEmpty: Boolean) {
-    if (isListEmpty && position != null) place.moveTo(RowPosition(0))
+    if (isListEmpty && place.hasShown) place.moveTo(RowPosition(0))
     position = null
-    request?.run { result.complete(null) }
 }

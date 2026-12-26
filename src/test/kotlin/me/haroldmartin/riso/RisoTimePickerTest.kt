@@ -1,8 +1,10 @@
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,6 +20,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -69,13 +74,42 @@ class RisoTimePickerTest {
         shownTime("14:32")
         composeRule.onAllNodesWithText("PM").assertCountEquals(0)
 
-        // Both the hour and the minute 20 are there. The hours come first.
-        composeRule.onAllNodesWithText("20")[0].performClick()
-        composeRule.onAllNodesWithText("00")[1].performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("Hour 20").performClick()
+        composeRule.onNodeWithContentDescription("Minute 00").performScrollTo().performClick()
 
         assertEquals(LocalTime.of(20, 0), time)
-        composeRule.onAllNodesWithText("20")[0].assertIsSelected()
+        composeRule.onNodeWithContentDescription("Hour 20").assertIsSelected()
         shownTime("20:00")
+    }
+
+    @Test
+    fun hoursAndMinutesHaveDistinctUnitDescriptions() {
+        setContent(is24Hour = true)
+
+        composeRule.onNodeWithContentDescription("Hour 20").performClick()
+        composeRule.onNodeWithContentDescription("Minute 20").performScrollTo().performClick()
+
+        assertEquals(LocalTime.of(20, 20), time)
+    }
+
+    @Test
+    fun incompleteChoiceGridRowKeepsColumnWidthsEqual() {
+        composeRule.setContent {
+            RisoTheme {
+                ChoiceGrid(
+                    choices = (1..5).map { number ->
+                        GridChoice(key = number, text = "$number", description = "Item $number")
+                    },
+                    columns = 3,
+                    onClick = {},
+                    modifier = Modifier.width(300.dp),
+                )
+            }
+        }
+
+        val firstWidth = composeRule.onNodeWithText("1").getUnclippedBoundsInRoot().width
+        val lastWidth = composeRule.onNodeWithText("5").getUnclippedBoundsInRoot().width
+        assertEquals(firstWidth.value, lastWidth.value, 0.5f)
     }
 
     @Test

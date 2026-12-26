@@ -417,7 +417,7 @@ public final class me/haroldmartin/riso/RisoPickerDialogKt {
 }
 
 public final class me/haroldmartin/riso/RisoPinFieldKt {
-	public static final fun RisoPinField (Landroidx/compose/foundation/text/input/TextFieldState;Landroidx/compose/ui/Modifier;IZZLjava/lang/String;ZLjava/lang/String;Landroidx/compose/foundation/text/input/KeyboardActionHandler;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoPinField (Landroidx/compose/foundation/text/input/TextFieldState;Landroidx/compose/ui/Modifier;IZZLjava/lang/String;ZLjava/lang/String;Ljava/lang/Boolean;Ljava/lang/Boolean;Landroidx/compose/foundation/text/input/KeyboardActionHandler;Landroidx/compose/runtime/Composer;III)V
 }
 
 public final class me/haroldmartin/riso/RisoScaffoldPagingState {

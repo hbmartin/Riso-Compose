@@ -71,7 +71,11 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
             constraints.maxHeight
         }
         val text = textNode.measure(loose.copy(maxWidth = space.textWidth, maxHeight = textHeight))
-        val natural = space.textStart + text.width + if (actions.width > 0) actions.width + gapPx else 0
+        val natural = if (space.isWrapped) {
+            maxOf(a = space.textStart + text.width, b = actions.width)
+        } else {
+            space.textStart + text.width + if (actions.width > 0) actions.width + gapPx else 0
+        }
         val width = constraints.constrainWidth(natural)
         val line = maxOf(
             a = start?.height ?: 0,
@@ -123,10 +127,11 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
     ): Int = heightAt(measurables = measurables, width = width)
 
     private fun IntrinsicMeasureScope.heightAt(measurables: List<List<IntrinsicMeasurable>>, width: Int): Int {
+        val safeWidth = intrinsicCrossAxis(width)
         val (start, text, actions) = measurables.map { it.singleOrNull() }
-        val startWidth = start.widthWithin(width)
-        val actionsWidth = actions.widthWithin(width)
-        val space = split(total = width, start = startWidth, actions = actionsWidth, text = checkNotNull(text))
+        val startWidth = start.widthWithin(safeWidth)
+        val actionsWidth = actions.widthWithin(safeWidth)
+        val space = split(total = safeWidth, start = startWidth, actions = actionsWidth, text = checkNotNull(text))
         val actionsHeight = actions?.maxIntrinsicHeight(actionsWidth) ?: 0
         val line = maxOf(a = start?.maxIntrinsicHeight(startWidth) ?: 0, b = text.maxIntrinsicHeight(space.textWidth))
         return if (space.isWrapped) line + gap.roundToPx() + actionsHeight else maxOf(a = line, b = actionsHeight)

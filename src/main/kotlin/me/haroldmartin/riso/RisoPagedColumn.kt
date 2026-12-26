@@ -4,6 +4,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -65,21 +66,24 @@ public fun <T> RisoPagedColumn(
 ) {
     val keyedItems = rememberKeyedItems(items = items, itemKey = itemKey)
     val pagingKeys = remember(state) { PagingKeys() }
+    val isOverflowing by remember(state) { derivedStateOf { state.hasPrevious || state.hasNext } }
     HandleListMoves(state = state, onPageTurn = onPageTurn)
     PagedLayout(
-        isOverflowing = remember(state) { { state.hasPrevious || state.hasNext } },
+        isOverflowing = remember(state) { { isOverflowing } },
         modifier = modifier
             .onFocusChanged { if (!it.hasFocus && !state.place.isFocusMoving) pagingKeys.clear() }
             .onKeyEvent { event -> keys && pagingKeys.onKey(event = event, pager = state) }
             .focusGroup(),
-        buttons = {
-            if (pageButtons) {
+        buttons = if (pageButtons) {
+            {
                 PageButtons(
                     hasPrevious = state.hasPrevious,
                     hasNext = state.hasNext,
                     onMove = { isForward -> state.turnPage(isForward) },
                 )
             }
+        } else {
+            null
         },
     ) {
         PagedListLayout(

@@ -94,6 +94,29 @@ class RisoPageKeysTest {
         assertFirstItem(12)
     }
 
+    @Test
+    fun disablingMidPressStillConsumesTheRelease() {
+        assertDisablingMidPressConsumesRelease()
+    }
+
+    @Test
+    @Config(sdk = [26])
+    fun disablingMidPressStillConsumesTheReleaseOnOldestAndroid() {
+        assertDisablingMidPressConsumesRelease()
+    }
+
+    private fun assertDisablingMidPressConsumesRelease() {
+        showList()
+
+        assertTrue(composeRule.runOnUiThread { send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PAGE_DOWN) })
+        isEnabled = false
+        composeRule.waitForIdle()
+
+        assertTrue(composeRule.runOnUiThread { send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_PAGE_DOWN) })
+        assertFalse(composeRule.runOnUiThread { send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PAGE_DOWN) })
+        assertFirstItem(4)
+    }
+
     private fun showList() {
         composeRule.setContent {
             RisoTheme {

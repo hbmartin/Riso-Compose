@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.max
  * @param layoutMode How [RisoAdaptivePaneLayout] arranges the panes within their available area.
  * @param activePane The visible pane in single-pane mode when both panes are supplied.
  * @param secondaryPane Optional additional choices or details.
- * @param dismiss Optional standard action, placed first. Its callback controls dismissal.
+ * @param dismiss Optional standard action, placed between [auxiliary] and [confirm]. Its callback controls dismissal.
  * @param confirm Optional emphasized action, placed last. Its callback controls dismissal.
  * @param paging How the dialog body moves by pages when the title, panes and actions overflow it. It
  * doesn't reach into the panes' own scrolling.

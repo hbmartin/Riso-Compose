@@ -9,11 +9,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -25,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -114,6 +119,28 @@ class RisoDatePickerTest {
         composeRule.onNodeWithText("6").assertIsNotEnabled()
         composeRule.onNodeWithText("5").performClick()
         assertEquals(LocalDate.of(2027, 1, 5), date)
+    }
+
+    @Test
+    fun monthFocusMovesToTheOppositeButtonWhenHittingALimit() {
+        lateinit var inputMode: InputModeManager
+        composeRule.setContent {
+            inputMode = LocalInputModeManager.current
+            Picker(minDate = LocalDate.of(2026, 12, 1), maxDate = LocalDate.of(2027, 1, 31))
+        }
+        val previous = composeRule.onNodeWithContentDescription("Previous month")
+        val next = composeRule.onNodeWithContentDescription("Next month")
+
+        composeRule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        next.requestFocus().assertIsFocused()
+        next.performClick()
+
+        next.assertIsNotEnabled()
+        previous.assertIsFocused()
+
+        previous.performClick()
+        previous.assertIsNotEnabled()
+        next.assertIsFocused()
     }
 
     @Test

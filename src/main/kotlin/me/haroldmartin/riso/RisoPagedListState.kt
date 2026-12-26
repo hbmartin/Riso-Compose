@@ -96,6 +96,7 @@ public class RisoPagedListState(initialIndex: Int = 0) : RisoPager {
     internal fun detach() {
         isAttached = false
         position = null
+        place.resetShown()
         // Moves asked for before the list left mustn't turn its pages when it returns.
         generateSequence { moves.tryReceive().getOrNull() }.forEach { _ -> }
     }
