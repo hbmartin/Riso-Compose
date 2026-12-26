@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -33,6 +34,23 @@ import org.robolectric.annotation.GraphicsMode
 class RisoSystemThemeTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun everyTextStyleReachesTheMaterialTheme() {
+        lateinit var typography: Typography
+        composeRule.setContent {
+            RisoTheme { typography = MaterialTheme.typography }
+        }
+        composeRule.runOnIdle {
+            val riso = RisoThemeDefaults.typography
+            assertEquals(riso.heading, typography.headlineMedium)
+            assertEquals(riso.title, typography.titleLarge)
+            assertEquals(riso.subheading, typography.titleMedium)
+            assertEquals(riso.body, typography.bodyLarge)
+            assertEquals(riso.label, typography.labelLarge)
+            assertEquals(riso.supporting, typography.bodySmall)
+        }
+    }
 
     @Test
     fun systemThemeIsOptInAndUpdatesWhenAndroidChanges() {

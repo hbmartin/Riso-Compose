@@ -55,6 +55,8 @@ public data class RisoColors(
  * @property label Styles control labels and button text.
  * @property title Styles screen and dialog titles.
  * @property supporting Styles helper and secondary text.
+ * @property heading Styles the largest text on a screen, such as an empty state's message or a total.
+ * @property subheading Styles the title of a section or group.
  */
 @Immutable
 public data class RisoTypography(
@@ -83,6 +85,18 @@ public data class RisoTypography(
         fontSize = 14.sp,
         lineHeight = 20.sp,
     ),
+    val heading: TextStyle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
+    ),
+    val subheading: TextStyle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+    ),
 )
 
 /**
@@ -93,6 +107,8 @@ public data class RisoTypography(
  * @property medium The standard content padding.
  * @property large The gap between groups.
  * @property extraLarge The gap between sections.
+ * @property smallMedium The padding inside a compact item, such as a list row or a banner.
+ * @property huge The space around content that stands alone, such as an empty state.
  */
 @Immutable
 public data class RisoSpacing(
@@ -101,6 +117,8 @@ public data class RisoSpacing(
     val medium: Dp = 16.dp,
     val large: Dp = 24.dp,
     val extraLarge: Dp = 32.dp,
+    val smallMedium: Dp = 12.dp,
+    val huge: Dp = 48.dp,
 )
 
 /**
@@ -319,6 +337,8 @@ public fun RisoTheme(
                 labelLarge = typography.label,
                 titleLarge = typography.title,
                 bodySmall = typography.supporting,
+                headlineMedium = typography.heading,
+                titleMedium = typography.subheading,
             ),
             shapes = Shapes(
                 extraSmall = shapes.control,
