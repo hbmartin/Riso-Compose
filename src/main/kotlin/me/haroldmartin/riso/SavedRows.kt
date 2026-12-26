@@ -13,9 +13,13 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 
+// The most rows without an item whose state is saved. Those of a filtered list fit, and stay small in a Bundle.
+private const val MAX_ABSENT_ROWS = 100
+
 // Keeps what a row holds with rememberSaveable while the row is away, also when its item left the list, because a
-// filter or a refresh often brings the item back. Saving the app's state drops the rows that aren't listed by then, so
-// it doesn't grow with every row the list ever showed.
+// filter or a refresh often brings the item back. Each save drops the rows over the limit that aren't listed, first the
+// ones that were shown first, so the state doesn't grow with every row the list ever showed. It can't drop them all:
+// hiding a pane or going to another screen is a save too, and looks the same from here as Android saving the app.
 @Composable
 internal fun rememberSavedRows(items: KeyedItems<*>): SaveableStateHolder {
     val currentItems by rememberUpdatedState(items)
@@ -43,7 +47,7 @@ private class SavedRowsRegistry(private val registry: SaveableStateRegistry, pri
     var rows: SaveableStateHolder? = null
 
     override fun performSave(): Map<String, List<Any?>> {
-        rows?.run { keys.filter(isGone).forEach(::removeState) }
+        rows?.run { keys.filter(isGone).dropLast(MAX_ABSENT_ROWS).forEach(::removeState) }
         return registry.performSave()
     }
 }

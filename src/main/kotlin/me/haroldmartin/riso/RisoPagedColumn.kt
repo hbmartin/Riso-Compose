@@ -27,7 +27,7 @@ import androidx.compose.ui.semantics.verticalScrollAxisRange
  * A list that turns pages instead of scrolling, for any number of items. Each page holds as many whole rows as fit,
  * with any space left over below them, so no row is ever cut in half. A row taller than the list takes several pages.
  * Only the rows on the page are composed. A row that leaves and returns keeps what it holds with `rememberSaveable`,
- * also when its item left [items] for a while. When Android saves the app's state, only listed items keep theirs.
+ * also when its item left [items] for a while. That's saved for every listed item and for up to 100 that left.
  *
  * The page keeps its top row when items change: rows added, removed or moved above it don't shift what's on screen.
  * When the top row is removed, such as a finished item leaving a filtered list, the next row takes its place. When the
