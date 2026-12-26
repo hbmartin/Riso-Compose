@@ -2,7 +2,9 @@ package me.haroldmartin.riso
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.ViewCompat
@@ -25,14 +27,15 @@ import androidx.core.view.ViewCompat
 @Composable
 public fun RisoPageKeys(pager: RisoPager, enabled: Boolean = true) {
     val view = LocalView.current
+    val currentPager by rememberUpdatedState(pager)
     // Outlives the listener, so a key pressed before a change is still released here.
     val keys = remember(view) { PagingKeys() }
     // The listener added last hears a key first, so enabling this adds it again, after the others. A disabled one stays
     // for the releases it's still waiting for.
-    DisposableEffect(view, pager, enabled) {
+    DisposableEffect(view, enabled) {
         val listener = ViewCompat.OnUnhandledKeyEventListenerCompat { _, event ->
             val keyEvent = KeyEvent(event)
-            if (enabled) keys.onKey(event = keyEvent, pager = pager) else keys.onRelease(keyEvent)
+            if (enabled) keys.onKey(event = keyEvent, pager = currentPager) else keys.onRelease(keyEvent)
         }
         ViewCompat.addOnUnhandledKeyEventListener(view, listener)
         onDispose { ViewCompat.removeOnUnhandledKeyEventListener(view, listener) }

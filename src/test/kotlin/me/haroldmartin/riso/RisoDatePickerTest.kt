@@ -281,6 +281,18 @@ class RisoDatePickerTest {
         composeRule.onNodeWithContentDescription("Freitag, 1. Januar 2027").assertIsDisplayed()
     }
 
+    // A bare Configuration has an empty locale list and must fall back cleanly instead of throwing.
+    @Test
+    fun anEmptyConfigurationLocaleListFallsBackCleanly() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalConfiguration provides Configuration()) {
+                Picker(modifier = Modifier, minDate = null, maxDate = null)
+            }
+        }
+
+        composeRule.onNodeWithText("December 2026").assertIsDisplayed()
+    }
+
     private fun setContent(
         modifier: Modifier = Modifier,
         minDate: LocalDate? = null,

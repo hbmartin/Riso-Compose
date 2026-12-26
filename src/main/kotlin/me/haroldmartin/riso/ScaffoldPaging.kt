@@ -91,22 +91,33 @@ internal class ScaffoldPageObservation(
     fun settle(place: PanePlace) {
         if (place.page == null && place.size.viewport != 0) return
         val known = settled
-        val isDragged = gesture.takeDrag()
+        val (isDragged, isFlung) = gesture.consume()
         val before = when {
             known == null -> null
 
             known.size == place.size -> known.page
 
+            // If the pane itself never moved, the size change alone moved the page.
+            place.offset == known.offset -> null
+
             // The size changed during a drag, so compare with the page the pane would be on now without the drag.
-            isDragged -> place.size.pageAt(if (isSnapping()) place.size.snap(known.offset) else known.offset)
+            // A cancelled drag did not snap, so compare unsnapped offsets unless the pane settled via a snapping fling.
+            isDragged -> dragBaseline(place = place, known = known, isFlung = isFlung)
 
             else -> null
         }
         update(place = place, before = before?.number)
     }
 
+    private fun dragBaseline(place: PanePlace, known: PanePlace, isFlung: Boolean): RisoPageInfo? {
+        val isSnapped = isSnapping() && isFlung && place.offset == place.size.snap(place.offset)
+        return place.size.pageAt(if (isSnapped) place.size.snap(known.offset) else known.offset)
+    }
+
     suspend fun move(isForward: Boolean, snap: Boolean) {
-        val before = place().page?.number
+        val current = place()
+        val before = (settled?.takeIf { it.size == current.size } ?: current).page?.number
+        gesture.consume()
         scroll.scrollTo(scroll.pageTarget(overlap = overlap(), snap = snap, isForward = isForward))
         update(place = place(), before = before)
     }

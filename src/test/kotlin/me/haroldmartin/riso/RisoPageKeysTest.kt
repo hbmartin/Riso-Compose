@@ -143,6 +143,36 @@ class RisoPageKeysTest {
         assertFirstItems(ofDetail = 4, ofList = 12)
     }
 
+    // Swapping the pager of an already-active handler must not jump ahead of one enabled later.
+    @Test
+    fun changingPagerDoesNotStealPriorityFromANewerListener() {
+        val detail = RisoPagedListState()
+        val replacement = RisoPagedListState()
+        var activeList by mutableStateOf(state)
+        composeRule.setContent {
+            RisoTheme {
+                RisoPageKeys(pager = activeList)
+                RisoPageKeys(pager = detail)
+                Column {
+                    listOf(activeList, detail).forEach { Rows(state = it) }
+                }
+            }
+        }
+
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle {
+            assertEquals(4 to 0, detail.position?.firstIndex to state.position?.firstIndex)
+        }
+
+        activeList = replacement
+        composeRule.waitForIdle()
+
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle {
+            assertEquals(8 to 0, detail.position?.firstIndex to replacement.position?.firstIndex)
+        }
+    }
+
     @Test
     fun disablingMidPressStillConsumesTheRelease() {
         assertDisablingMidPressConsumesRelease()

@@ -1,16 +1,21 @@
 package me.haroldmartin.riso
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isSelected
@@ -29,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.time.LocalTime
+import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w400dp-h900dp")
@@ -125,6 +131,23 @@ class RisoTimePickerTest {
         shownTime("23:59").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
         )
+    }
+
+    @Test
+    fun timesFollowTheLanguageTheAppProvides() {
+        composeRule.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(Locale.CHINA) }
+            CompositionLocalProvider(
+                LocalConfiguration provides configuration,
+                LocalContext provides LocalContext.current.createConfigurationContext(configuration),
+            ) {
+                RisoTheme { RisoTimePicker(time = time, onTimeChange = { time = it }, is24Hour = false) }
+            }
+        }
+
+        shownTime("下午2:32")
+        composeRule.onNodeWithText("上午").assertIsDisplayed()
+        composeRule.onNodeWithText("下午").assertIsDisplayed().assertIsSelected()
     }
 
     // ICU puts a narrow no-break space before AM and PM in some versions, and a plain one in others.

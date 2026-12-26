@@ -511,6 +511,137 @@ class RisoPagedColumnChangesTest {
         composeRule.onNodeWithText("t1 open").assertIsDisplayed()
     }
 
+    // Revisiting a row refreshes its recency so earlier untouched rows are evicted before it.
+    @Test
+    fun savedStateEvictsLeastRecentlyShownAbsentRows() {
+        val restoration = StateRestorationTester(composeRule)
+        val saved = mutableMapOf<String, Int>()
+        var created = 0
+        items = todos(0..149)
+        restoration.setContent {
+            RisoTheme {
+                RisoPagedColumn(
+                    items = items,
+                    itemKey = { it.id },
+                    modifier = Modifier.size(300.dp),
+                    pageButtons = false,
+                ) {
+                    val number = rememberSaveable { created++ }
+                    saved[it.id] = number
+                    Box(modifier = Modifier.height(1.dp))
+                }
+            }
+        }
+        val before = composeRule.runOnIdle { saved.toMap() }
+        assertEquals(150, before.size)
+
+        // Show t10 again so it becomes the most recently shown absent row.
+        composeRule.runOnIdle { items = todos(10) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { items = todos(0..9) }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.runOnIdle { items = todos(0..149) }
+
+        composeRule.runOnIdle {
+            val kept = saved.filter { (id, number) -> before[id] == number }.keys
+            assertEquals(110, kept.size)
+            assertTrue("expected revisited row t10 to be kept: $kept", "t10" in kept)
+            assertTrue("expected oldest absent row t11 to be evicted: $kept", "t11" !in kept)
+        }
+    }
+
+    // Filtering an active list down to zero matches still caps saved absent rows instead of writing everything.
+    @Test
+    fun emptyingAListAfterShowingItemsStillCapsSavedState() {
+        val restoration = StateRestorationTester(composeRule)
+        val saved = mutableMapOf<String, Int>()
+        var created = 0
+        items = todos(0..149)
+        restoration.setContent {
+            RisoTheme {
+                RisoPagedColumn(
+                    items = items,
+                    itemKey = { it.id },
+                    modifier = Modifier.size(300.dp),
+                    pageButtons = false,
+                ) {
+                    val number = rememberSaveable { created++ }
+                    saved[it.id] = number
+                    Box(modifier = Modifier.height(1.dp))
+                }
+            }
+        }
+        val before = composeRule.runOnIdle { saved.toMap() }
+        assertEquals(150, before.size)
+
+        composeRule.runOnIdle { items = emptyList() }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.runOnIdle { items = todos(0..149) }
+
+        composeRule.runOnIdle {
+            val kept = saved.filter { (id, number) -> before[id] == number }.keys
+            assertEquals(100, kept.size)
+            assertTrue("expected most recent absent row t149 to be kept: $kept", "t149" in kept)
+            assertTrue("expected oldest absent row t0 to be evicted: $kept", "t0" !in kept)
+        }
+    }
+
+    // Even without saving the app, paging through new rows caps absent row state in memory.
+    @Test
+    fun longSessionWithoutSavingStillCapsAbsentRowsInMemory() {
+        val saved = mutableMapOf<String, Int>()
+        var created = 0
+        items = todos(0..149)
+        composeRule.setContent {
+            RisoTheme {
+                RisoPagedColumn(
+                    items = items,
+                    itemKey = { it.id },
+                    modifier = Modifier.size(300.dp),
+                    pageButtons = false,
+                ) {
+                    val number = rememberSaveable { created++ }
+                    saved[it.id] = number
+                    Box(modifier = Modifier.height(1.dp))
+                }
+            }
+        }
+        val before = composeRule.runOnIdle { saved.toMap() }
+        assertEquals(150, before.size)
+
+        composeRule.runOnIdle { items = todos(150..299) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { items = todos(0..149) }
+
+        composeRule.runOnIdle {
+            val kept = saved.filter { (id, number) -> before[id] == number }.keys
+            assertEquals(100, kept.size)
+            assertTrue("expected oldest absent row t0 to be evicted: $kept", "t0" !in kept)
+            assertTrue("expected most recent absent row t149 to be kept: $kept", "t149" in kept)
+        }
+    }
+
+    // Emptying or collapsing a list right after removing its focused row must not request focus on a detached row.
+    @Test
+    fun emptyingAListDuringFocusHandoffDoesNotCrash() {
+        items = todos(0..5)
+        showList()
+        composeRule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        row(0).requestFocus()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            items = items.drop(1)
+            composeRule.mainClock.advanceTimeByFrame()
+            items = emptyList()
+            composeRule.mainClock.advanceTimeByFrame()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        composeRule.runOnIdle { assertNull(state.position) }
+    }
+
     @Composable
     private fun OpenableList() {
         state = rememberRisoPagedListState()
