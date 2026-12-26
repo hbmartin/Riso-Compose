@@ -47,7 +47,6 @@ import org.robolectric.annotation.GraphicsMode
 
 // The modifiers an app builds its own controls from. RisoFocusRingTest covers how the ring looks.
 @RunWith(AndroidJUnit4::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RisoCustomControlTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -102,6 +101,7 @@ class RisoCustomControlTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun oneModifierOnTwoControlsMarksOnlyTheFocusedOne() {
         lateinit var inputMode: InputModeManager
         composeRule.setContent {

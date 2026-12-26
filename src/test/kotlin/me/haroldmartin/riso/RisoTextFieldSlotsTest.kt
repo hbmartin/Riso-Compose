@@ -219,7 +219,8 @@ class RisoTextFieldSlotsTest {
         }
 
         val room = composeRule.onNodeWithTag("field").textLayout().layoutInput.constraints.maxWidth
-        assertTrue("text gets $room", room >= 12)
+        val minimumRoom = with(composeRule.density) { 12.dp.roundToPx() }
+        assertTrue("text gets $room", room >= minimumRoom)
     }
 
     @Test

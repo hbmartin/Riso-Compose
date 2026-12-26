@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -165,6 +166,39 @@ class RisoScaffoldPageStateTest {
         composeRule.runOnIdle {
             assertEquals(2, state.primary.page?.number)
             assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+    }
+
+    // Starting another drag before the previous one settles must not lose the first drag's page turn.
+    @Test
+    fun aSecondDragBeforeTheFirstSettlesStillReportsTheTurn() {
+        showScaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp), hasSecondary = false)
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+
+        scaffold.performTouchInput {
+            down(Offset(center.x, 290f))
+            repeat(4) { moveBy(Offset(0f, -90f), delayMillis = 50) }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            scaffold.performTouchInput { up() }
+            // Drain snapshotFlow during the idle gap before withFrameNanos resumes on the next frame.
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeBy(milliseconds = 1, ignoreFrameDuration = true)
+            assertEquals("must not publish an intermediate page before settling", 1, state.primary.page?.number)
+            scaffold.performTouchInput {
+                down(Offset(center.x, 200f))
+                moveBy(Offset(0f, -30f), delayMillis = 50)
+                up()
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage })
         }
     }
 

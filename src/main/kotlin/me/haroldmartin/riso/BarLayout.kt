@@ -82,7 +82,14 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
             b = text.height,
             c = if (space.isWrapped) 0 else actions.height,
         )
-        val height = constraints.constrainHeight(if (space.isWrapped) line + gapPx + actions.height else line)
+        // Drop or shrink the gap before letting wrapped actions run out of a bar with a fixed height.
+        val actionsGap = wrappedGap(
+            line = line,
+            actionsHeight = actions.height,
+            constraints = constraints,
+            gapPx = gapPx,
+        )
+        val height = constraints.constrainHeight(if (space.isWrapped) line + actionsGap + actions.height else line)
         return layout(width = width, height = height) {
             start?.placeRelative(x = 0, y = Alignment.CenterVertically.align(size = start.height, space = line))
             text.placeRelative(
@@ -92,11 +99,20 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
             actions.placeRelative(
                 x = width - actions.width,
                 y = if (space.isWrapped) {
-                    line + gapPx
+                    line + actionsGap
                 } else {
                     Alignment.CenterVertically.align(size = actions.height, space = line)
                 },
             )
+        }
+    }
+
+    private fun wrappedGap(line: Int, actionsHeight: Int, constraints: Constraints, gapPx: Int): Int {
+        val room = constraints.maxHeight - line - actionsHeight
+        return when {
+            line == 0 -> 0
+            constraints.hasBoundedHeight -> room.coerceIn(minimumValue = 0, maximumValue = gapPx)
+            else -> gapPx
         }
     }
 

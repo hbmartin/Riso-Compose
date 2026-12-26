@@ -72,9 +72,19 @@ private class PageDrag(private val down: PointerInputChange, viewport: Int) {
     @Suppress("AvoidVarsExceptWithDelegate")
     private var distanceToStart = 0f
 
-    val offset: Float get() = deltaTotal.coerceIn(minimumValue = -limit, maximumValue = limit)
-
     val distance: Float get() = distanceToStart + deltaTotal
+
+    // Travel past touch slop, clamped to one page. Zero within slop of start, so cancelling neither uncovers the
+    // previous page nor flings the other way.
+    val offset: Float
+        get() {
+            val slop = abs(distanceToStart)
+            return when {
+                distance > slop -> (distance - slop).coerceAtMost(maximumValue = limit)
+                distance < -slop -> (distance + slop).coerceAtLeast(minimumValue = -limit)
+                else -> 0f
+            }
+        }
 
     fun start(change: PointerInputChange, overSlop: Float, touchSlop: Float) {
         distanceToStart = if (change.id == down.id) {

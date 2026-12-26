@@ -99,6 +99,10 @@ private class FocusRingNode(initial: FocusRingElement) :
     override fun onFocusEvent(focusState: FocusState) {
         isFocused = focusState.isFocused
     }
+
+    override fun onReset() {
+        isFocused = false
+    }
 }
 
 private val MINIMUM_RING_WIDTH = 2.dp
