@@ -316,6 +316,30 @@ class RisoPagedColumnTest {
         assertEquals(top, row(1).fetchSemanticsNode().positionInRoot.y)
     }
 
+    // Between two slices of one tall row, the page and the one the finger uncovers hold the same row.
+    @Test
+    fun followFingerMovesThroughATallRow() {
+        showRows(heights = listOf(230, 30), swipeMode = RisoPageSwipeMode.FollowFinger)
+        val list = composeRule.onNodeWithTag("list")
+        val top = row(0).fetchSemanticsNode().positionInRoot.y
+
+        list.performTouchInput {
+            down(Offset(center.x, 90f))
+            moveTo(Offset(center.x, 10f), delayMillis = 50)
+        }
+        assertTrue(row(0).fetchSemanticsNode().positionInRoot.y < top)
+        list.performTouchInput { up() }
+        assertEquals(top - 100f, row(0).fetchSemanticsNode().positionInRoot.y, 0.5f)
+
+        list.performTouchInput {
+            down(Offset(center.x, 10f))
+            moveTo(Offset(center.x, 90f), delayMillis = 50)
+        }
+        assertTrue(row(0).fetchSemanticsNode().positionInRoot.y > top - 100f)
+        list.performTouchInput { up() }
+        assertEquals(top, row(0).fetchSemanticsNode().positionInRoot.y, 0.5f)
+    }
+
     @Test
     fun passThroughLeavesTheSwipeToTheParent() {
         var distance = 0f
