@@ -2,6 +2,7 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -221,7 +222,7 @@ class RisoTextFieldSlotsTest {
         assertTrue("text gets $room", room >= 12)
     }
 
-    // The unit wraps only because the text keeps its room, so the height has to come from that width.
+    // The slot wraps only because the text keeps its room, so the height has to come from that width.
     @Test
     fun intrinsicHeightMeasuresASlotAtTheWidthItGets() {
         var width by mutableStateOf(90.dp)
@@ -231,7 +232,7 @@ class RisoTextFieldSlotsTest {
                     for ((tag, height) in listOf("own" to Modifier, "intrinsic" to Modifier.height(IntrinsicSize.Min))) {
                         RisoTextField(
                             state = TextFieldState(),
-                            trailing = { Text("kilometers per hour") },
+                            trailing = { FlowRow { repeat(3) { Box(modifier = Modifier.size(40.dp, 30.dp)) } } },
                             modifier = Modifier.width(width).then(height).testTag(tag),
                         )
                     }
