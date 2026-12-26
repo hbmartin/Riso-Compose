@@ -66,7 +66,9 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
         val gapPx = gap.roundToPx()
         // Actions on a line of their own keep their height, and the text gets the rest.
         val textHeight = if (space.isWrapped && constraints.hasBoundedHeight) {
-            (constraints.maxHeight - gapPx - actions.height).coerceAtLeast(minimumValue = 0)
+            (constraints.maxHeight.toLong() - gapPx - actions.height)
+                .coerceIn(minimumValue = 0L, maximumValue = constraints.maxHeight.toLong())
+                .toInt()
         } else {
             constraints.maxHeight
         }
@@ -84,6 +86,7 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
         )
         // Drop or shrink the gap before letting wrapped actions run out of a bar with a fixed height.
         val actionsGap = wrappedGap(
+            isWrapped = space.isWrapped,
             line = line,
             actionsHeight = actions.height,
             constraints = constraints,
@@ -107,14 +110,17 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
         }
     }
 
-    private fun wrappedGap(line: Int, actionsHeight: Int, constraints: Constraints, gapPx: Int): Int {
+    private fun wrappedGap(
+        isWrapped: Boolean,
+        line: Int,
+        actionsHeight: Int,
+        constraints: Constraints,
+        gapPx: Int,
+    ): Int {
+        if (!isWrapped || line == 0) return 0
         val room = constraints.maxHeight - line - actionsHeight
         // Negative spacing has to pass through, so no coerceIn: it throws when the maximum is below the minimum.
-        return when {
-            line == 0 -> 0
-            constraints.hasBoundedHeight -> minOf(a = room.coerceAtLeast(minimumValue = 0), b = gapPx)
-            else -> gapPx
-        }
+        return if (constraints.hasBoundedHeight) minOf(a = room.coerceAtLeast(minimumValue = 0), b = gapPx) else gapPx
     }
 
     private data class Space(val textStart: Int, val textWidth: Int, val isWrapped: Boolean)
@@ -123,8 +129,12 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
         val gapPx = gap.roundToPx()
         val textStart = if (start > 0) start + gapPx else 0
         if (total == Constraints.Infinity) return Space(textStart = textStart, textWidth = total, isWrapped = false)
-        val full = (total - textStart).coerceAtLeast(minimumValue = 0)
-        val beside = if (actions > 0) (full - actions - gapPx).coerceAtLeast(minimumValue = 0) else full
+        val full = (total.toLong() - textStart).coerceIn(minimumValue = 0L, maximumValue = total.toLong()).toInt()
+        val beside = if (actions > 0) {
+            (full.toLong() - actions - gapPx).coerceIn(minimumValue = 0L, maximumValue = total.toLong()).toInt()
+        } else {
+            full
+        }
         val wanted = maxOf(
             a = text.minIntrinsicWidth(Constraints.Infinity),
             b = minOf(a = text.maxIntrinsicWidth(Constraints.Infinity), b = total / 2),
@@ -151,7 +161,8 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
         val space = split(total = safeWidth, start = startWidth, actions = actionsWidth, text = checkNotNull(text))
         val actionsHeight = actions?.maxIntrinsicHeight(actionsWidth) ?: 0
         val line = maxOf(a = start?.maxIntrinsicHeight(startWidth) ?: 0, b = text.maxIntrinsicHeight(space.textWidth))
-        return if (space.isWrapped) line + gap.roundToPx() + actionsHeight else maxOf(a = line, b = actionsHeight)
+        val wrappedHeight = if (line == 0) actionsHeight.toLong() else line.toLong() + gap.roundToPx() + actionsHeight
+        return if (space.isWrapped) layoutSize(total = wrappedHeight) else maxOf(a = line, b = actionsHeight)
     }
 
     private fun IntrinsicMeasurable?.widthWithin(width: Int): Int =
@@ -171,6 +182,7 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
         height: Int,
     ): Int {
         val (start, text, actions) = measurables.map { it.singleOrNull()?.minIntrinsicWidth(Constraints.Infinity) ?: 0 }
-        return maxOf(a = if (start > 0) start + gap.roundToPx() + text else text, b = actions)
+        val firstLine = if (start > 0) start.toLong() + gap.roundToPx() + text else text.toLong()
+        return layoutSize(total = maxOf(a = firstLine, b = actions.toLong()))
     }
 }

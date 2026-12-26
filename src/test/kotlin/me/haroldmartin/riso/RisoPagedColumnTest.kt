@@ -431,6 +431,165 @@ class RisoPagedColumnTest {
     }
 
     @Test
+    fun onReleaseTurnsPageAfterTurningAroundAtAnEdge() {
+        showRows(heights = List(2) { 60 })
+        val list = composeRule.onNodeWithTag("list")
+
+        // Pull down 60 px in the blocked direction, then swipe up only 40 px: still turns from the turnaround.
+        list.performTouchInput {
+            down(Offset(center.x, 30f))
+            repeat(3) { moveBy(Offset(0f, 20f), delayMillis = 50) }
+            repeat(2) { moveBy(Offset(0f, -20f), delayMillis = 50) }
+            up()
+        }
+        assertShown(1)
+
+        // Same from the last page: pull up 60 px, then swipe down 40 px.
+        list.performTouchInput {
+            down(Offset(center.x, 70f))
+            repeat(3) { moveBy(Offset(0f, -20f), delayMillis = 50) }
+            repeat(2) { moveBy(Offset(0f, 20f), delayMillis = 50) }
+            up()
+        }
+        assertShown(0)
+
+        // Returning back to the turnaround point cancels the swipe.
+        turns.clear()
+        list.performTouchInput {
+            down(Offset(center.x, 30f))
+            repeat(3) { moveBy(Offset(0f, 20f), delayMillis = 50) }
+            repeat(2) { moveBy(Offset(0f, -20f), delayMillis = 50) }
+            repeat(2) { moveBy(Offset(0f, 20f), delayMillis = 50) }
+            up()
+        }
+        assertShown(0)
+        assertTrue(turns.isEmpty())
+    }
+
+    @Test
+    fun followFingerDoesNotFlingOnASlowReversalAfterBlockedPull() {
+        lateinit var viewConfig: ViewConfiguration
+        composeRule.setContent {
+            viewConfig = LocalViewConfiguration.current
+            RisoTheme { Rows(heights = List(2) { 60 }, modifier = LIST, swipeMode = RisoPageSwipeMode.FollowFinger) }
+        }
+        val slop = viewConfig.touchSlop
+        val list = composeRule.onNodeWithTag("list")
+
+        // Reverse at 375 px/s (< 400 px/s) for only a few pixels past touch slop: must not turn.
+        list.performTouchInput {
+            down(Offset(center.x, 30f))
+            moveBy(Offset(0f, 20f), delayMillis = 8)
+            moveBy(Offset(0f, -(slop + 1f)), delayMillis = 24)
+            moveBy(Offset(0f, -2.625f), delayMillis = 7)
+            up()
+        }
+
+        assertShown(0)
+        assertTrue(turns.isEmpty())
+    }
+
+    @Test
+    fun followFingerFlingsAfterABlockedPull() {
+        showRows(heights = List(2) { 60 }, swipeMode = RisoPageSwipeMode.FollowFinger)
+        val list = composeRule.onNodeWithTag("list")
+
+        // Fast short upward flick (-30 px in 10 ms) immediately after a blocked downward pull.
+        list.performTouchInput {
+            down(Offset(center.x, 30f))
+            moveBy(Offset(0f, 50f), delayMillis = 15)
+            moveBy(Offset(0f, -30f), delayMillis = 10)
+            up()
+        }
+        assertShown(1)
+
+        // Same after a blocked pull longer than VelocityTracker's 40 ms stop window.
+        list.performTouchInput {
+            down(Offset(center.x, 70f))
+            moveBy(Offset(0f, -50f), delayMillis = 50)
+            moveBy(Offset(0f, 30f), delayMillis = 10)
+            up()
+        }
+        assertShown(0)
+    }
+
+    @Test
+    fun followFingerMeasuresReversalFromTheFarthestBlockedPoint() {
+        lateinit var viewConfig: ViewConfiguration
+        composeRule.setContent {
+            viewConfig = LocalViewConfiguration.current
+            RisoTheme { Rows(heights = List(2) { 60 }, modifier = LIST, swipeMode = RisoPageSwipeMode.FollowFinger) }
+        }
+        val slop = viewConfig.touchSlop
+        val list = composeRule.onNodeWithTag("list")
+        val top = row(0).fetchSemanticsNode().positionInRoot.y
+
+        // End the blocked pull with a sub-slop step, then slowly reverse 53 px past slop from that turnaround.
+        list.performTouchInput {
+            down(Offset(center.x, 30f))
+            moveBy(Offset(0f, 20f), delayMillis = 50)
+            moveBy(Offset(0f, 20f), delayMillis = 50)
+            moveBy(Offset(0f, slop * 0.625f), delayMillis = 50)
+            moveBy(Offset(0f, -20f), delayMillis = 50)
+            moveBy(Offset(0f, -20f), delayMillis = 50)
+            moveBy(Offset(0f, -(13f + slop)), delayMillis = 50)
+        }
+        assertEquals(top - 53f, row(0).fetchSemanticsNode().positionInRoot.y, 1f)
+        list.performTouchInput { up() }
+        assertShown(1)
+    }
+
+    @Test
+    fun followFingerCancelAfterTurnaroundReturnsWithoutTurning() {
+        showRows(heights = List(2) { 60 }, swipeMode = RisoPageSwipeMode.FollowFinger)
+        val list = composeRule.onNodeWithTag("list")
+        val top = row(0).fetchSemanticsNode().positionInRoot.y
+
+        list.performTouchInput {
+            down(Offset(center.x, 30f))
+            repeat(3) { moveBy(Offset(0f, 20f), delayMillis = 50) }
+            repeat(2) { moveBy(Offset(0f, -20f), delayMillis = 50) }
+        }
+        assertTrue(row(0).fetchSemanticsNode().positionInRoot.y < top)
+        list.performTouchInput {
+            repeat(2) { moveBy(Offset(0f, 20f), delayMillis = 50) }
+        }
+        assertEquals(top, row(0).fetchSemanticsNode().positionInRoot.y, 0.5f)
+        list.performTouchInput { up() }
+
+        assertShown(0)
+        assertTrue(turns.isEmpty())
+    }
+
+    @Test
+    fun stepsMatchingTouchSlopExactlyStillTurnThePage() {
+        lateinit var viewConfig: ViewConfiguration
+        var mode by mutableStateOf(RisoPageSwipeMode.OnRelease)
+        composeRule.setContent {
+            viewConfig = LocalViewConfiguration.current
+            RisoTheme { Rows(heights = List(2) { 60 }, modifier = LIST, swipeMode = mode) }
+        }
+        val slop = viewConfig.touchSlop
+        val list = composeRule.onNodeWithTag("list")
+
+        list.performTouchInput {
+            down(Offset(center.x, 90f))
+            repeat(8) { moveBy(Offset(0f, -slop), delayMillis = 50) }
+            up()
+        }
+        assertShown(1)
+
+        mode = RisoPageSwipeMode.FollowFinger
+        composeRule.waitForIdle()
+        list.performTouchInput {
+            down(Offset(center.x, 10f))
+            repeat(8) { moveBy(Offset(0f, slop), delayMillis = 50) }
+            up()
+        }
+        assertShown(0)
+    }
+
+    @Test
     fun followFingerMovesTheRowsAndCancellingReturnsThem() {
         showRows(heights = List(3) { 80 }, swipeMode = RisoPageSwipeMode.FollowFinger)
         val list = composeRule.onNodeWithTag("list")

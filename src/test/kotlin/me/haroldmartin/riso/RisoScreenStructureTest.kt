@@ -1,11 +1,13 @@
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +34,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -151,6 +154,75 @@ class RisoScreenStructureTest {
         val title = composeRule.onNodeWithText("Everything we still need before the long weekend")
         val actions = composeRule.onNodeWithTag("actions").getUnclippedBoundsInRoot()
         assertEquals(-2f, (actions.top - title.getUnclippedBoundsInRoot().bottom).value, 0.5f)
+    }
+
+    @Test
+    fun aBarWithLargeNegativeSpacingKeepsValidBoundsAndIntrinsics() {
+        composeRule.setContent {
+            RisoTheme(spacing = RisoSpacing(small = (-60).dp)) {
+                Column(modifier = Modifier.requiredSize(width = 240.dp, height = 480.dp)) {
+                    BarLayout(
+                        start = { Spacer(modifier = Modifier.requiredSize(width = 16.dp, height = 16.dp)) },
+                        text = {
+                            Box(modifier = Modifier.height(200.dp).testTag("boundedText")) {
+                                Text("Everything we still need before the long weekend")
+                            }
+                        },
+                        actions = { Spacer(modifier = Modifier.requiredSize(width = 200.dp, height = 0.dp)) },
+                        modifier = Modifier.requiredSize(width = 240.dp, height = 48.dp).testTag("bounded"),
+                    )
+                    BarLayout(
+                        start = { Spacer(modifier = Modifier.requiredSize(width = 16.dp, height = 16.dp)) },
+                        text = { Text("Tasks") },
+                        actions = { Spacer(modifier = Modifier.requiredSize(width = 200.dp, height = 24.dp)) },
+                        modifier = Modifier
+                            .width(IntrinsicSize.Min)
+                            .height(IntrinsicSize.Min)
+                            .testTag("intrinsic"),
+                    )
+                    RisoTopBar(
+                        title = "Tasks",
+                        modifier = Modifier.height(IntrinsicSize.Min).testTag("intrinsicTopBar"),
+                    ) {
+                        Spacer(modifier = Modifier.requiredSize(width = 200.dp, height = 24.dp))
+                    }
+                }
+            }
+        }
+
+        val bounded = composeRule.onNodeWithTag("bounded").getUnclippedBoundsInRoot()
+        val text = composeRule.onNodeWithTag("boundedText").getUnclippedBoundsInRoot()
+        assertTrue("text height ${text.height} > bar height ${bounded.height}", text.height <= bounded.height)
+        assertTrue("text width ${text.width} > bar width ${bounded.width}", text.width <= bounded.width)
+        val intrinsic = composeRule.onNodeWithTag("intrinsic").getUnclippedBoundsInRoot()
+        assertTrue(intrinsic.width >= 0.dp && intrinsic.height >= 0.dp)
+        val intrinsicTopBar = composeRule.onNodeWithTag("intrinsicTopBar").getUnclippedBoundsInRoot()
+        assertTrue(intrinsicTopBar.height >= 0.dp)
+    }
+
+    @Test
+    fun wrappedBarIntrinsicHeightSkipsGapForZeroHeightLine() {
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.requiredSize(width = 240.dp, height = 200.dp)) {
+                    BarLayout(
+                        start = {},
+                        text = { Spacer(modifier = Modifier.requiredSize(width = 120.dp, height = 0.dp)) },
+                        actions = { Spacer(modifier = Modifier.requiredSize(width = 200.dp, height = 48.dp)) },
+                        modifier = Modifier.requiredWidth(240.dp).testTag("bar"),
+                    )
+                    BarLayout(
+                        start = {},
+                        text = { Spacer(modifier = Modifier.requiredSize(width = 120.dp, height = 0.dp)) },
+                        actions = { Spacer(modifier = Modifier.requiredSize(width = 200.dp, height = 48.dp)) },
+                        modifier = Modifier.requiredWidth(240.dp).height(IntrinsicSize.Min).testTag("intrinsic"),
+                    )
+                }
+            }
+        }
+
+        val intrinsic = composeRule.onNodeWithTag("intrinsic").getUnclippedBoundsInRoot().height
+        assertEquals(barHeight(), intrinsic)
     }
 
     // A parent that sizes a bar by its content gets the arrangement it's measured with.
