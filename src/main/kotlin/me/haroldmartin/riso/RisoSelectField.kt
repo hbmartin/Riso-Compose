@@ -41,10 +41,10 @@ private const val DIALOG_ROWS = 3
  * @param onSelectionChange Called with the option the user picks, just before the dialog asks to close.
  * @param label The field's label, also shown as the dialog's title.
  * @param expanded Whether the dialog is open.
- * @param onExpandedChange Called with the new state when the field is clicked, an option is picked or the dialog is
- * dismissed.
+ * @param onExpandedChange Called with the new state when the field is clicked, an option is picked, the dialog is
+ * dismissed or the field is disabled while [expanded].
  * @param modifier The modifier applied to the whole field.
- * @param enabled Whether the field can be clicked.
+ * @param enabled Whether the field can be clicked. Disabling it closes the dialog.
  * @param placeholder The text shown in italics while no option is selected.
  * @param isError Whether the choice is invalid. The outline becomes strong and an error glyph appears.
  * @param supportingText The text below the field. In the error state, explain here how to fix the choice.
@@ -85,6 +85,8 @@ public fun <T> RisoSelectField(
         modifier = modifier,
         onClick = { onExpandedChange(true) },
     )
+    // Otherwise the dialog would open again on its own once the field is enabled.
+    if (expanded && !enabled) SideEffect { onExpandedChange(false) }
     if (expanded && enabled) {
         SelectDialog(
             title = label,
@@ -131,7 +133,6 @@ public fun <T> RisoSelectField(
     optionLabel: @Composable (T) -> String,
 ) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
-    if (!enabled && isExpanded) SideEffect { isExpanded = false }
     RisoSelectField(
         options = options,
         selected = selected,

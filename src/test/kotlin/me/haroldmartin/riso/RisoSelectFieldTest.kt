@@ -158,6 +158,37 @@ class RisoSelectFieldTest {
         composeRule.onNode(isDialog()).assertDoesNotExist()
     }
 
+    // The caller holds the state, so it has to hear that the dialog closed.
+    @Test
+    fun disablingAsksTheCallerToCloseTheDialog() {
+        var isExpanded by mutableStateOf(true)
+        val changes = mutableListOf<Boolean>()
+        composeRule.setContent {
+            RisoTheme {
+                RisoSelectField(
+                    options = options,
+                    selected = selected,
+                    onSelectionChange = { selected = it },
+                    label = "Repeat",
+                    expanded = isExpanded,
+                    onExpandedChange = {
+                        isExpanded = it
+                        changes += it
+                    },
+                    enabled = isEnabled,
+                ) { it }
+            }
+        }
+        composeRule.onNode(isDialog()).assertIsDisplayed()
+
+        isEnabled = false
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        isEnabled = true
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+
+        assertEquals(listOf(false), changes)
+    }
+
     private fun inDialog(text: String) = composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 
     private fun showField() {

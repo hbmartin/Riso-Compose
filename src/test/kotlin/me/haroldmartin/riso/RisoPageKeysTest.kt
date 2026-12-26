@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -94,6 +95,54 @@ class RisoPageKeysTest {
         assertFirstItem(12)
     }
 
+    // The one that opened last is what the user is looking at, wherever it is in the code.
+    @Test
+    fun enablingGivesPriorityOverTheOnesAlreadyActive() {
+        assertEnablingGivesPriority()
+    }
+
+    @Test
+    @Config(sdk = [26])
+    fun enablingGivesPriorityOnTheOldestAndroid() {
+        assertEnablingGivesPriority()
+    }
+
+    private fun assertEnablingGivesPriority() {
+        val detail = RisoPagedListState()
+        isEnabled = false
+        composeRule.setContent {
+            RisoTheme {
+                RisoPageKeys(pager = detail, enabled = isEnabled)
+                RisoPageKeys(pager = state)
+                Column {
+                    listOf(detail, state).forEach { Rows(state = it) }
+                }
+            }
+        }
+
+        fun assertFirstItems(ofDetail: Int, ofList: Int) = composeRule.runOnIdle {
+            assertEquals(ofDetail to ofList, detail.position?.firstIndex to state.position?.firstIndex)
+        }
+
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        assertFirstItems(ofDetail = 0, ofList = 4)
+
+        // Opening it in the middle of a press leaves that press's release to the list.
+        assertTrue(composeRule.runOnUiThread { send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PAGE_DOWN) })
+        isEnabled = true
+        composeRule.waitForIdle()
+        assertTrue(composeRule.runOnUiThread { send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_PAGE_DOWN) })
+        assertFirstItems(ofDetail = 0, ofList = 8)
+
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        assertFirstItems(ofDetail = 4, ofList = 8)
+
+        isEnabled = false
+        composeRule.waitForIdle()
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        assertFirstItems(ofDetail = 4, ofList = 12)
+    }
+
     @Test
     fun disablingMidPressStillConsumesTheRelease() {
         assertDisablingMidPressConsumesRelease()
@@ -121,17 +170,22 @@ class RisoPageKeysTest {
         composeRule.setContent {
             RisoTheme {
                 RisoPageKeys(pager = state, enabled = isEnabled)
-                Column(modifier = Modifier.height(200.dp)) {
-                    RisoPagedColumn(items = ITEMS, itemKey = { it }, state = state, pageButtons = false) { item ->
-                        Text(
-                            text = item,
-                            modifier = Modifier.fillMaxWidth().height(50.dp).risoClickable(onClick = { taps++ }),
-                        )
-                    }
-                }
+                Rows(state = state)
             }
         }
         assertFirstItem(0)
+    }
+
+    @Composable
+    private fun Rows(state: RisoPagedListState) {
+        Column(modifier = Modifier.height(200.dp)) {
+            RisoPagedColumn(items = ITEMS, itemKey = { it }, state = state, pageButtons = false) { item ->
+                Text(
+                    text = item,
+                    modifier = Modifier.fillMaxWidth().height(50.dp).risoClickable(onClick = { taps++ }),
+                )
+            }
+        }
     }
 
     private fun assertFirstItem(index: Int) {

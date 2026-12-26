@@ -1,12 +1,16 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -44,6 +48,7 @@ class RisoScaffoldPageStateTest {
     private var layout by mutableStateOf(RisoLayoutMode.TwoPane)
     private var contentHeight: Dp by mutableStateOf(3000.dp)
     private var isScrolling by mutableStateOf(true)
+    private var isNestedShown by mutableStateOf(true)
 
     @Test
     fun turnsEachPaneOnItsOwnAndRestoresAHiddenOneWithoutATurn() {
@@ -138,6 +143,134 @@ class RisoScaffoldPageStateTest {
         }
     }
 
+    // A window that resizes takes the drag away, and the sizes it leaves can put the pane on another page.
+    @Test
+    fun aDragCancelledByAResizeIsNotATurn() {
+        var height by mutableStateOf(240.dp)
+        composeRule.setContent { Scaffold(modifier = Modifier.size(width = 300.dp, height = height)) }
+        composeRule.runOnIdle { repeat(2) { state.primary.nextPage() } }
+        composeRule.runOnIdle {
+            assertEquals(3, state.primary.page?.number)
+            turns.clear()
+        }
+
+        composeRule.onNodeWithTag("scaffold").performTouchInput {
+            down(center)
+            repeat(2) { moveBy(Offset(0f, -10f), delayMillis = 50) }
+        }
+        composeRule.runOnIdle { height = 460.dp }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("scaffold").performTouchInput { cancel() }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+    }
+
+    // An image that loads during a swipe changes the content's size, but the swipe still turned the page.
+    @Test
+    fun aSwipeWhileTheContentGrowsIsATurn() {
+        showScaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp), hasSecondary = false)
+
+        composeRule.onNodeWithTag("scaffold").performTouchInput {
+            down(Offset(center.x, 290f))
+            repeat(2) { moveBy(Offset(0f, -90f), delayMillis = 50) }
+        }
+        composeRule.runOnIdle { contentHeight = 4000.dp }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("scaffold").performTouchInput {
+            moveBy(Offset(0f, -90f), delayMillis = 50)
+            up()
+        }
+
+        composeRule.runOnIdle { assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage }) }
+    }
+
+    // A scrollable in the pane that can't scroll further moves the pane instead, without the pane knowing it's a drag.
+    @Test
+    fun aNestedDragReportsOnlyThePageItEndsOn() {
+        showNestedScroll()
+
+        composeRule.onNodeWithTag("nested").performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(0f, 15f), delayMillis = 100) }
+        }
+        composeRule.runOnIdle { assertEquals(emptyList<RisoPageTurn>(), turns) }
+        composeRule.onNodeWithTag("nested").performTouchInput {
+            advanceEventTime(500)
+            up()
+        }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+
+        composeRule.onNodeWithTag("nested").performTouchInput {
+            down(topCenter)
+            repeat(5) { moveBy(Offset(0f, 60f), delayMillis = 100) }
+            advanceEventTime(500)
+            up()
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, state.primary.page?.number)
+            assertEquals(listOf(2 to 1), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
+    // The nested scrollable flings first, and the pane settles on its page only after that.
+    @Test
+    fun aNestedFlingReportsNoTurnBeforeThePaneSettles() {
+        showNestedScroll()
+
+        composeRule.onNodeWithTag("nested").performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(0f, 15f), delayMillis = 100) }
+            repeat(4) { moveBy(Offset(0f, -30f), delayMillis = 10) }
+            up()
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+    }
+
+    // A mouse wheel has no release to wait for.
+    @Test
+    fun aNestedWheelStillReportsTheTurn() {
+        showNestedScroll()
+
+        composeRule.onNodeWithTag("nested").performMouseInput {
+            moveTo(center)
+            scroll(delta = -1f)
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(1, state.primary.page?.number)
+            assertEquals(listOf(2 to 1), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
+    // A scrollable whose removal ends its drag leaves the pane able to report the next turn.
+    @Test
+    fun removingTheNestedScrollableDuringItsDragKeepsReporting() {
+        showNestedScroll()
+        composeRule.onNodeWithTag("nested").performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(0f, 15f), delayMillis = 100) }
+        }
+        composeRule.runOnIdle { isNestedShown = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("scaffold").performTouchInput { up() }
+        composeRule.runOnIdle { turns.clear() }
+
+        composeRule.onNode(hasScrollAction())
+            .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 400f) }
+
+        composeRule.runOnIdle { assertEquals(1, turns.size) }
+    }
+
     // A scroll that stays on its page isn't a turn.
     @Test
     fun aSmallScrollIsNotATurn() {
@@ -220,26 +353,55 @@ class RisoScaffoldPageStateTest {
     }
 
     private fun showScaffold(modifier: Modifier = Modifier.fillMaxSize(), hasSecondary: Boolean = true) {
+        composeRule.setContent { Scaffold(modifier = modifier, hasSecondary = hasSecondary) }
+    }
+
+    // The nested scrollable starts at the top of the second page, already scrolled to its own top.
+    private fun showNestedScroll() {
         composeRule.setContent {
-            RisoTheme {
-                RisoScaffold(
-                    primaryPane = { Spacer(modifier = Modifier.height(contentHeight)) },
-                    modifier = modifier.testTag("scaffold"),
-                    layoutMode = layout,
-                    scrollPanes = isScrolling,
-                    pagingState = state,
-                    onPageTurn = { turn ->
-                        val pane = if (turn.pane == RisoPane.Primary) state.primary else state.secondary
-                        assertEquals("the page is up to date in the callback", turn.currentPage, pane.page?.number)
-                        turns += turn
-                    },
-                    secondaryPane = if (hasSecondary) {
-                        { Spacer(modifier = Modifier.height(3000.dp)) }
-                    } else {
-                        null
-                    },
-                )
+            Scaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp)) {
+                Column {
+                    Spacer(modifier = Modifier.height(400.dp))
+                    if (isNestedShown) {
+                        Column(modifier = Modifier.testTag("nested").height(300.dp).verticalScroll(rememberScrollState())) {
+                            Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
             }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+    }
+
+    @Composable
+    private fun Scaffold(
+        modifier: Modifier,
+        hasSecondary: Boolean = false,
+        content: @Composable () -> Unit = { Spacer(modifier = Modifier.height(contentHeight)) },
+    ) {
+        RisoTheme {
+            RisoScaffold(
+                primaryPane = content,
+                modifier = modifier.testTag("scaffold"),
+                layoutMode = layout,
+                scrollPanes = isScrolling,
+                pagingState = state,
+                onPageTurn = { turn ->
+                    val pane = if (turn.pane == RisoPane.Primary) state.primary else state.secondary
+                    assertEquals("the page is up to date in the callback", turn.currentPage, pane.page?.number)
+                    turns += turn
+                },
+                secondaryPane = if (hasSecondary) {
+                    { Spacer(modifier = Modifier.height(3000.dp)) }
+                } else {
+                    null
+                },
+            )
         }
     }
 }

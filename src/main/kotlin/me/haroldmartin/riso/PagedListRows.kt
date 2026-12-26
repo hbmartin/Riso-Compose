@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateHolder
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -32,7 +30,7 @@ internal fun <T> rememberRowContents(
 ): RowContents<T> {
     val currentItems by rememberUpdatedState(items)
     val currentContent by rememberUpdatedState(itemContent)
-    val savedRows = rememberSaveableStateHolder()
+    val savedRows = rememberSavedRows(items)
     val contents = remember(key1 = place, key2 = savedRows) {
         RowContents<T>(
             place = place,
@@ -41,7 +39,6 @@ internal fun <T> rememberRowContents(
             itemContent = { item -> currentContent(item) },
         )
     }
-    SideEffect { contents.pruneSaved(items) }
     LaunchedEffect(contents) {
         // The rows are on screen by the time this resumes. Try candidates in order until one takes focus.
         for (candidates in contents.focusMoves) contents.focus(candidates)
@@ -50,7 +47,7 @@ internal fun <T> rememberRowContents(
 }
 
 // Keeps each row's content lambda while its item stays equal, so another layout pass doesn't recompose the row.
-@Suppress("AvoidMutableCollections", "AvoidVarsExceptWithDelegate")
+@Suppress("AvoidMutableCollections")
 internal class RowContents<T>(
     private val place: ListPlace,
     private val savedRows: SaveableStateHolder,
@@ -60,8 +57,6 @@ internal class RowContents<T>(
     val focusMoves: Channel<List<Any>> = Channel(Channel.CONFLATED)
     private val rows = mutableMapOf<Any, Row<T>>()
     private val rowIndexes = mutableMapOf<Any, Int>()
-    private val savedKeys = mutableMapOf<Any, Int>()
-    private var lastPrunedItems: KeyedItems<T>? = null
 
     fun row(key: Any, index: Int, item: T): @Composable () -> Unit {
         rowIndexes[key] = index
@@ -80,17 +75,9 @@ internal class RowContents<T>(
     }
 
     fun focus(candidates: List<Any>) {
-        var index = 0
-        var isFocused = false
-        while (index < candidates.size && !isFocused) {
-            val key = candidates[index]
-            val row = rows[key]
-            if (row != null) {
-                row.focusRequester.requestFocus()
-                isFocused = place.focusedKey == key
-            }
-            index++
-        }
+        val focused = candidates.firstOrNull { key -> rows[key]?.run { focusRequester.requestFocus() } == true }
+        // A row that Android gave focus to in the meantime has it already, so it doesn't report a change.
+        if (focused != null) place.focusedKey = focused
         place.isFocusMoving = false
     }
 
@@ -98,29 +85,6 @@ internal class RowContents<T>(
     fun retain(keys: Set<Any>) {
         rows.keys.retainAll(keys)
         rowIndexes.keys.retainAll(keys)
-    }
-
-    // Drops saved row state for keys that are no longer in items, avoiding unbounded SaveableStateHolder growth
-    // without building the full key index while existing keys stay at their last known positions.
-    fun pruneSaved(items: KeyedItems<T>) {
-        if (items === lastPrunedItems || savedKeys.isEmpty()) {
-            lastPrunedItems = items
-            return
-        }
-        lastPrunedItems = items
-        val iterator = savedKeys.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            val expected = entry.value
-            if (expected in 0 until items.size && items.key(expected) == entry.key) continue
-            val moved = items.indexOf(entry.key)
-            if (moved == null) {
-                savedRows.removeState(entry.key)
-                iterator.remove()
-            } else {
-                entry.setValue(moved)
-            }
-        }
     }
 
     private fun create(key: Any, item: T): Row<T> {
@@ -136,7 +100,7 @@ internal class RowContents<T>(
                     .onFocusChanged { focus -> onRowFocusChanged(key = key, hasFocus = focus.hasFocus) }
                     .focusGroup(),
             ) {
-                if (isStillListed) SavedRow(key = key, index = rowIndexes[key] ?: -1, item = item)
+                if (isStillListed) SavedRow(key = key, item = item)
             }
         }
     }
@@ -156,9 +120,8 @@ internal class RowContents<T>(
 
     // Brings back what the row kept with rememberSaveable when its page returns, as a lazy list does.
     @Composable
-    private fun SavedRow(key: Any, index: Int, item: T) {
+    private fun SavedRow(key: Any, item: T) {
         if (LocalSaveableStateRegistry.current?.canBeSaved(key) == true) {
-            savedKeys[key] = index
             savedRows.SaveableStateProvider(key) { itemContent(item) }
         } else {
             itemContent(item)
