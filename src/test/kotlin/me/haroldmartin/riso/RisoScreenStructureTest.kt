@@ -84,6 +84,22 @@ class RisoScreenStructureTest {
         assertTrue(edit.getUnclippedBoundsInRoot().bottom <= barHeight())
     }
 
+    @Test
+    fun actionsBelowALongTitleStayInsideAShortBar() {
+        setContent {
+            RisoTopBar(
+                title = "Everything we still need before the long weekend",
+                modifier = Modifier.height(110.dp).testTag("bar"),
+            ) {
+                RisoButton(onClick = {}) { Text("Edit the whole list") }
+            }
+        }
+
+        val bar = composeRule.onNodeWithTag("bar").getUnclippedBoundsInRoot()
+        val edit = composeRule.onNodeWithText("Edit the whole list").getUnclippedBoundsInRoot()
+        assertTrue("$edit in $bar", edit.bottom <= bar.bottom)
+    }
+
     // A parent that sizes a bar by its content gets the arrangement it's measured with.
     @Test
     fun aBarReportsTheHeightItTakes() {

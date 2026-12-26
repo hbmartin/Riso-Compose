@@ -20,6 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -129,7 +131,8 @@ class TodosExampleTest {
     @Test
     fun editingReturnsToTheSamePageEvenAfterRecreation() {
         composeRule.onNodeWithContentDescription("Next page").performClick()
-        position("1–", " of 20").assertDoesNotExist()
+        val place = shownPosition()
+        assertFalse(place, place.startsWith("1–"))
         row("Return library books").performClick()
         composeRule.activityRule.scenario.recreate()
         text("Edit todo").assertIsDisplayed()
@@ -137,7 +140,7 @@ class TodosExampleTest {
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
         text("Todos").assertIsDisplayed()
-        position("1–", " of 20").assertDoesNotExist()
+        assertEquals(place, shownPosition())
         text("You're offline. Changes sync later.").assertIsDisplayed()
         text("Try again").performClick()
         text("You're offline. Changes sync later.").assertDoesNotExist()
@@ -154,6 +157,10 @@ class TodosExampleTest {
 
     private fun position(start: String, end: String): SemanticsNodeInteraction =
         composeRule.onNode(hasText(start, substring = true) and hasText(end, substring = true))
+
+    private fun shownPosition(): String = position("–", " of 20").fetchSemanticsNode()
+        .config[SemanticsProperties.Text]
+        .joinToString(separator = "") { it.text }
 
     private companion object {
         val isPlaced = SemanticsMatcher("is placed") { it.layoutInfo.isPlaced }

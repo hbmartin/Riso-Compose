@@ -65,7 +65,8 @@ public fun <T> RisoSelectField(
     supportingText: String? = null,
     optionLabel: @Composable (T) -> String,
 ) {
-    val selectedIndex = options.indexOf(selected)
+    // Null means nothing is chosen, even when the options can be null.
+    val selectedIndex = if (selected == null) -1 else options.indexOf(selected)
     val display = fieldDisplay(
         isEnabled = enabled,
         label = label,

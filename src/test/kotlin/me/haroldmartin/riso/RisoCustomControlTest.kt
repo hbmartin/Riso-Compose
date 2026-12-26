@@ -1,6 +1,7 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -11,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -22,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -39,9 +43,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 
 // The modifiers an app builds its own controls from. RisoFocusRingTest covers how the ring looks.
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RisoCustomControlTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -94,6 +100,31 @@ class RisoCustomControlTest {
         control.performClick()
         composeRule.runOnIdle { assertEquals(2, clicks) }
     }
+
+    @Test
+    fun oneModifierOnTwoControlsMarksOnlyTheFocusedOne() {
+        lateinit var inputMode: InputModeManager
+        composeRule.setContent {
+            inputMode = LocalInputModeManager.current
+            RisoTheme {
+                val clickable = Modifier.risoClickable(onClick = {}).size(48.dp)
+                Column {
+                    Box(modifier = Modifier.testTag("control").then(clickable))
+                    Box(modifier = Modifier.testTag("other").then(clickable))
+                }
+            }
+        }
+        composeRule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val other = composeRule.onNodeWithTag("other")
+
+        control.requestFocus()
+        assertEquals(true to false, control.hasRing() to other.hasRing())
+        other.requestFocus()
+        assertEquals(false to true, control.hasRing() to other.hasRing())
+    }
+
+    private fun SemanticsNodeInteraction.hasRing(): Boolean =
+        captureToImage().toPixelMap().let { pixels -> pixels[0, pixels.height / 2] == Color.Black }
 
     @Test
     fun clickableBeforeAClipKeepsTheCornersTouchable() {

@@ -63,8 +63,14 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
             actions = actions.width,
             text = textNode,
         )
-        val text = textNode.measure(loose.copy(maxWidth = space.textWidth))
         val gapPx = gap.roundToPx()
+        // Actions on a line of their own keep their height, and the text gets the rest.
+        val textHeight = if (space.isWrapped && constraints.hasBoundedHeight) {
+            (constraints.maxHeight - gapPx - actions.height).coerceAtLeast(minimumValue = 0)
+        } else {
+            constraints.maxHeight
+        }
+        val text = textNode.measure(loose.copy(maxWidth = space.textWidth, maxHeight = textHeight))
         val natural = space.textStart + text.width + if (actions.width > 0) actions.width + gapPx else 0
         val width = constraints.constrainWidth(natural)
         val line = maxOf(

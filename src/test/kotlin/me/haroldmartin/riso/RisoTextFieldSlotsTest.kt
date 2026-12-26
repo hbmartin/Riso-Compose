@@ -2,7 +2,9 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -201,6 +203,48 @@ class RisoTextFieldSlotsTest {
 
         val left = bounds("trailing").left - bounds("field").left
         assertTrue("text gets $left", left >= 8.dp + 12.dp + 8.dp - HALF_PIXEL.dp)
+    }
+
+    @Test
+    fun twoWideSlotsLeaveRoomForTextAndBothGaps() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(
+                    state = TextFieldState("5"),
+                    leading = { Box(modifier = Modifier.fillMaxWidth().height(24.dp).testTag("leading")) },
+                    trailing = { Text("km", modifier = Modifier.testTag("trailing")) },
+                    modifier = Modifier.width(120.dp).testTag("field"),
+                )
+            }
+        }
+
+        val room = composeRule.onNodeWithTag("field").textLayout().layoutInput.constraints.maxWidth
+        assertTrue("text gets $room", room >= 12)
+    }
+
+    // The slot wraps only because the text keeps its room, so the height has to come from that width.
+    @Test
+    fun intrinsicHeightMeasuresASlotAtTheWidthItGets() {
+        var width by mutableStateOf(90.dp)
+        composeRule.setContent {
+            RisoTheme {
+                Column {
+                    for ((tag, height) in listOf("own" to Modifier, "intrinsic" to Modifier.height(IntrinsicSize.Min))) {
+                        RisoTextField(
+                            state = TextFieldState(),
+                            trailing = { FlowRow { repeat(3) { Box(modifier = Modifier.size(40.dp, 30.dp)) } } },
+                            modifier = Modifier.width(width).then(height).testTag(tag),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (size in 90..200 step 5) {
+            width = size.dp
+            composeRule.waitForIdle()
+            assertEquals("at $size", bounds("own").height, bounds("intrinsic").height)
+        }
     }
 
     @Test

@@ -133,12 +133,17 @@ internal class MeasuredRows<T>(
 
     fun measuredKeys(): Set<Any> = placeables.keys.mapTo(mutableSetOf(), items::key)
 
-    fun place(page: RowPage, top: Int, placement: Placeable.PlacementScope) {
-        val shown = (page.start.index until page.end).map(::row)
+    // A row can be placed only once. One that's also on the page placed before, besides, stays with that page.
+    fun place(page: RowPage, top: Int, placement: Placeable.PlacementScope, besides: RowPage? = null) {
+        val indexes = page.start.index until page.end
+        val shown = indexes.map(::row)
         // The top of each row: the heights of the rows above it, added up.
         val tops = shown.runningFold(initial = top - page.start.offset) { y, row -> y + row.height }
         with(placement) {
-            shown.zip(tops).forEach { (row, y) -> row.placeRelative(x = 0, y = y) }
+            indexes.forEachIndexed { place, index ->
+                val isPlaced = besides != null && index in besides.start.index until besides.end
+                if (!isPlaced) shown[place].placeRelative(x = 0, y = tops[place])
+            }
         }
     }
 

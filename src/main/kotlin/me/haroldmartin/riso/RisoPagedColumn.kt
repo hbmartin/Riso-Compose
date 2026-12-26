@@ -117,14 +117,13 @@ private fun HandleListMoves(state: RisoPagedListState, onPageTurn: (RisoListPosi
     }
 }
 
-// Reports the list the way a lazy list does, counting items rather than pixels.
+// Reports the list the way a lazy list does, counting items rather than pixels. Android offers to scroll only while the
+// value leaves room that way, which has to hold between the pages of one tall item too.
 private fun Modifier.listSemantics(state: RisoPagedListState, itemCount: Int): Modifier = semantics {
     collectionInfo = CollectionInfo(rowCount = itemCount, columnCount = 1)
     verticalScrollAxisRange = ScrollAxisRange(
-        value = { (state.position?.firstIndex ?: 0).toFloat() },
-        maxValue = {
-            (state.position?.run { if (hasNext) itemCount - 1 else firstIndex } ?: 0).toFloat()
-        },
+        value = { state.position?.scrollValue() ?: 0f },
+        maxValue = { state.position?.maxScrollValue() ?: 0f },
     )
     val turn = { isForward: Boolean ->
         state.canTurn(isForward).also { canTurn -> if (canTurn) state.turnPage(isForward) }
@@ -138,3 +137,8 @@ private fun Modifier.listSemantics(state: RisoPagedListState, itemCount: Int): M
         isInList
     }
 }
+
+private fun RisoListPosition.scrollValue(): Float = if (hasPrevious) maxOf(a = firstIndex, b = 1).toFloat() else 0f
+
+private fun RisoListPosition.maxScrollValue(): Float =
+    if (hasNext) maxOf(a = itemCount - 1f, b = scrollValue() + 1f) else scrollValue()

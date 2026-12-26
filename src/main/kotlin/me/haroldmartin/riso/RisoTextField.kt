@@ -43,8 +43,8 @@ import androidx.compose.ui.Modifier
  * @param placeholder An example or hint shown in italics while [state] is empty, or `null` for none. It disappears as
  * soon as the user types, so put anything they still need then in [label] or [supportingText].
  * @param leading Content before the text, such as a search glyph or a currency sign, or `null` for none. It inherits
- * the field's content color and text style. The field grows to fit content taller than its text, and keeps content up
- * to [RisoLayoutTokens.glyphSize] tall clear of percentage corners. Use fixed corners with a taller button.
+ * the field's content color and text style. The field grows to fit content taller than its text, and keeps a round
+ * glyph up to [RisoLayoutTokens.glyphSize] clear of percentage corners. Use fixed corners with a square or taller one.
  * @param trailing Content after the text, such as a unit or a button that clears the field, or `null` for none. It
  * follows the same rules as [leading]. An error glyph goes after it.
  */

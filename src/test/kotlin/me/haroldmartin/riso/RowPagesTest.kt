@@ -105,6 +105,15 @@ class RowPagesTest {
     }
 
     @Test
+    fun `a row sorted just past the page doesn't take the page with it`() {
+        val before = (0 until 8).map(Int::toString)
+
+        assertEquals("5", start(before, 4..7, after = before - "4" + "4"))
+        // On a page of two, either row could be the one that moved. Starting at the first shows both.
+        assertEquals("7", start(before, 6..7, after = before - "6" + "6"))
+    }
+
+    @Test
     fun `a page of one row stays with that row wherever it goes`() {
         val before = (0 until 50).map(Int::toString)
 

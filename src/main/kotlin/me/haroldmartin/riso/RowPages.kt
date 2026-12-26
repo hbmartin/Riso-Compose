@@ -89,12 +89,14 @@ internal fun survivingStart(items: KeyedItems<*>, shownKeys: List<Any>, oldIndex
 
     fun follows(leader: Survivor, other: Survivor): Boolean {
         val distance = leader.shift.toLong() - other.shift
-        return distance <= shownKeys.size && distance >= -shownKeys.size
+        return distance < shownKeys.size && distance > -shownKeys.size
     }
 
     val leader = survivors.maxWithOrNull(
         compareBy<Survivor> { candidate -> survivors.count { follows(leader = candidate, other = it) } }
-            .thenByDescending { candidate -> abs(candidate.shift.toLong()) },
+            .thenByDescending { candidate -> abs(candidate.shift.toLong()) }
+            // With two rows that swapped places, start at the one that's now first, which shows both.
+            .thenByDescending { candidate -> candidate.index },
     ) ?: return null
     return survivors.firstOrNull { follows(leader = leader, other = it) }?.let { it.index to it.key }
 }

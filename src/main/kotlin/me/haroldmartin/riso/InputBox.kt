@@ -184,6 +184,19 @@ private fun <T : IntrinsicMeasurable> List<T>.part(part: InputPart): T? =
 private fun List<IntrinsicMeasurable>.slots(): List<IntrinsicMeasurable> =
     listOfNotNull(part(InputPart.Leading), part(InputPart.Trailing))
 
+// What the slots leave free, for the text and the gaps beside it.
+private fun Density.textRoom(minimumText: Dp, gap: Dp, slotCount: Int): Int =
+    minimumText.roundToPx() + gap.roundToPx() * slotCount
+
+// The widths the slots are measured with in this room: each takes what it wants of what the ones before it left.
+private fun List<IntrinsicMeasurable>.widthsWithin(room: Int): List<Int> {
+    val wanted = map { slot -> slot.maxIntrinsicWidth(Constraints.Infinity) }
+    val left = wanted.runningFold(initial = room.coerceAtLeast(minimumValue = 0)) { rest, slot ->
+        rest - slot.coerceAtMost(rest)
+    }
+    return wanted.zip(left) { slot, rest -> slot.coerceAtMost(rest) }
+}
+
 // The slots around the text, and the width each takes with the gap between it and the text.
 private data class InputSlots(val leading: Placeable?, val trailing: Placeable?, val gap: Int) {
     val leadingSpace: Int get() = if (leading == null) 0 else leading.width + gap
@@ -224,13 +237,11 @@ private class InputBoxMeasurePolicy(private val glyphSpace: Dp, private val gap:
     }
 
     private fun MeasureScope.measureSlots(measurables: List<Measurable>, loose: Constraints): InputSlots {
-        val gapPx = gap.roundToPx()
-        val reserved = minimumText.roundToPx() + gapPx
+        val reserved = textRoom(minimumText = minimumText, gap = gap, slotCount = measurables.slots().size)
         val leading = measurables.part(InputPart.Leading)?.measure(loose.offset(horizontal = -reserved))
-        val leadingSpace = if (leading == null) 0 else leading.width + gapPx
         val trailing = measurables.part(InputPart.Trailing)
-            ?.measure(loose.offset(horizontal = -(reserved + leadingSpace)))
-        return InputSlots(leading = leading, trailing = trailing, gap = gapPx)
+            ?.measure(loose.offset(horizontal = -(reserved + (leading?.width ?: 0))))
+        return InputSlots(leading = leading, trailing = trailing, gap = gap.roundToPx())
     }
 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
@@ -283,8 +294,12 @@ private class InputBoxMeasurePolicy(private val glyphSpace: Dp, private val gap:
         val safeWidth = intrinsicCrossAxis(width)
         val slots = measurables.slots()
         val isUnbounded = safeWidth == Constraints.Infinity
-        val slotWidths = slots.map { slot ->
-            if (isUnbounded) safeWidth else slot.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(safeWidth)
+        val slotWidths = if (isUnbounded) {
+            slots.map { safeWidth }
+        } else {
+            slots.widthsWithin(
+                safeWidth - textRoom(minimumText = minimumText, gap = gap, slotCount = slots.size),
+            )
         }
         val besideSlots = if (isUnbounded) 0 else slotWidths.sumOf { slot -> slot + gap.roundToPx() }
         val glyph = measurables.part(InputPart.ErrorGlyph)
