@@ -362,6 +362,39 @@ class RisoPagedColumnTest {
 
         assertShown(1)
         assertTrue(turns.isEmpty())
+
+        // Returning just past where the finger started is still within touch slop and must not turn the other way.
+        composeRule.onNodeWithTag("list").performTouchInput {
+            down(Offset(center.x, 90f))
+            moveTo(Offset(center.x, -160f), delayMillis = 50)
+            moveTo(Offset(center.x, 92f), delayMillis = 50)
+            up()
+        }
+
+        assertShown(1)
+        assertTrue(turns.isEmpty())
+    }
+
+    @Test
+    fun followFingerSwipePastAWholePageCanBeTakenBack() {
+        showRows(heights = List(6) { 60 }, swipeMode = RisoPageSwipeMode.FollowFinger)
+        goForward()
+        turns.clear()
+        val list = composeRule.onNodeWithTag("list")
+        val top = row(1).fetchSemanticsNode().positionInRoot.y
+
+        for (endY in listOf(80f, 90f, 92f)) {
+            list.performTouchInput {
+                down(Offset(center.x, 90f))
+                moveTo(Offset(center.x, -160f), delayMillis = 50)
+                moveTo(Offset(center.x, endY), delayMillis = 50)
+            }
+            // Stopping within touch slop of the start must not uncover the previous page.
+            assertEquals("at $endY", top, row(1).fetchSemanticsNode().positionInRoot.y, 0.5f)
+            list.performTouchInput { up() }
+            assertShown(1)
+            assertTrue("turned on return to $endY: $turns", turns.isEmpty())
+        }
     }
 
     @Test
@@ -560,16 +593,18 @@ class RisoPagedColumnTest {
     @Test
     fun accessibilityCanMoveThroughATallRow() {
         showRows(heights = listOf(230))
+        val list = composeRule.onNode(hasScrollToIndexAction())
         val range = checkNotNull(
-            composeRule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().config
-                .getOrNull(SemanticsProperties.VerticalScrollAxisRange),
+            list.fetchSemanticsNode().config.getOrNull(SemanticsProperties.VerticalScrollAxisRange),
         )
         val canMove = { (range.value() > 0f) to (range.value() < range.maxValue()) }
         composeRule.runOnIdle { assertEquals(false to true, canMove()) }
-        goForward()
+        list.performSemanticsAction(SemanticsActions.PageDown) { turn -> assertTrue(turn()) }
         composeRule.runOnIdle { assertEquals(true to true, canMove()) }
-        goForward()
+        list.performSemanticsAction(SemanticsActions.PageDown) { turn -> assertTrue(turn()) }
         composeRule.runOnIdle { assertEquals(true to false, canMove()) }
+        list.performSemanticsAction(SemanticsActions.PageUp) { turn -> assertTrue(turn()) }
+        composeRule.runOnIdle { assertEquals(true to true, canMove()) }
     }
 
     @Test

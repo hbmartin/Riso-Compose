@@ -35,7 +35,8 @@ private const val DIALOG_ROWS = 3
  * It's one element for accessibility, announced with its label, value and error.
  *
  * @param T The type of the options.
- * @param options The options, in display order.
+ * @param options The options, in display order. Because `null` means nothing is chosen, a `null` entry can't be shown
+ * as selected; use a non-null sentinel value instead.
  * @param selected The current option, or `null` when nothing is chosen yet. If several options equal it, only the
  * first is shown selected.
  * @param onSelectionChange Called with the option the user picks, just before the dialog asks to close.
@@ -106,7 +107,8 @@ public fun <T> RisoSelectField(
  * A [RisoSelectField] that keeps track of its own dialog.
  *
  * @param T The type of the options.
- * @param options The options, in display order.
+ * @param options The options, in display order. Because `null` means nothing is chosen, a `null` entry can't be shown
+ * as selected; use a non-null sentinel value instead.
  * @param selected The current option, or `null` when nothing is chosen yet. If several options equal it, only the
  * first is shown selected.
  * @param onSelectionChange Called with the option the user picks.

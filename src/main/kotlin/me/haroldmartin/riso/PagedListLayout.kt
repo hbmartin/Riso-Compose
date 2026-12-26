@@ -51,7 +51,7 @@ private fun <T> SubcomposeMeasureScope.layoutPage(
     // The page a drag uncovers, moving in from below or above.
     val uncovered = when {
         drag < 0 -> page.next
-        drag > 0 -> navigator.backward(turn).start
+        drag > 0 -> navigator.backward(turn).start.takeIf { it != turn.start }
         else -> null
     }?.let(pages::from)
     val isTurned = turn.start != current.start
