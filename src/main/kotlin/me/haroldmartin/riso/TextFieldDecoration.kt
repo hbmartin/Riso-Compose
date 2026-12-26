@@ -91,13 +91,23 @@ internal fun fieldDisplay(
     )
 }
 
-// Gives an editor Riso's text style, steady caret, label, outline, focus ring and error, whichever editor it is.
+// Draws a field's editor: the outlined box, its slots and its focus ring.
+internal typealias FieldBox = @Composable (
+    display: FieldDisplay,
+    isFocused: () -> Boolean,
+    innerTextField: @Composable () -> Unit,
+) -> Unit
+
+// Gives an editor Riso's text style, steady caret, label, outline, focus ring and error, whichever editor it is. A box
+// replaces the outlined box around the text.
 @Composable
+@Suppress("LongParameterList")
 internal fun DecoratedField(
     state: TextFieldState,
     display: FieldDisplay,
     maxLines: Int,
     modifier: Modifier = Modifier,
+    box: FieldBox? = null,
     editor: @Composable (Modifier, FieldStyle) -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -114,13 +124,19 @@ internal fun DecoratedField(
                 text = RisoTheme.typography.body.copy(color = contentColor),
                 cursor = SolidColor(contentColor),
                 decorator = { innerTextField ->
-                    TextFieldDecoration(
-                        display = display,
-                        maxLines = maxLines,
-                        isEmpty = isEmpty,
-                        isFocused = { isFocused },
-                        innerTextField = innerTextField,
-                    )
+                    TextFieldDecoration(display = display) {
+                        if (box != null) {
+                            box(display, { isFocused }, innerTextField)
+                        } else {
+                            TextBox(
+                                display = display,
+                                maxLines = maxLines,
+                                isEmpty = isEmpty,
+                                isFocused = { isFocused },
+                                innerTextField = innerTextField,
+                            )
+                        }
+                    }
                 },
             ),
         )
@@ -128,17 +144,10 @@ internal fun DecoratedField(
 }
 
 @Composable
-private fun TextFieldDecoration(
-    display: FieldDisplay,
-    maxLines: Int,
-    isEmpty: Boolean,
-    isFocused: () -> Boolean,
-    innerTextField: @Composable () -> Unit,
-) {
+private fun TextFieldDecoration(display: FieldDisplay, box: @Composable () -> Unit) {
     val colors = RisoTheme.colors
     val contentColor = if (display.isEnabled) colors.content else colors.disabled
     val isError = display.error != null
-    val shape = RisoTheme.shapes.control
     val labelTranslation = remember(display.label) { display.label?.let(::TextTranslation) }
     // The field announces errors in the source language. An error has no helper translation actions, so
     // discard any substitution on the role change, even if the text is identical.
@@ -176,23 +185,33 @@ private fun TextFieldDecoration(
             ),
         ) {
             if (labelTranslation != null) FieldLabel(text = labelTranslation.shown, color = contentColor)
-            inputBox {
-                InputBox(
-                    border = display.outline(),
-                    shape = shape,
-                    glyphColor = contentColor.takeIf { display.isGlyphShown },
-                    maxLines = maxLines,
-                    isFocused = isFocused,
-                    leading = display.leading?.let { leading -> { SlotContent(contentColor, leading) } },
-                    trailing = display.trailing?.let { trailing -> { SlotContent(contentColor, trailing) } },
-                ) {
-                    innerTextField()
-                    display.placeholder?.takeIf { isEmpty }?.let { text ->
-                        Placeholder(text = text, color = contentColor, maxLines = maxLines)
-                    }
-                }
-            }
+            inputBox(box)
             supporting(supportingTranslation, contentColor, isError)
+        }
+    }
+}
+
+@Composable
+private fun TextBox(
+    display: FieldDisplay,
+    maxLines: Int,
+    isEmpty: Boolean,
+    isFocused: () -> Boolean,
+    innerTextField: @Composable () -> Unit,
+) {
+    val contentColor = if (display.isEnabled) RisoTheme.colors.content else RisoTheme.colors.disabled
+    InputBox(
+        border = display.outline(),
+        shape = RisoTheme.shapes.control,
+        glyphColor = contentColor.takeIf { display.isGlyphShown },
+        maxLines = maxLines,
+        isFocused = isFocused,
+        leading = display.leading?.let { leading -> { SlotContent(contentColor, leading) } },
+        trailing = display.trailing?.let { trailing -> { SlotContent(contentColor, trailing) } },
+    ) {
+        innerTextField()
+        display.placeholder?.takeIf { isEmpty }?.let { text ->
+            Placeholder(text = text, color = contentColor, maxLines = maxLines)
         }
     }
 }

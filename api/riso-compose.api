@@ -109,6 +109,11 @@ public final class me/haroldmartin/riso/RisoColors {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class me/haroldmartin/riso/RisoDatePickerKt {
+	public static final fun RisoDatePicker (Ljava/time/LocalDate;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/LocalDate;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoDatePicker (Ljava/time/LocalDate;Lkotlin/jvm/functions/Function1;Ljava/time/YearMonth;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/LocalDate;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
+}
+
 public final class me/haroldmartin/riso/RisoDialogKt {
 	public static final fun RisoDialog (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
@@ -411,6 +416,10 @@ public final class me/haroldmartin/riso/RisoPickerDialogKt {
 	public static final fun RisoPickerDialog-fwlkeO0 (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPaging;Lme/haroldmartin/riso/RisoPickerAction;FLandroidx/compose/runtime/Composer;III)V
 }
 
+public final class me/haroldmartin/riso/RisoPinFieldKt {
+	public static final fun RisoPinField (Landroidx/compose/foundation/text/input/TextFieldState;Landroidx/compose/ui/Modifier;IZZLjava/lang/String;ZLjava/lang/String;Landroidx/compose/foundation/text/input/KeyboardActionHandler;Landroidx/compose/runtime/Composer;II)V
+}
+
 public final class me/haroldmartin/riso/RisoScaffoldPagingState {
 	public static final field $stable I
 	public fun <init> ()V
@@ -509,6 +518,10 @@ public final class me/haroldmartin/riso/RisoThemeDefaults {
 
 public final class me/haroldmartin/riso/RisoThemeKt {
 	public static final fun RisoTheme (Lme/haroldmartin/riso/RisoColors;Lme/haroldmartin/riso/RisoTypography;Lme/haroldmartin/riso/RisoSpacing;Lme/haroldmartin/riso/RisoBorders;Lme/haroldmartin/riso/RisoShapes;Lme/haroldmartin/riso/RisoLayoutTokens;Lme/haroldmartin/riso/RisoFieldTokens;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class me/haroldmartin/riso/RisoTimePickerKt {
+	public static final fun RisoTimePicker (Ljava/time/LocalTime;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoTopBarKt {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import java.time.LocalDate
+import java.time.LocalTime
 
 // Every screenshot renders left to right and right to left, at the default font scale and at twice that.
 @Preview(name = "ltr", showBackground = true, widthDp = 400)
@@ -226,6 +229,36 @@ private fun States() = Gallery {
         glyph = RisoGlyphs.Check,
     ) { RisoButton(onClick = {}) { Text("Add a task") } }
     RisoLoadingState(modifier = Modifier.height(160.dp), supporting = "120 of 400")
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun DatePicker() = Gallery {
+    RisoDatePicker(
+        date = LocalDate.of(2026, 9, 10),
+        onDateChange = {},
+        today = LocalDate.of(2026, 9, 24),
+        minDate = LocalDate.of(2026, 9, 7),
+    )
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun TimePickers() = Gallery {
+    RisoTimePicker(time = LocalTime.of(14, 35), onTimeChange = {}, is24Hour = false)
+    RisoTimePicker(time = LocalTime.of(14, 32), onTimeChange = {}, is24Hour = true)
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun PinFields() = Gallery {
+    RisoPinField(state = TextFieldState("12"), label = "PIN", supportingText = "4 digits")
+    RisoPinField(state = TextFieldState("123456"), length = 6, isRevealed = true, label = "Code")
+    RisoPinField(state = TextFieldState("1234"), label = "PIN", isError = true, supportingText = "Wrong PIN")
+    RisoPinField(state = TextFieldState("12"), enabled = false, label = "PIN")
 }
 
 // Rows of different heights: a page ends after the last one that fits, and the buttons keep their own space.

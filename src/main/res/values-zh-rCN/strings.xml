@@ -22,4 +22,9 @@
     <string name="riso_undo">撤销</string>
     <string name="riso_dismiss">关闭</string>
     <string name="riso_loading">正在加载…</string>
+    <string name="riso_previous_month">上个月</string>
+    <string name="riso_next_month">下个月</string>
+    <string name="riso_today_named">%1$s，今天</string>
+    <string name="riso_hour">小时</string>
+    <string name="riso_minute">分钟</string>
 </resources>

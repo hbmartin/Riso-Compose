@@ -22,4 +22,9 @@
     <string name="riso_undo">Deshacer</string>
     <string name="riso_dismiss">Cerrar</string>
     <string name="riso_loading">Cargando…</string>
+    <string name="riso_previous_month">Mes anterior</string>
+    <string name="riso_next_month">Mes siguiente</string>
+    <string name="riso_today_named">%1$s, hoy</string>
+    <string name="riso_hour">Hora</string>
+    <string name="riso_minute">Minuto</string>
 </resources>

@@ -22,4 +22,9 @@
     <string name="riso_undo">Rückgängig</string>
     <string name="riso_dismiss">Schließen</string>
     <string name="riso_loading">Wird geladen…</string>
+    <string name="riso_previous_month">Vorheriger Monat</string>
+    <string name="riso_next_month">Nächster Monat</string>
+    <string name="riso_today_named">%1$s, heute</string>
+    <string name="riso_hour">Stunde</string>
+    <string name="riso_minute">Minute</string>
 </resources>
