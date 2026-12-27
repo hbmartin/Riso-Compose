@@ -6,16 +6,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DisposableHandle
@@ -42,14 +39,16 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
     private var hasDragged = false
     private var hasMovedPane = false
     private var hasLiftedVerticalTouch = false
+    private var hasPendingPointerFinal = false
+    private var pendingDragDirection = 0
     private var offsetBeforeScroll: Int? = null
-    private var activeVerticalPointer: PointerId? = null
     private var pendingFling: Job? = null
     private var touchScope: CoroutineScope? = null
 
     // Where the last pane fling left the pane, until something scrolls the pane away from there.
     private var flungTo: PanePlace? = null
     private val pressedPointers = mutableSetOf<PointerId>()
+    private val consumedVerticalDirections = mutableMapOf<PointerId, Int>()
     private val draggingPointers = mutableSetOf<PointerId>()
     private val activeFlings = mutableListOf<ActiveFling>()
 
@@ -82,10 +81,11 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val previousOffset = offsetBeforeScroll
         offsetBeforeScroll = null
-        val isPaneMoved = previousOffset != null && place().offset != previousOffset
+        val paneDirection = if (previousOffset != null) previousOffset.compareTo(place().offset) else 0
+        val isPaneMoved = paneDirection != 0
         if (isPaneMoved) flungTo = null
         if (source == NestedScrollSource.UserInput) {
-            recordUserScroll(isPaneMoved = isPaneMoved, unconsumedY = available.y)
+            recordUserScroll(paneDirection = paneDirection, unconsumedY = available.y)
         } else if (isPaneMoved) {
             synchronized(activeFlings) {
                 val fling = if (paneFlings == 0) activeFlings.lastOrNull { it.isVertical } else null
@@ -108,8 +108,11 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
         val hasVerticalVelocity = available.y != 0f
         val isHorizontal = available.x != 0f && !hasVerticalVelocity
         val isPaneFling = !isHorizontal && isAwaitingFling
-        if (isPaneFling) setAwaitingFling(isAwaiting = false)
-        if (!isHorizontal) hasLiftedVerticalTouch = false
+        if (isPaneFling) updateAwaitingFling(isAwaiting = false)
+        if (!isHorizontal) {
+            hasLiftedVerticalTouch = false
+            pendingDragDirection = 0
+        }
         val isVerticalDragFling = !isHorizontal && hasDragged
         val isVertical = isPaneFling || hasVerticalVelocity || isVerticalDragFling
         val fling = ActiveFling(
@@ -142,8 +145,8 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
             awaitPointerEventScope {
                 while (true) {
                     val hasDraggingPointer = draggingPointers.isNotEmpty()
-                    updatePointers(awaitPointerEvent(PointerEventPass.Initial).changes)
-                    if (hasDraggingPointer && draggingPointers.isEmpty()) setAwaitingFling(isAwaiting = true)
+                    recordInitialPointers(awaitPointerEvent(PointerEventPass.Initial).changes)
+                    if (hasDraggingPointer && draggingPointers.isEmpty()) updateAwaitingFling(isAwaiting = true)
                     if (pressedPointers.isNotEmpty()) {
                         release?.cancel()
                         isTouched = true
@@ -155,58 +158,80 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
                             isTouched = false
                         }
                     }
+                    recordFinalPointers(awaitPointerEvent(PointerEventPass.Final).changes)
                 }
             }
         } finally {
             touchScope = null
-            setAwaitingFling(isAwaiting = false)
+            updateAwaitingFling(isAwaiting = false)
             hasLiftedVerticalTouch = false
-            activeVerticalPointer = null
+            hasPendingPointerFinal = false
+            pendingDragDirection = 0
             pressedPointers.clear()
+            consumedVerticalDirections.clear()
             draggingPointers.clear()
             isTouched = false
         }
     }
 
-    private fun recordUserScroll(isPaneMoved: Boolean, unconsumedY: Float) {
-        if (isPaneMoved && isTouched) hasMovedPane = true
-        if (!isPaneMoved && unconsumedY == 0f) return
-        val pointer = activeVerticalPointer
-        if (pointer != null) {
-            draggingPointers += pointer
-            setAwaitingFling(isAwaiting = false)
-        } else if (draggingPointers.isEmpty() && hasLiftedVerticalTouch) {
-            setAwaitingFling(isAwaiting = true)
+    private fun recordUserScroll(paneDirection: Int, unconsumedY: Float) {
+        if (paneDirection != 0 && isTouched) hasMovedPane = true
+        val direction = when {
+            paneDirection != 0 -> paneDirection
+            unconsumedY == 0f -> 0
+            else -> unconsumedY.compareTo(0f)
+        }
+        if (direction == 0) return
+        if (!hasPendingPointerFinal && consumedVerticalDirections.isNotEmpty()) {
+            pendingDragDirection = 0
+            val matching = consumedVerticalDirections.filterValues { it == direction }.keys
+            draggingPointers += matching.ifEmpty { consumedVerticalDirections.keys }
+            updateAwaitingFling(isAwaiting = false)
+        } else if (!hasPendingPointerFinal && draggingPointers.isEmpty() && hasLiftedVerticalTouch) {
+            updateAwaitingFling(isAwaiting = true)
+        } else if (pressedPointers.isNotEmpty()) {
+            pendingDragDirection = direction
         }
     }
 
-    private fun updatePointers(changes: List<PointerInputChange>) {
-        var bestPointer: PointerId? = null
-        var bestDeltaY = 0f
+    private fun recordInitialPointers(changes: List<PointerInputChange>) {
+        hasPendingPointerFinal = changes.any { it.pressed && it.position.y != it.previousPosition.y }
         for (change in changes) {
             if (change.pressed) {
                 pressedPointers += change.id
-                val deltaY = abs(change.position.y - change.previousPosition.y)
-                if (deltaY > bestDeltaY) {
-                    bestDeltaY = deltaY
-                    bestPointer = change.id
-                }
             } else if (change.previousPressed) {
                 pressedPointers -= change.id
+                if (consumedVerticalDirections.remove(change.id) != null) hasLiftedVerticalTouch = true
                 draggingPointers -= change.id
-                if (activeVerticalPointer == change.id) {
-                    activeVerticalPointer = null
-                    hasLiftedVerticalTouch = true
-                }
             }
-        }
-        if (bestPointer != null) {
-            activeVerticalPointer = bestPointer
-            hasLiftedVerticalTouch = false
         }
     }
 
-    private fun setAwaitingFling(isAwaiting: Boolean) {
+    private fun recordFinalPointers(changes: List<PointerInputChange>) {
+        hasPendingPointerFinal = false
+        val vertical = changes.filter { it.pressed && it.isConsumed && it.position.y != it.previousPosition.y }
+        val dominant = vertical.filter { change ->
+            abs(change.position.y - change.previousPosition.y) >= abs(change.position.x - change.previousPosition.x)
+        }
+        val isFallback = dominant.isEmpty() && (consumedVerticalDirections.isEmpty() || pendingDragDirection != 0)
+        val candidates = if (isFallback) vertical else dominant
+        if (candidates.isNotEmpty()) {
+            consumedVerticalDirections.clear()
+            hasLiftedVerticalTouch = false
+            for (change in candidates) {
+                consumedVerticalDirections[change.id] = change.position.y.compareTo(change.previousPosition.y)
+            }
+        }
+        val direction = pendingDragDirection
+        if (direction != 0 && consumedVerticalDirections.isNotEmpty()) {
+            pendingDragDirection = 0
+            val matching = consumedVerticalDirections.filterValues { it == direction }.keys
+            draggingPointers += matching.ifEmpty { consumedVerticalDirections.keys }
+            updateAwaitingFling(isAwaiting = false)
+        }
+    }
+
+    private fun updateAwaitingFling(isAwaiting: Boolean) {
         pendingFling?.cancel()
         pendingFling = null
         isAwaitingFling = false
@@ -247,6 +272,3 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
         var completionHandle: DisposableHandle? = null
     }
 }
-
-internal fun Modifier.paneGesture(gesture: PaneGesture): Modifier =
-    nestedScroll(gesture).pointerInput(gesture) { with(gesture) { watchTouches() } }
