@@ -28,6 +28,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -735,6 +737,68 @@ class RisoScaffoldPageStateTest {
         scaffold.performTouchInput { up(pointerId = 1) }
 
         composeRule.runOnIdle { assertEquals(2, turns.size) }
+    }
+
+    // If an unconsumed resting thumb shifts farther than the dragging finger on the first spill into the pane and
+    // lifts first, the still-held nested drag must keep refusing page moves.
+    @Test
+    fun aMoveRefusedWhenAShiftingThumbLiftsDuringANestedDrag() {
+        lateinit var viewConfig: ViewConfiguration
+        composeRule.setContent {
+            viewConfig = LocalViewConfiguration.current
+            Scaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp)) {
+                Column {
+                    Spacer(modifier = Modifier.height(400.dp))
+                    Column(
+                        modifier = Modifier
+                            .testTag("nested")
+                            .height(300.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+
+        val slop = viewConfig.touchSlop
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+        val bounds = scaffold.getUnclippedBoundsInRoot()
+        val nested = composeRule.onNodeWithTag("nested").getUnclippedBoundsInRoot()
+        val left = nested.left - bounds.left
+        val top = nested.top - bounds.top
+
+        scaffold.performTouchInput {
+            val thumbStart = Offset(x = (left + 20.dp).toPx(), y = (top - 20.dp).toPx())
+            val fingerStart = Offset(x = centerX, y = (top + 50.dp).toPx())
+            down(pointerId = 1, position = thumbStart)
+            down(pointerId = 2, position = fingerStart)
+            // Start dragging the nested scrollable down slightly, then spill back into the pane while the thumb
+            // shifts farther without crossing touch slop.
+            val pulledUp = fingerStart + Offset(0f, -(slop + 2f))
+            moveTo(pointerId = 2, position = pulledUp, delayMillis = 100)
+            updatePointerTo(pointerId = 1, position = thumbStart + Offset(0f, slop * 0.5f))
+            updatePointerTo(pointerId = 2, position = pulledUp + Offset(0f, 3f))
+            move(delayMillis = 100)
+            up(pointerId = 1)
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle { assertEquals(emptyList<RisoPageTurn>(), turns) }
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
     }
 
     // Removing a dragged nested scrollable while a thumb still rests on the pane must not leave the pane locked or drop
