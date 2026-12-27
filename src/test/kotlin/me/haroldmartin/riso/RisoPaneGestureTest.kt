@@ -43,6 +43,7 @@ class RisoPaneGestureTest {
     private val firstScroll = ScrollState(initial = 0)
     private val secondScroll = ScrollState(initial = 0)
     private var isFirstShown by mutableStateOf(true)
+    private var isFirstEnabled by mutableStateOf(true)
     private var isSecondEnabled by mutableStateOf(true)
 
     private val scaffold get() = composeRule.onNodeWithTag("scaffold")
@@ -157,6 +158,35 @@ class RisoPaneGestureTest {
             advanceEventTime(500)
             up(pointerId = 4)
         }
+        assertMoveTurnsThePage()
+    }
+
+    // Compose hands the drag to the finger that was pressed first, so the last one to rest on the list never gets it.
+    @Test
+    fun aSpareFingerThatLiftsLeavesThePaneToTheFingerWithTheHandedOverDrag() {
+        dragFirstListUnderTwoRestingFingers()
+        scaffold.performTouchInput { up(pointerId = 3) }
+        composeRule.waitForIdle()
+
+        assertMoveIsRefused()
+        scaffold.performTouchInput {
+            moveBy(pointerId = 2, delta = Offset(0f, 10f), delayMillis = 100)
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        assertMoveTurnsThePage()
+    }
+
+    @Test
+    fun aRestingFingerWithTheHandedOverDragFreesThePaneWhenItLiftsAfterASpareOne() {
+        dragFirstListUnderTwoRestingFingers()
+        scaffold.performTouchInput { up(pointerId = 3) }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+
         assertMoveTurnsThePage()
     }
 
@@ -330,6 +360,61 @@ class RisoPaneGestureTest {
     }
 
     @Test
+    fun cancellingTheListThatHoldsThePaneFreesItWhileASecondListScrolls() {
+        showLists()
+        assertCancellingTheHoldingListFreesThePane()
+    }
+
+    @Test
+    fun cancellingARisoListThatHoldsThePaneFreesItWhileASecondListScrolls() {
+        showLists(isRisoScroll = true)
+        assertCancellingTheHoldingListFreesThePane()
+    }
+
+    @Test
+    fun cancellingOneOfTwoListsThatHoldThePaneLeavesItToTheOther() {
+        pullBothLists()
+        composeRule.runOnIdle { isSecondEnabled = false }
+        composeRule.waitForIdle()
+        assertMoveIsRefused()
+
+        // The first finger still holds the pane, so its lift is what frees it.
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        assertMoveTurnsThePage()
+        scaffold.performTouchInput { up(pointerId = 2) }
+    }
+
+    @Test
+    fun cancellingBothListsThatHoldThePaneFreesItUnderTheirFingers() {
+        pullBothLists()
+        composeRule.runOnIdle {
+            isFirstEnabled = false
+            isSecondEnabled = false
+        }
+
+        assertMoveTurnsThePage()
+        scaffold.performTouchInput {
+            up(pointerId = 1)
+            up(pointerId = 2)
+        }
+    }
+
+    @Test
+    fun cancellingAHandedOverDragFreesThePaneUnderEveryRestingFinger() {
+        dragFirstListUnderTwoRestingFingers()
+        composeRule.runOnIdle { isFirstEnabled = false }
+
+        assertMoveTurnsThePage()
+        scaffold.performTouchInput {
+            up(pointerId = 2)
+            up(pointerId = 3)
+        }
+    }
+
+    @Test
     fun aMoveIsRefusedWhenTheOlderOfTwoGlidesStopsWhileTheOtherMovesThePane() {
         assertMoveWaitsForTheGlideThatMovesThePane(isPaneMovedByOlder = false)
     }
@@ -355,6 +440,44 @@ class RisoPaneGestureTest {
         }
         composeRule.waitForIdle()
         return listOf(positionIn("first", y = 50.dp), positionIn("second", y = 50.dp))
+    }
+
+    // The first finger pulls the pane with the first list and lifts, while the second and the third one rest there.
+    private fun dragFirstListUnderTwoRestingFingers() {
+        showLists()
+        val first = positionIn("first", y = 10.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = first)
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        val resting = positionIn("first", y = 50.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 2, position = resting + Offset(40f, 0f))
+            down(pointerId = 3, position = resting + Offset(80f, 0f))
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+    }
+
+    // The first finger pulls the pane with the first list, and the second one scrolls inside the second list.
+    private fun assertCancellingTheHoldingListFreesThePane() {
+        composeRule.runOnIdle { secondScroll.dispatchRawDelta(500f) }
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("first", y = 10.dp))
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+            down(pointerId = 2, position = positionIn("second", y = 80.dp))
+            repeat(3) { moveBy(pointerId = 2, delta = Offset(0f, -20f), delayMillis = 100) }
+        }
+        assertMoveIsRefused()
+        composeRule.runOnIdle { isFirstEnabled = false }
+
+        assertMoveTurnsThePage()
+        scaffold.performTouchInput {
+            up(pointerId = 1)
+            up(pointerId = 2)
+        }
     }
 
     // The first list's glide stops inside the list while the second one is still pulling the pane along.
@@ -423,14 +546,18 @@ class RisoPaneGestureTest {
         }
     }
 
+    // A move from between two pages can end on the page that the pane was on, so the pane mustn't move at all.
     private fun assertMoveIsRefused() {
+        composeRule.waitForIdle()
         val before = turnedPages
         val page = state.primary.page
+        val position = positionIn("second", y = 0.dp)
         composeRule.runOnIdle { state.primary.nextPage() }
         composeRule.runOnIdle {
             assertEquals("the pane is still held", before, turnedPages)
             assertEquals(page, state.primary.page)
         }
+        assertEquals("the pane must stay where the drag left it", position, positionIn("second", y = 0.dp))
     }
 
     private fun assertMoveTurnsThePage() {
@@ -452,11 +579,12 @@ class RisoPaneGestureTest {
         paging: RisoPaging = RisoPaging(overlap = 0.dp),
         firstInitial: Int = 0,
         firstHeight: Dp = 120.dp,
+        isRisoScroll: Boolean = false,
     ) {
         composeRule.setContent {
             RisoTheme {
                 RisoScaffold(
-                    primaryPane = { Lists(firstHeight = firstHeight) },
+                    primaryPane = { Lists(firstHeight = firstHeight, isRisoScroll = isRisoScroll) },
                     modifier = Modifier.size(width = 300.dp, height = 480.dp).testTag("scaffold"),
                     paging = paging,
                     pageButtons = false,
@@ -476,14 +604,17 @@ class RisoPaneGestureTest {
     }
 
     @Composable
-    private fun Lists(firstHeight: Dp) {
+    private fun Lists(firstHeight: Dp, isRisoScroll: Boolean) {
         Column {
             Spacer(Modifier.height(416.dp))
             Row(Modifier.testTag("sideways").fillMaxWidth().height(80.dp).horizontalScroll(rememberScrollState())) {
                 Spacer(Modifier.size(width = 1000.dp, height = 80.dp))
             }
             if (isFirstShown) {
-                Column(Modifier.testTag("first").fillMaxWidth().height(firstHeight).verticalScroll(firstScroll)) {
+                Column(
+                    Modifier.testTag("first").fillMaxWidth().height(firstHeight)
+                        .listScroll(firstScroll, isEnabled = isFirstEnabled, isRiso = isRisoScroll),
+                ) {
                     Spacer(Modifier.width(100.dp).height(6000.dp))
                 }
             } else {
@@ -491,11 +622,15 @@ class RisoPaneGestureTest {
             }
             Column(
                 Modifier.testTag("second").fillMaxWidth().height(120.dp)
-                    .verticalScroll(secondScroll, enabled = isSecondEnabled),
+                    .listScroll(secondScroll, isEnabled = isSecondEnabled, isRiso = isRisoScroll),
             ) {
                 Spacer(Modifier.width(100.dp).height(6000.dp))
             }
             Spacer(Modifier.height(2000.dp))
         }
     }
+
+    @Composable
+    private fun Modifier.listScroll(state: ScrollState, isEnabled: Boolean, isRiso: Boolean): Modifier =
+        if (isRiso) risoVerticalScroll(state, enabled = isEnabled) else verticalScroll(state, enabled = isEnabled)
 }
