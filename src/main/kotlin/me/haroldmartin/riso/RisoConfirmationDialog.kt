@@ -7,6 +7,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +38,9 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.offset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -165,14 +168,31 @@ internal fun ConfirmationDialogContent(
 
 @Composable
 private fun ConfirmationMessage(message: String, scrollState: ScrollState, keyHandler: PageKeyHandler) {
+    val ringDepth = RisoTheme.borders.ringDepth()
+    // The scroll has a focus target of its own, so a ring around it can't see the message's.
+    var isFocused by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .extendBy(ringDepth)
+            .risoFocusRing(outline = null) { isFocused }
+            .padding(ringDepth)
             .pagedVerticalScroll(state = scrollState, paging = RisoPaging(), keyHandler = keyHandler)
+            .onFocusChanged { isFocused = it.isFocused }
             .focusable(enabled = scrollState.maxValue > 0),
     ) {
         Text(text = message, style = RisoTheme.typography.body)
     }
+}
+
+// Draws past the bounds on every side. The dialog has room there for the ring, so the message stays in line with the
+// title.
+private fun Modifier.extendBy(depth: Dp): Modifier = layout { measurable, constraints ->
+    val depthPx = depth.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = depthPx * 2, vertical = depthPx * 2))
+    val width = constraints.constrainWidth(placeable.width - depthPx * 2)
+    val height = constraints.constrainHeight(placeable.height - depthPx * 2)
+    layout(width = width, height = height) { placeable.place(x = -depthPx, y = -depthPx) }
 }
 
 @Composable
