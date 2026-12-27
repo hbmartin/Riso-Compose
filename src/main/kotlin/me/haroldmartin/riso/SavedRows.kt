@@ -19,13 +19,15 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 // The most rows without an item whose state is saved. Those of a filtered list fit, and stay small in a Bundle.
 private const val MAX_ABSENT_ROWS = 100
 
+// Where the order of the rows is saved, beside what the rows' own state is saved under.
+private const val ORDER_KEY = "me.haroldmartin.riso.SavedRows.order"
+
 // Keeps what a row holds with rememberSaveable while the row is away, also when its item left the list, because a
 // filter or a refresh often brings the item back. Evicts the least-recently-shown absent rows over the limit on save
 // (and periodically in memory as new rows appear), preserving recency order across Bundle restoration. It can't drop
 // all absent rows on save: hiding a pane or going to another screen is a save too, and looks the same from here as
-// Android saving the app.
+// Android saving the app. A row that holds nothing isn't saved at all, not even its key.
 @Composable
-@Suppress("AvoidMutableCollections")
 internal fun rememberSavedRows(items: KeyedItems<*>): SaveableStateHolder {
     val currentItems by rememberUpdatedState(items)
     val parent = LocalSaveableStateRegistry.current
@@ -40,10 +42,9 @@ internal fun rememberSavedRows(items: KeyedItems<*>): SaveableStateHolder {
         state.createRegistry(parent = parent, restored = null)
     }
     CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
-        val keyOrder = rememberSaveable(saver = keyOrderSaver) { LinkedHashSet<Any>() }
         val holder = rememberSaveableStateHolder()
-        state.attached = remember(state, holder, keyOrder) {
-            state.createAttachment(holder = holder, keyOrder = keyOrder)
+        state.attached = remember(state, holder, registry) {
+            state.createAttachment(holder = holder, keyOrder = registry.keyOrder)
         }
     }
     SideEffect {
@@ -51,12 +52,6 @@ internal fun rememberSavedRows(items: KeyedItems<*>): SaveableStateHolder {
     }
     return checkNotNull(state.attached).wrapped
 }
-
-@Suppress("AvoidMutableCollections")
-private val keyOrderSaver: Saver<LinkedHashSet<Any>, List<Any>> = Saver(
-    save = { keys -> keys.toList().ifEmpty { null } },
-    restore = { saved -> LinkedHashSet(saved) },
-)
 
 @Suppress("AvoidMutableCollections", "AvoidVarsExceptWithDelegate")
 private class SavedRowsState(private val items: () -> KeyedItems<*>) {
@@ -66,8 +61,11 @@ private class SavedRowsState(private val items: () -> KeyedItems<*>) {
     var hasSeenItems = false
 
     fun createRegistry(parent: SaveableStateRegistry?, restored: Map<String, List<Any?>>?): Registry {
-        val registry = SaveableStateRegistry(restoredValues = restored) { parent?.canBeSaved(it) ?: true }
-        return Registry(registry = registry, onBeforeSave = ::prune)
+        val registry = SaveableStateRegistry(restoredValues = restored?.minus(ORDER_KEY)) {
+            parent?.canBeSaved(it) ?: true
+        }
+        val keyOrder = LinkedHashSet(restored?.get(ORDER_KEY).orEmpty().filterNotNull())
+        return Registry(registry = registry, keyOrder = keyOrder, onBeforeSave = ::prune)
     }
 
     fun createAttachment(holder: SaveableStateHolder, keyOrder: LinkedHashSet<Any>): Attachment {
@@ -131,12 +129,24 @@ private class SavedRowsState(private val items: () -> KeyedItems<*>) {
         }
     }
 
-    // Stands between the rows and the app's registry, to drop rows right before they're saved.
-    class Registry(private val registry: SaveableStateRegistry, private val onBeforeSave: () -> Unit) :
-        SaveableStateRegistry by registry {
+    // Stands between the rows and the app's registry, to drop rows right before they're saved and to save the order of
+    // the others. A Bundle keeps the order of a list, but not that of the holder's map.
+    class Registry(
+        private val registry: SaveableStateRegistry,
+        val keyOrder: LinkedHashSet<Any>,
+        private val onBeforeSave: () -> Unit,
+    ) : SaveableStateRegistry by registry {
         override fun performSave(): Map<String, List<Any?>> {
             onBeforeSave()
-            return registry.performSave()
+            // Only the holder saves here: a map from the key of each row that has state to that state.
+            val saved = registry.performSave()
+            val savedKeys = saved.values.asSequence()
+                .flatten()
+                .filterIsInstance<Map<*, *>>()
+                .flatMap { it.keys }
+                .toSet()
+            val order = keyOrder.filter { it in savedKeys }
+            return if (order.isEmpty()) saved else saved + (ORDER_KEY to order)
         }
     }
 }

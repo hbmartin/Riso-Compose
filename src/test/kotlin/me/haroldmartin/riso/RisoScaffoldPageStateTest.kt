@@ -211,6 +211,83 @@ class RisoScaffoldPageStateTest {
         }
     }
 
+    // The keyboard resizes a pane over several frames, and one of them can come between the snap and the report.
+    @Test
+    fun aDragReleasedWhileThePaneIsStillResizingIsNotATurn() {
+        var height by mutableStateOf(444.dp)
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = height),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            )
+        }
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+        // The pane is 64dp lower than the scaffold. The second case ends at the height it started with, so the pane
+        // settles at the size it had before the drag.
+        for ((page, sizes) in listOf(2 to listOf(292.dp, 280.dp), 3 to listOf(292.dp, 444.dp))) {
+            for (delta in listOf(-10f, 10f)) {
+                height = 444.dp
+                composeRule.runOnIdle { repeat(9) { state.primary.previousPage() } }
+                composeRule.runOnIdle { repeat(page - 1) { state.primary.nextPage() } }
+                composeRule.runOnIdle {
+                    assertEquals(page, state.primary.page?.number)
+                    turns.clear()
+                }
+
+                composeRule.mainClock.autoAdvance = false
+                try {
+                    scaffold.performTouchInput {
+                        down(center)
+                        repeat(3) { moveBy(Offset(0f, delta), delayMillis = 50) }
+                        advanceEventTime(300)
+                    }
+                    height = sizes.first()
+                    composeRule.waitForIdle()
+                    repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+                    // The pane snaps at once, but settles a frame later, which is when it gets the next height.
+                    height = sizes.last()
+                    composeRule.waitForIdle()
+                    scaffold.performTouchInput { up() }
+                    composeRule.waitForIdle()
+                    composeRule.mainClock.advanceTimeByFrame()
+                } finally {
+                    composeRule.mainClock.autoAdvance = true
+                }
+
+                composeRule.runOnIdle {
+                    assertEquals("page $page, $sizes, $delta", emptyList<RisoPageTurn>(), turns)
+                }
+            }
+        }
+    }
+
+    // A key can't move a pane that a finger holds, so it mustn't take the drag's page turn away either.
+    @Test
+    fun aMoveRefusedDuringADragLeavesTheDragsTurn() {
+        showScaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp), hasSecondary = false)
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+
+        scaffold.performTouchInput {
+            down(Offset(center.x, 290f))
+            repeat(3) { moveBy(Offset(0f, -90f), delayMillis = 50) }
+        }
+        composeRule.runOnIdle {
+            state.primary.nextPage()
+            contentHeight = 4000.dp
+        }
+        composeRule.runOnIdle { assertEquals(emptyList<RisoPageTurn>(), turns) }
+        scaffold.performTouchInput {
+            advanceEventTime(300)
+            up()
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
     // A nested scrollable that spills movement into the pane and leaves composition mid-drag during a resize leaves the
     // pane unsnapped and must not report a false turn against a snapped baseline.
     @Test

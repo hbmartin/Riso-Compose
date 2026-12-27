@@ -561,6 +561,82 @@ class RisoPagedColumnTest {
         assertTrue(turns.isEmpty())
     }
 
+    // The first and last page have no page on one side. A finger that wobbles that way within touch slop still taps.
+    @Test
+    fun aWobblyTapOnAnEdgePageClicksTheRow() {
+        lateinit var viewConfig: ViewConfiguration
+        var mode by mutableStateOf(RisoPageSwipeMode.OnRelease)
+        val clicks = mutableListOf<Int>()
+        composeRule.setContent {
+            viewConfig = LocalViewConfiguration.current
+            RisoTheme {
+                Rows(heights = List(2) { 60 }, modifier = LIST, swipeMode = mode, onRowClick = { clicks += it })
+            }
+        }
+        val slop = viewConfig.touchSlop
+
+        for (swipeMode in listOf(RisoPageSwipeMode.OnRelease, RisoPageSwipeMode.FollowFinger)) {
+            composeRule.runOnIdle { mode = swipeMode }
+            for ((index, blocked) in listOf(0 to 1f, 1 to -1f)) {
+                if (index == 0) goBack() else goForward()
+                clicks.clear()
+                turns.clear()
+                row(index).performTouchInput {
+                    down(center)
+                    moveBy(Offset(0f, blocked * slop * 0.75f), delayMillis = 50)
+                    moveBy(Offset(0f, -blocked * slop * 1.25f), delayMillis = 50)
+                    up()
+                }
+                assertShown(index)
+                composeRule.runOnIdle {
+                    assertEquals("$swipeMode on $index", listOf(index), clicks)
+                    assertTrue("$swipeMode on $index: $turns", turns.isEmpty())
+                }
+            }
+        }
+    }
+
+    // The same wobble before a swipe doesn't stop it.
+    @Test
+    fun aSwipeAfterAWobbleOnAnEdgePageStillTurnsThePage() {
+        lateinit var viewConfig: ViewConfiguration
+        composeRule.setContent {
+            viewConfig = LocalViewConfiguration.current
+            RisoTheme { Rows(heights = List(2) { 60 }, modifier = LIST) }
+        }
+        val slop = viewConfig.touchSlop
+        composeRule.onNodeWithTag("list").performTouchInput {
+            down(Offset(center.x, 50f))
+            moveBy(Offset(0f, slop * 0.75f), delayMillis = 50)
+            repeat(2) { moveBy(Offset(0f, -slop), delayMillis = 50) }
+            up()
+        }
+        assertShown(1)
+    }
+
+    // At touch slop the list takes the gesture from the row, so it has to act on it.
+    @Test
+    fun aSwipeOfExactlyTouchSlopTurnsThePage() {
+        lateinit var viewConfig: ViewConfiguration
+        val clicks = mutableListOf<Int>()
+        composeRule.setContent {
+            viewConfig = LocalViewConfiguration.current
+            RisoTheme { Rows(heights = List(2) { 60 }, modifier = LIST, onRowClick = { clicks += it }) }
+        }
+        val slop = viewConfig.touchSlop
+
+        for ((index, delta) in listOf(0 to -slop, 1 to slop)) {
+            assertShown(index)
+            row(index).performTouchInput {
+                down(center)
+                moveBy(Offset(0f, delta), delayMillis = 50)
+                up()
+            }
+            assertShown(1 - index)
+        }
+        assertTrue("$clicks", clicks.isEmpty())
+    }
+
     @Test
     fun stepsMatchingTouchSlopExactlyStillTurnThePage() {
         lateinit var viewConfig: ViewConfiguration
@@ -925,6 +1001,7 @@ class RisoPagedColumnTest {
         swipeMode: RisoPageSwipeMode = RisoPageSwipeMode.OnRelease,
         keys: Boolean = true,
         onPageTurn: () -> Unit = {},
+        onRowClick: (Int) -> Unit = {},
     ) {
         inputMode = LocalInputModeManager.current
         RisoPagedColumn(
@@ -939,7 +1016,12 @@ class RisoPagedColumnTest {
                 onPageTurn()
             },
         ) { index ->
-            Box(modifier = Modifier.height(heights[index].dp).testTag("row$index").risoClickable(onClick = {})) {
+            Box(
+                modifier = Modifier
+                    .height(heights[index].dp)
+                    .testTag("row$index")
+                    .risoClickable(onClick = { onRowClick(index) }),
+            ) {
                 Text("Row $index")
             }
         }

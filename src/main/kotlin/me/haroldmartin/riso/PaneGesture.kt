@@ -28,19 +28,21 @@ import java.util.concurrent.atomic.AtomicBoolean
 // does the pane settle on a page. Goes around the pane's scroll.
 @Stable
 @Suppress("AvoidMutableCollections", "AvoidVarsExceptWithDelegate")
-internal class PaneGesture : NestedScrollConnection {
+internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollConnection {
     private var isTouched by mutableStateOf(false)
     private var flings by mutableIntStateOf(0)
     private var hasDragged = false
-    private var hasFlung = false
+    private var flungTo: PanePlace? = null
     private val activeFlings = mutableListOf<ActiveFling>()
 
     val isActive: Boolean get() = isTouched || flings > 0
 
-    // Whether a vertical drag or fling ran since the last call.
-    fun consume(): Outcome = Outcome(isDragged = hasDragged, isFlung = hasFlung).also {
+    // The vertical drag that ran since the last call, if one did.
+    fun consume(): Drag? {
+        val drag = if (hasDragged) Drag(flungTo = flungTo) else null
         hasDragged = false
-        hasFlung = false
+        flungTo = null
+        return drag
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -51,7 +53,6 @@ internal class PaneGesture : NestedScrollConnection {
     // Finishes normally in onPostFling (even if the caller uses a long-lived coroutine), and falls back to job
     // completion when a scrollable leaves composition mid-fling before onPostFling can run.
     override suspend fun onPreFling(available: Velocity): Velocity {
-        hasFlung = true
         val fling = ActiveFling(job = currentCoroutineContext().job)
         flings++
         synchronized(activeFlings) { activeFlings += fling }
@@ -60,6 +61,8 @@ internal class PaneGesture : NestedScrollConnection {
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        // The pane has snapped by now, at the size it has now. It can change size again before it settles.
+        flungTo = place()
         val job = currentCoroutineContext().job
         val fling = synchronized(activeFlings) { activeFlings.lastOrNull { it.job === job } }
         if (fling != null) finishFling(fling)
@@ -95,7 +98,8 @@ internal class PaneGesture : NestedScrollConnection {
         flings--
     }
 
-    data class Outcome(val isDragged: Boolean, val isFlung: Boolean)
+    // Where the pane was when the last fling ended. A drag whose scrollable left the composition never flings.
+    data class Drag(val flungTo: PanePlace?)
 
     private class ActiveFling(val job: Job) {
         private val finished = AtomicBoolean(false)

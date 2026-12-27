@@ -200,6 +200,78 @@ class RisoScreenStructureTest {
         assertTrue(intrinsicTopBar.height >= 0.dp)
     }
 
+    // A negative gap overlaps the parts of a bar. One larger than a part must not push the next one out of the bar.
+    @Test
+    fun aNegativeGapLargerThanAPartLeavesEveryPartInsideTheBar() {
+        data class Case(val name: String, val start: Int, val text: String, val actions: Int, val isFixed: Boolean)
+        val long = "Everything we still need before the long weekend"
+        val cases = listOf(
+            Case(name = "small start", start = 16, text = long, actions = 0, isFixed = true),
+            Case(name = "small actions", start = 100, text = long, actions = 20, isFixed = true),
+            Case(name = "wrapped actions", start = 16, text = long, actions = 230, isFixed = true),
+            Case(name = "start wider than the text", start = 48, text = "To", actions = 0, isFixed = false),
+            Case(name = "actions wider than the text", start = 0, text = "To", actions = 40, isFixed = false),
+            Case(name = "all parts", start = 16, text = "Tasks", actions = 20, isFixed = false),
+        )
+        var case by mutableStateOf(cases.first())
+        composeRule.setContent {
+            RisoTheme(spacing = RisoSpacing(small = (-60).dp)) {
+                Column(modifier = Modifier.requiredSize(width = 240.dp, height = 480.dp)) {
+                    for (tag in listOf("bar", "intrinsic")) {
+                        val width = when {
+                            case.isFixed -> Modifier.requiredWidth(240.dp)
+                            tag == "intrinsic" -> Modifier.width(IntrinsicSize.Max)
+                            else -> Modifier
+                        }
+                        BarLayout(
+                            start = {
+                                if (case.start > 0) {
+                                    Spacer(modifier = Modifier.requiredSize(case.start.dp, 16.dp).testTag("$tag start"))
+                                }
+                            },
+                            text = { Text(case.text, modifier = Modifier.testTag("$tag text")) },
+                            actions = {
+                                if (case.actions > 0) {
+                                    Spacer(
+                                        modifier = Modifier
+                                            .requiredSize(width = case.actions.dp, height = 24.dp)
+                                            .testTag("$tag actions"),
+                                    )
+                                }
+                            },
+                            modifier = width
+                                .then(if (tag == "intrinsic") Modifier.height(IntrinsicSize.Min) else Modifier)
+                                .testTag(tag),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (current in cases) {
+            case = current
+            composeRule.waitForIdle()
+            for (tag in listOf("bar", "intrinsic")) {
+                val bar = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                val parts = buildList {
+                    add("text")
+                    if (current.start > 0) add("start")
+                    if (current.actions > 0) add("actions")
+                }
+                for (part in parts) {
+                    val bounds = composeRule.onNodeWithTag("$tag $part").getUnclippedBoundsInRoot()
+                    val message = "${current.name}: $tag $part $bounds in $bar"
+                    assertTrue(message, bounds.left >= bar.left - 0.5.dp && bounds.right <= bar.right + 0.5.dp)
+                    assertTrue(message, bounds.top >= bar.top - 0.5.dp && bounds.bottom <= bar.bottom + 0.5.dp)
+                }
+            }
+            val bar = composeRule.onNodeWithTag("bar").getUnclippedBoundsInRoot()
+            val intrinsic = composeRule.onNodeWithTag("intrinsic").getUnclippedBoundsInRoot()
+            assertEquals(current.name, bar.width.value, intrinsic.width.value, 1f)
+            assertEquals(current.name, bar.height.value, intrinsic.height.value, 1f)
+        }
+    }
+
     @Test
     fun wrappedBarIntrinsicHeightSkipsGapForZeroHeightLine() {
         composeRule.setContent {

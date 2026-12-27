@@ -76,7 +76,7 @@ internal class ScaffoldPageObservation(
     private val isSnapping: () -> Boolean,
     private val onPageTurn: (RisoPageTurn) -> Unit,
 ) {
-    val gesture = PaneGesture()
+    val gesture = PaneGesture(place = ::place)
 
     @Suppress("AvoidVarsExceptWithDelegate")
     private var settled: PanePlace? = null
@@ -91,34 +91,41 @@ internal class ScaffoldPageObservation(
     fun settle(place: PanePlace) {
         if (place.page == null && place.size.viewport != 0) return
         val known = settled
-        val (isDragged, isFlung) = gesture.consume()
+        val drag = gesture.consume()
+        // The size can also change for the snap alone, and be back by now.
+        val snapSize = drag?.flungTo?.size ?: place.size
         val before = when {
             known == null -> null
 
-            known.size == place.size -> known.page
+            known.size == place.size && snapSize == place.size -> known.page
 
             // If the pane itself never moved, the size change alone moved the page.
             place.offset == known.offset -> null
 
             // The size changed during a drag, so compare with the page the pane would be on now without the drag.
-            // A cancelled drag did not snap, so compare unsnapped offsets unless the pane settled via a snapping fling.
-            isDragged -> dragBaseline(place = place, known = known, isFlung = isFlung)
+            drag != null -> place.size.pageAt(undraggedOffset(place = place, known = known, flungTo = drag.flungTo))
 
             else -> null
         }
         update(place = place, before = before?.number)
     }
 
-    private fun dragBaseline(place: PanePlace, known: PanePlace, isFlung: Boolean): RisoPageInfo? {
-        val isSnapped = isSnapping() && isFlung && place.offset == place.size.snap(place.offset)
-        return place.size.pageAt(if (isSnapped) place.size.snap(known.offset) else known.offset)
+    // If the drag's fling snapped the pane, the offset from before the drag has to snap too, at the size the pane had
+    // then. Otherwise the pane stayed where the drag left it.
+    private fun undraggedOffset(place: PanePlace, known: PanePlace, flungTo: PanePlace?): Int {
+        val isSnapped = isSnapping() &&
+            flungTo != null &&
+            flungTo.offset == flungTo.size.snap(flungTo.offset) &&
+            place.offset == flungTo.offset.coerceAtMost(place.size.maxOffset)
+        return if (isSnapped) flungTo.size.snap(known.offset) else known.offset
     }
 
     suspend fun move(isForward: Boolean, snap: Boolean) {
         val current = place()
         val before = (settled?.takeIf { it.size == current.size } ?: current).page?.number
-        gesture.consume()
         scroll.scrollTo(scroll.pageTarget(overlap = overlap(), snap = snap, isForward = isForward))
+        // Only now, because a drag that holds the pane cancels the scroll, and still has its own turn to report.
+        gesture.consume()
         update(place = place(), before = before)
     }
 
