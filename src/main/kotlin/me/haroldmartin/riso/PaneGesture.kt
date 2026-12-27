@@ -41,13 +41,13 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
 
     val isActive: Boolean get() = isTouched || flings > 0
 
-    // Whether a finger that's still down has dragged the pane. One that only scrolls something inside the pane, or rests
-    // on it after an earlier drag, doesn't hold it.
+    // Whether a finger that's still down has dragged the pane. One that only scrolls something inside the pane, or
+    // rests on it after an earlier drag, doesn't hold it.
     var isDragging = false
         private set
 
-    // Whether a drag ran and its fling left the pane where it will stay. A finger that lifts starts the fling only later,
-    // and one that stops a fling keeps the pane from snapping, so neither is enough.
+    // Whether a drag ran and its fling left the pane where it will stay. A finger that lifts starts the fling only
+    // later, and one that stops a fling keeps the pane from snapping, so neither is enough.
     val hasCompletedDrag: Boolean get() = hasDragged && flungTo != null && flings == 0
 
     // The vertical drag that ran since the last call, if one did.
