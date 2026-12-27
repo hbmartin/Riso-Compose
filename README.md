@@ -241,18 +241,31 @@ RisoActionRow(onClick = { showPatterns = true }) {
 }
 ```
 
-Use `RisoDialog` for custom titles, scrolling footers or other controls. Back and outside taps request
-dismissal. The caller controls visibility. The surface provides a finite area within the theme's window
-fractions and width cap. Supply your own padding and scroll containers. A weighted list can scroll while
-a custom footer stays in place.
+Use `RisoDialog` for custom titles, scrolling footers or other controls. Back and outside taps request dismissal. The
+caller controls visibility and scrolling. The surface fills the theme's dialog width within its cap and, by default
+(`RisoDialogHeight.FitContent`), hugs its content vertically up to `RisoLayoutTokens.dialogHeightFraction`. Because the
+content slot receives a finite maximum height, a scrollable `Column`, `Modifier.risoVerticalScroll` or `LazyColumn`
+fits short content and scrolls inside the frame once it reaches the cap. Pass `height = RisoDialogHeight.Fill` to keep
+0.4.0's fixed height—for example, when a weighted list should fill the dialog above a pinned footer.
 
 ```kotlin
 RisoDialog(onDismissRequest = onDismiss) {
-    Column(Modifier.fillMaxSize().padding(RisoTheme.spacing.medium)) {
-        LazyColumn(Modifier.weight(1f)) {
-            items(100) { index -> Text("Item $index") }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .risoVerticalScroll(rememberScrollState())
+            .padding(RisoTheme.spacing.medium),
+        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
+    ) {
+        Text("Delete note?", style = RisoTheme.typography.title)
+        Text("This can't be undone.")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small, Alignment.End),
+        ) {
+            RisoButton(onClick = onDismiss) { Text("Keep") }
+            RisoButton(onClick = onDelete, emphasis = RisoButtonEmphasis.Strong) { Text("Delete") }
         }
-        RisoLink("Close", onClick = onDismiss)
     }
 }
 ```

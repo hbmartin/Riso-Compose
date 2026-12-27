@@ -2,6 +2,7 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
@@ -17,19 +18,28 @@ import androidx.compose.ui.window.DialogWindowProvider
 import kotlin.math.roundToInt
 
 /**
- * A bounded, opaque dialog with a strong outline. Its size follows [RisoLayoutTokens.dialogWidthFraction],
- * [RisoLayoutTokens.dialogMaxWidth] and [RisoLayoutTokens.dialogHeightFraction]. The caller owns visibility.
- * The window opens and closes without the platform's window animation, which an e-ink display can't show smoothly,
- * and keeps the platform's dim behind it. Use [RisoPickerDialog] for a standard picker.
+ * A bounded, opaque dialog with a strong outline. Its width follows [RisoLayoutTokens.dialogWidthFraction] and
+ * [RisoLayoutTokens.dialogMaxWidth]. By default its height fits its content up to
+ * [RisoLayoutTokens.dialogHeightFraction] of the window height, passing a finite maximum height to [content] so a
+ * scrollable column, [Modifier.risoVerticalScroll][risoVerticalScroll] or `LazyColumn` hugs short content and scrolls
+ * inside the frame once it reaches the cap. Pass [RisoDialogHeight.Fill] for [height] to fill the height fraction
+ * instead.
+ *
+ * The caller owns visibility and scrolling. The window opens and closes without the platform's window animation,
+ * which an e-ink display can't show smoothly, and keeps the platform's dim behind it. Use [RisoPickerDialog] for a
+ * standard picker.
  *
  * @param onDismissRequest Requests dismissal on Back or a tap outside the surface.
- * @param modifier Applied to the surface inside the window limits. It can request a smaller size.
- * @param content The finite area inside the dialog. Supply padding, scrolling, controls and navigation as needed.
+ * @param modifier Applied to the surface inside the window limits. It can request a smaller size or cap the height
+ * further.
+ * @param height Whether the dialog fits its content up to the height cap or fills the height fraction.
+ * @param content The bounded area inside the dialog. Supply padding, scrolling, controls and navigation as needed.
  */
 @Composable
 public fun RisoDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    height: RisoDialogHeight = RisoDialogHeight.FitContent,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Dialog(
@@ -44,9 +54,13 @@ public fun RisoDialog(
         }
         // The surface is the dialog's only content, so the window around it counts as outside the dialog.
         val layout = RisoTheme.layout
+        val sizeModifier = when (height) {
+            RisoDialogHeight.FitContent -> Modifier.fillMaxWidth()
+            RisoDialogHeight.Fill -> Modifier.fillMaxSize()
+        }
         RisoSurface(
             // Bound the size first, so the caller's modifier, even fillMaxSize(), works within the capped size and can
-            // still ask for a smaller surface. The surface fills whatever room is left.
+            // still ask for a smaller surface. Width fills whatever room is left; height fills only in Fill mode.
             modifier = Modifier
                 .fractionOfWindow(
                     widthFraction = layout.dialogWidthFraction,
@@ -54,7 +68,7 @@ public fun RisoDialog(
                     maxWidth = layout.dialogMaxWidth,
                 )
                 .then(modifier)
-                .fillMaxSize(),
+                .then(sizeModifier),
             borderWidth = RisoTheme.borders.strong,
             content = content,
         )

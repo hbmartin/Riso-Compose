@@ -197,6 +197,22 @@ class ShowcaseTest {
     }
 
     @Test
+    fun dialogDemoOpensFitContentAndLongScrollingDialogs() {
+        composeRule.onNodeWithText("RisoDialog").performScrollTo().performClick()
+        composeRule.onNodeWithText("Open dialog").performClick()
+        composeRule.onNodeWithText("Notebook details").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").performClick()
+        composeRule.onNodeWithText("Notebook details").assertDoesNotExist()
+
+        composeRule.onNodeWithText("Fill height").performScrollTo().performClick()
+        composeRule.onNodeWithText("Long content").performScrollTo().performClick()
+        composeRule.onNodeWithText("Open dialog").performScrollTo().performClick()
+        composeRule.onNodeWithText("Notebook details").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").performScrollTo().performClick()
+        composeRule.onNodeWithText("Notebook details").assertDoesNotExist()
+    }
+
+    @Test
     @Config(qualifiers = "w1000dp-h700dp")
     fun wideScreenAlignsHeaderWithScaffoldAndAutoEntersTwoPane() {
         val headerLeft = composeRule.onNode(

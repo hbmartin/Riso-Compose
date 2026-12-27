@@ -27,6 +27,7 @@ import me.haroldmartin.riso.RisoActionRow
 import me.haroldmartin.riso.RisoAdaptivePaneLayout
 import me.haroldmartin.riso.RisoButton
 import me.haroldmartin.riso.RisoDialog
+import me.haroldmartin.riso.RisoDialogHeight
 import me.haroldmartin.riso.RisoFloatingActionButton
 import me.haroldmartin.riso.RisoHideSystemBars
 import me.haroldmartin.riso.RisoLayoutMode
@@ -37,10 +38,12 @@ import me.haroldmartin.riso.RisoPickerDialog
 import me.haroldmartin.riso.RisoRadioGroup
 import me.haroldmartin.riso.RisoScaffold
 import me.haroldmartin.riso.RisoSurface
+import me.haroldmartin.riso.RisoSwitchRow
 import me.haroldmartin.riso.RisoTheme
 import me.haroldmartin.riso.risoVerticalScroll
 
 private const val SAMPLE_ITEM_COUNT = 12
+private const val LONG_DIALOG_LINES = 24
 private val ADAPTIVE_DEMO_BREAKPOINT = 480.dp
 private val ADAPTIVE_DEMO_MIN_HEIGHT = 140.dp
 private val ADAPTIVE_DEMO_HEIGHT = 200.dp
@@ -123,12 +126,24 @@ private fun PaneSample(text: String) {
 @Composable
 internal fun ColumnScope.DialogDemo() {
     var isOpen by rememberSaveable { mutableStateOf(false) }
+    var height by rememberSaveable { mutableStateOf(RisoDialogHeight.FitContent) }
+    var isLong by rememberSaveable { mutableStateOf(false) }
     RisoButton(onClick = { isOpen = true }) { Text("Open dialog") }
+    RisoOptionGroup(
+        options = listOf(
+            "Fit content" to RisoDialogHeight.FitContent,
+            "Fill height" to RisoDialogHeight.Fill,
+        ),
+        selected = height,
+        onSelectionChange = { height = it },
+        label = "Dialog height",
+    )
+    RisoSwitchRow(checked = isLong, onCheckedChange = { isLong = it }) { Text("Long content") }
     if (isOpen) {
-        RisoDialog(onDismissRequest = { isOpen = false }) {
+        RisoDialog(onDismissRequest = { isOpen = false }, height = height) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .risoVerticalScroll(rememberScrollState())
                     .padding(RisoTheme.spacing.medium),
                 verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
@@ -139,6 +154,11 @@ internal fun ColumnScope.DialogDemo() {
                     modifier = Modifier.semantics { heading() },
                 )
                 Text("This outlined surface is a dialog. Use Back, tap outside it, or press Close to dismiss it.")
+                if (isLong) {
+                    repeat(LONG_DIALOG_LINES) { index ->
+                        Text("Section ${index + 1}: extra details so the dialog reaches its height cap and scrolls.")
+                    }
+                }
                 RisoButton(onClick = { isOpen = false }) { Text("Close") }
             }
         }
@@ -214,7 +234,7 @@ internal fun ColumnScope.HideSystemBarsDemo() {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     RisoButton(onClick = { isOpen = true }) { Text("Open with hidden system bars") }
     if (isOpen) {
-        RisoDialog(onDismissRequest = { isOpen = false }) {
+        RisoDialog(onDismissRequest = { isOpen = false }, height = RisoDialogHeight.Fill) {
             RisoHideSystemBars()
             Column(
                 modifier = Modifier

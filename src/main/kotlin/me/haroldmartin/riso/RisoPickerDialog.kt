@@ -77,7 +77,7 @@ public fun RisoPickerDialog(
     require(minimumPaneHeight.value.isFinite() && minimumPaneHeight >= 0.dp) {
         "minimumPaneHeight must be finite and not negative"
     }
-    RisoDialog(onDismissRequest = onDismissRequest, modifier = modifier) {
+    RisoDialog(onDismissRequest = onDismissRequest, modifier = modifier, height = RisoDialogHeight.Fill) {
         PickerContent(
             title = title,
             auxiliary = auxiliary,

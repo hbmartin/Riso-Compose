@@ -152,7 +152,8 @@ public data class RisoShapes(
  * @property singlePaneMaxWidth The widest a single pane grows.
  * @property dialogMaxWidth The widest a dialog or scaffold content area grows.
  * @property dialogWidthFraction The fraction of the window width a dialog fills.
- * @property dialogHeightFraction The fraction of the window height a dialog fills.
+ * @property dialogHeightFraction The maximum fraction of the window height a dialog uses, and the height
+ * [RisoDialogHeight.Fill] fills.
  * @property twoPaneBreakpoint The minimum width at which [RisoLayoutMode.Auto] shows two panes.
  * @property twoPaneMinimumHeight The minimum height at which [RisoLayoutMode.Auto] shows two panes.
  * @property paneGap The gap between two panes.
