@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -115,6 +116,7 @@ internal fun CollectionScreen(
     }
     val readerPager = key(selectedArticle?.id) { rememberRisoPagedListState() }
     var isEditing by remember { mutableStateOf(false) }
+    var isControlsDialogOpen by rememberSaveable { mutableStateOf(false) }
     // The scaffold composes only the active pane when it shows one, so a reader can open without its list ever showing.
     var isPrimaryAttached by remember { mutableStateOf(state.activePane == RisoPane.Primary) }
     var isSecondaryAttached by remember { mutableStateOf(false) }
@@ -131,7 +133,7 @@ internal fun CollectionScreen(
         isSecondaryAttached = isSecondaryAttached,
         pagingTarget = pagingTarget,
         isEditing = isEditing,
-        isDialogVisible = pendingRemoval != null,
+        isDialogVisible = pendingRemoval != null || isControlsDialogOpen,
         isHardwarePagingEnabled = state.isHardwarePagingEnabled,
     )
     // One fallback registration above the pane branches keeps each physical key press owned by a single pager.
@@ -156,7 +158,11 @@ internal fun CollectionScreen(
         primaryPane = {
             DisposableEffect(Unit) {
                 isPrimaryAttached = true
-                onDispose { isPrimaryAttached = false }
+                onDispose {
+                    isPrimaryAttached = false
+                    isEditing = false
+                    isControlsDialogOpen = false
+                }
             }
             CollectionPrimaryPane(
                 state = state,
@@ -166,6 +172,8 @@ internal fun CollectionScreen(
                 isKeysEnabled = routing.isListKeysEnabled,
                 callbacks = callbacks,
                 isEditing = isEditing,
+                isControlsDialogOpen = isControlsDialogOpen,
+                onControlsDialogOpenChange = { isControlsDialogOpen = it },
                 onEditingChange = { isEditing = it },
                 onTargetPrimary = { pagingTarget = RisoPane.Primary },
                 onOpenArticle = { id ->
@@ -241,6 +249,8 @@ private fun CollectionPrimaryPane(
     isKeysEnabled: Boolean,
     callbacks: CollectionCallbacks,
     isEditing: Boolean,
+    isControlsDialogOpen: Boolean,
+    onControlsDialogOpenChange: (Boolean) -> Unit,
     onEditingChange: (Boolean) -> Unit,
     onTargetPrimary: () -> Unit,
     onOpenArticle: (String) -> Unit,
@@ -255,10 +265,13 @@ private fun CollectionPrimaryPane(
         ) {
             CollectionControls(
                 searchState = searchState,
+                appliedQuery = state.appliedQuery,
                 filter = state.filter,
                 isShortWindow = isShortWindow,
                 isVeryShortWindow = isVeryShortWindow,
                 isEditing = isEditing,
+                isDialogOpen = isControlsDialogOpen,
+                onDialogOpenChange = onControlsDialogOpenChange,
                 onEditingChange = onEditingChange,
                 onSearch = { query ->
                     callbacks.onSearch(query)
@@ -271,10 +284,12 @@ private fun CollectionPrimaryPane(
                 onClearSearch = {
                     callbacks.onClearSearch()
                     listPager.showItem(0)
+                    onTargetPrimary()
                 },
                 onFilterChange = { next ->
                     callbacks.onFilterChange(next)
                     listPager.showItem(0)
+                    onTargetPrimary()
                 },
             )
             if (state.errorMessage != null && state.articles.isNotEmpty()) {
@@ -339,6 +354,7 @@ private fun CollectionListBody(
                 onClick = {
                     callbacks.onClearFilters()
                     listPager.showItem(0)
+                    onTargetPrimary()
                 },
             ) { Text("Clear filters") }
         }
@@ -427,6 +443,7 @@ private fun CollectionPositionText(state: RisoPagedListState) {
     val position = state.position
     Text(
         text = position?.let { "${it.firstIndex + 1}–${it.lastIndex + 1} of ${it.itemCount}" }.orEmpty(),
+        modifier = if (position == null) Modifier.clearAndSetSemantics {} else Modifier,
         style = RisoTheme.typography.supporting,
     )
 }

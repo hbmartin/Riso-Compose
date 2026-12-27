@@ -9,10 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
@@ -34,24 +31,29 @@ private val MINIMUM_CONTROLS_HEIGHT = 96.dp
 @Suppress("LongParameterList")
 internal fun CollectionControls(
     searchState: TextFieldState,
+    appliedQuery: String,
     filter: ArticleFilter,
     isShortWindow: Boolean,
     isVeryShortWindow: Boolean,
     isEditing: Boolean,
+    isDialogOpen: Boolean,
+    onDialogOpenChange: (Boolean) -> Unit,
     onEditingChange: (Boolean) -> Unit,
     onSearch: (String) -> Unit,
     onClearSearch: () -> Unit,
     onFilterChange: (ArticleFilter) -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
-    var isDialogOpen by rememberSaveable { mutableStateOf(false) }
     val isSearchVisible = !isVeryShortWindow || isEditing
     val dialogTitle = if (isSearchVisible) "Filters" else "Search and filters"
+    if (isDialogOpen && !isShortWindow) {
+        SideEffect { onDialogOpenChange(false) }
+    }
     if (isShortWindow && !(isVeryShortWindow && isEditing)) {
         RisoButton(
             onClick = {
                 if (isEditing) focusManager.clearFocus()
-                isDialogOpen = true
+                onDialogOpenChange(true)
             },
         ) { Text(dialogTitle) }
     }
@@ -64,25 +66,64 @@ internal fun CollectionControls(
         )
     }
     if (!isShortWindow) ArticleFilterControl(filter = filter, onFilterChange = onFilterChange)
-    if (isDialogOpen) {
-        ControlsDialog(title = dialogTitle, onDismiss = { isDialogOpen = false }) {
-            if (!isSearchVisible) {
-                ArticleSearchField(
-                    state = searchState,
-                    onSearch = { query ->
-                        onSearch(query)
-                        isDialogOpen = false
-                    },
-                    onClear = onClearSearch,
-                )
-            }
-            ArticleFilterControl(filter = filter, onFilterChange = onFilterChange)
-        }
+    if (isDialogOpen && isShortWindow) {
+        CollectionControlsDialog(
+            title = dialogTitle,
+            searchState = searchState,
+            appliedQuery = appliedQuery,
+            filter = filter,
+            isSearchIncluded = !isSearchVisible,
+            onDismiss = { onDialogOpenChange(false) },
+            onSearch = onSearch,
+            onClearSearch = onClearSearch,
+            onFilterChange = onFilterChange,
+        )
     }
 }
 
 @Composable
-private fun ControlsDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+@Suppress("LongParameterList")
+private fun CollectionControlsDialog(
+    title: String,
+    searchState: TextFieldState,
+    appliedQuery: String,
+    filter: ArticleFilter,
+    isSearchIncluded: Boolean,
+    onDismiss: () -> Unit,
+    onSearch: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    onFilterChange: (ArticleFilter) -> Unit,
+) {
+    ControlsDialog(
+        title = title,
+        onDismiss = onDismiss,
+        onConfirm = {
+            val query = searchState.text.toString()
+            if (isSearchIncluded && query != appliedQuery) onSearch(query)
+            onDismiss()
+        },
+    ) {
+        if (isSearchIncluded) {
+            ArticleSearchField(
+                state = searchState,
+                onSearch = { query ->
+                    onSearch(query)
+                    onDismiss()
+                },
+                onClear = onClearSearch,
+            )
+        }
+        ArticleFilterControl(filter = filter, onFilterChange = onFilterChange)
+    }
+}
+
+@Composable
+private fun ControlsDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     RisoPickerDialog(
         onDismissRequest = onDismiss,
         title = title,
@@ -93,7 +134,7 @@ private fun ControlsDialog(title: String, onDismiss: () -> Unit, content: @Compo
                 content = content,
             )
         },
-        confirm = RisoPickerAction(label = "Done", onClick = onDismiss),
+        confirm = RisoPickerAction(label = "Done", onClick = onConfirm),
         minimumPaneHeight = MINIMUM_CONTROLS_HEIGHT,
     )
 }
