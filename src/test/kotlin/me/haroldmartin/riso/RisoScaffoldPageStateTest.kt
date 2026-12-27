@@ -25,6 +25,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -382,6 +385,149 @@ class RisoScaffoldPageStateTest {
         composeRule.runOnIdle {
             assertEquals(3, state.primary.page?.number)
             assertEquals(listOf(1 to 2, 2 to 3), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
+    // A finger lifts before the drag's fling snaps the pane. A key handled in between must not report the page the pane
+    // is on for that moment.
+    @Test
+    fun aMoveBetweenALiftAndItsFlingReportsNoTurn() {
+        showNestedScroll(
+            modifier = Modifier.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                        if (event.type == PointerEventType.Release) state.primary.nextPage()
+                    }
+                }
+            },
+        )
+
+        // The first drag scrolls the pane itself, the second one a scrollable in it that can't scroll further.
+        for ((tag, top) in listOf("scaffold" to 60f, "nested" to 10f)) {
+            composeRule.onNodeWithTag(tag).performTouchInput {
+                down(Offset(x = centerX, y = top))
+                repeat(3) { moveBy(Offset(0f, 15f), delayMillis = 100) }
+                advanceEventTime(500)
+                up()
+            }
+
+            composeRule.runOnIdle {
+                assertEquals(tag, 2, state.primary.page?.number)
+                assertEquals(tag, emptyList<RisoPageTurn>(), turns)
+            }
+        }
+    }
+
+    // A finger that only scrolls a list in the pane doesn't hold the pane, so a key still turns its page.
+    @Test
+    fun aMoveDuringADragThatLeavesThePaneAloneTurnsThePage() {
+        showNestedScroll()
+
+        composeRule.onNodeWithTag("nested").performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(0f, -30f), delayMillis = 100) }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(3, state.primary.page?.number)
+            assertEquals(listOf(2 to 3), turns.map { it.previousPage to it.currentPage })
+        }
+        composeRule.onNodeWithTag("nested").performTouchInput {
+            advanceEventTime(500)
+            up()
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(3, state.primary.page?.number)
+            assertEquals(1, turns.size)
+        }
+    }
+
+    // Stopping a fling takes a finger, and one that then rests there isn't dragging.
+    @Test
+    fun aMoveUnderAFingerThatStoppedAFlingTurnsThePage() {
+        showNestedScroll()
+        val nested = composeRule.onNodeWithTag("nested")
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            nested.performTouchInput {
+                down(bottomCenter - Offset(x = 0f, y = 20f))
+                repeat(5) { moveBy(Offset(0f, -40f), delayMillis = 10) }
+                up()
+            }
+            repeat(6) { composeRule.mainClock.advanceTimeByFrame() }
+            nested.performTouchInput { down(center) }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(3, state.primary.page?.number)
+            assertEquals(listOf(2 to 3), turns.map { it.previousPage to it.currentPage })
+        }
+        nested.performTouchInput { up() }
+
+        composeRule.runOnIdle { assertEquals(1, turns.size) }
+    }
+
+    // A finger can come down again before the last drag's turn is reported. A move then reports both turns.
+    @Test
+    fun aMoveUnderAFingerThatFollowsADragKeepsBothTurns() {
+        showNestedScroll()
+        val nested = composeRule.onNodeWithTag("nested")
+
+        nested.performTouchInput {
+            down(topCenter)
+            repeat(5) { moveBy(Offset(0f, 60f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            nested.performTouchInput {
+                advanceEventTime(500)
+                up()
+            }
+            composeRule.mainClock.advanceTimeBy(milliseconds = 1, ignoreFrameDuration = true)
+            composeRule.onNodeWithTag("scaffold").performTouchInput { down(center) }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.runOnIdle {
+            assertEquals("must not settle under the second finger", emptyList<RisoPageTurn>(), turns)
+            state.primary.nextPage()
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(2 to 1, 1 to 2), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
+    // A thumb that holds the device can rest on the pane while another finger drags and lifts.
+    @Test
+    fun aMoveUnderAThumbThatRestsDuringADragKeepsBothTurns() {
+        showNestedScroll()
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+        val bounds = scaffold.getUnclippedBoundsInRoot()
+        val nested = composeRule.onNodeWithTag("nested").getUnclippedBoundsInRoot()
+        val left = nested.left - bounds.left
+        val top = nested.top - bounds.top
+
+        // The thumb rests in the pane, just above the scrollable.
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = Offset(x = (left + 20.dp).toPx(), y = (top - 20.dp).toPx()))
+            down(pointerId = 2, position = Offset(x = centerX, y = (top + 10.dp).toPx()))
+            repeat(5) { moveBy(pointerId = 2, delta = Offset(0f, 60f), delayMillis = 100) }
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(2 to 1, 1 to 2), turns.map { it.previousPage to it.currentPage })
         }
     }
 
@@ -804,9 +950,9 @@ class RisoScaffoldPageStateTest {
     }
 
     // The nested scrollable starts at the top of the second page, already scrolled to its own top.
-    private fun showNestedScroll() {
+    private fun showNestedScroll(modifier: Modifier = Modifier) {
         composeRule.setContent {
-            Scaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp)) {
+            Scaffold(modifier = modifier.size(width = 300.dp, height = 400.dp)) {
                 Column {
                     Spacer(modifier = Modifier.height(400.dp))
                     if (isNestedShown) {
