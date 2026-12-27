@@ -624,7 +624,7 @@ class RisoScaffoldPageStateTest {
                     Spacer(modifier = Modifier.height(400.dp))
                     nestedScroll = rememberScrollState()
                     Column(modifier = Modifier.testTag("nested").height(300.dp).verticalScroll(nestedScroll)) {
-                        Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
+                        Spacer(modifier = Modifier.fillMaxWidth().height(4000.dp))
                     }
                     Spacer(modifier = Modifier.height(2000.dp))
                 }
@@ -637,14 +637,11 @@ class RisoScaffoldPageStateTest {
         }
         val nested = composeRule.onNodeWithTag("nested")
 
-        nested.performTouchInput {
-            down(center)
-            repeat(3) { moveBy(Offset(0f, 15f), delayMillis = 100) }
-        }
-        composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
         try {
             nested.performTouchInput {
+                down(center)
+                repeat(3) { moveBy(Offset(0f, 15f), delayMillis = 100) }
                 repeat(4) { moveBy(Offset(0f, -30f), delayMillis = 10) }
                 up()
             }
@@ -977,19 +974,25 @@ class RisoScaffoldPageStateTest {
         }
     }
 
-    // A mouse hover event carries no pressed touch pointers and must not clear an active drag on the pane.
+    // Tapping a second finger down and lifting it while holding a pane drag must not clear the active drag.
     @Test
-    fun aMouseHoverWhileHoldingAPaneDragStillRefusesMoves() {
+    fun aSecondFingerTapWhileHoldingAPaneDragStillRefusesMoves() {
         showNestedScroll()
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+        val bounds = scaffold.getUnclippedBoundsInRoot()
+        val nested = composeRule.onNodeWithTag("nested").getUnclippedBoundsInRoot()
+        val left = nested.left - bounds.left
+        val top = nested.top - bounds.top
 
-        composeRule.onNodeWithTag("nested").performTouchInput {
-            down(pointerId = 1, position = topCenter)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = Offset(x = centerX, y = (top + 10.dp).toPx()))
             repeat(5) { moveBy(pointerId = 1, delta = Offset(0f, 60f), delayMillis = 100) }
+            down(pointerId = 2, position = Offset(x = (left + 20.dp).toPx(), y = (top - 20.dp).toPx()))
+            up(pointerId = 2)
         }
-        composeRule.onNodeWithTag("scaffold").performMouseInput { moveTo(center) }
         composeRule.runOnIdle { state.primary.nextPage() }
         composeRule.runOnIdle { assertEquals(emptyList<RisoPageTurn>(), turns) }
-        composeRule.onNodeWithTag("nested").performTouchInput {
+        scaffold.performTouchInput {
             advanceEventTime(500)
             up(pointerId = 1)
         }
@@ -997,6 +1000,20 @@ class RisoScaffoldPageStateTest {
         composeRule.runOnIdle {
             assertEquals(1, state.primary.page?.number)
             assertEquals(listOf(2 to 1), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
+    // Hovering a mouse over the pane does not count as a press or drag, so page moves still turn the page.
+    @Test
+    fun aMouseHoverDoesNotBlockMoves() {
+        showScaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp), hasSecondary = false)
+
+        composeRule.onNodeWithTag("scaffold").performMouseInput { moveTo(center) }
+        composeRule.runOnIdle { state.primary.nextPage() }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage })
         }
     }
 
