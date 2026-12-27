@@ -21,7 +21,10 @@ import androidx.compose.ui.unit.Constraints
  * content has a bounded height—a paging key that can't move this content moves the enclosing one, and a fling that
  * cannot move this content any further passes its velocity on.
  *
- * Lazy lists don't page: a `LazyColumn` keeps Compose's standard scrolling.
+ * Lazy lists don't page: a `LazyColumn` keeps Compose's standard scrolling. This modifier handles paging keys only
+ * while focus is inside its subtree and does not expose a [RisoPager] for [RisoPageKeys]. When a screen needs
+ * no-focus hardware page buttons—such as a two-pane collection and reader—use [RisoScaffold] with
+ * [rememberRisoScaffoldPagingState] or use a [RisoPagedColumn] in each pane with `scrollPanes = false`.
  *
  * @param state The scroll position, usually from `rememberScrollState()`.
  * @param enabled Whether touch and key scrolling are enabled.

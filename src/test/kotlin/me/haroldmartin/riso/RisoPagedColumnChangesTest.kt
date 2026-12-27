@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
@@ -40,7 +41,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -747,6 +750,172 @@ class RisoPagedColumnChangesTest {
         }
 
         composeRule.runOnIdle { assertNull(state.position) }
+    }
+
+    // P01: pre-attachment showItem while empty populates to the requested item or last full page without premature turns.
+    @Test
+    fun showItemBeforeAttachmentShowsRequestedOrLastFullPageAfterPopulatingAndResizing() {
+        var activeState by mutableStateOf(RisoPagedListState().apply { showItem(40) })
+        items = emptyList()
+        composeRule.setContent {
+            RisoTheme {
+                RisoPagedColumn(
+                    items = items,
+                    itemKey = { it.id },
+                    state = activeState,
+                    modifier = Modifier.width(width).height(height).testTag("list"),
+                    pageButtons = false,
+                    onPageTurn = { turns += it },
+                ) { todo ->
+                    TodoRow(todo = todo, height = 50.dp)
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            assertNull(activeState.position)
+            assertTrue("no premature turn while empty", turns.isEmpty())
+        }
+
+        composeRule.runOnIdle { items = todos(0..99) }
+        composeRule.runOnIdle {
+            assertEquals(40..43, activeState.position?.run { firstIndex..lastIndex })
+            assertTrue("initial populate should not report a turn", turns.isEmpty())
+        }
+        assertRowsShown(40)
+
+        composeRule.runOnIdle {
+            width = 500.dp
+            height = 150.dp
+        }
+        composeRule.runOnIdle {
+            assertEquals(40..42, activeState.position?.run { firstIndex..lastIndex })
+            assertTrue("resize should not report a turn", turns.isEmpty())
+        }
+        assertRowsShown(40)
+
+        // Repeat with an oversized index before attachment.
+        composeRule.runOnIdle {
+            items = emptyList()
+            activeState = RisoPagedListState().apply { showItem(500) }
+        }
+        composeRule.runOnIdle {
+            assertNull(activeState.position)
+            assertTrue(turns.isEmpty())
+            items = todos(0..49)
+        }
+        composeRule.runOnIdle {
+            assertEquals(47..49, activeState.position?.run { firstIndex..lastIndex })
+            assertEquals(false, activeState.hasNext)
+            assertTrue(turns.isEmpty())
+            assertThrows(IllegalArgumentException::class.java) { RisoPagedListState(-1) }
+            assertThrows(IllegalArgumentException::class.java) { activeState.showItem(-1) }
+        }
+        assertRowsShown(47, 48, 49)
+    }
+
+    // P02: insert/remove above anchor, recreate with saveable keys, remove anchor, and clamp at the end without turns.
+    @Test
+    fun anchorSurvivesInsertRemoveAboveAndClampsAfterAnchorRemovalAndRecreation() {
+        val restoration = StateRestorationTester(composeRule)
+        items = todos(0..29)
+        restoration.setContent { TodoList() }
+        composeRule.runOnIdle { state.showItem(10) }
+        assertPage(10..13)
+        composeRule.runOnIdle { turns.clear() }
+
+        composeRule.runOnIdle { items = todos(100..104) + items }
+        assertPage(15..18)
+        assertRowsShown(10)
+
+        composeRule.runOnIdle { items = items.drop(3) }
+        assertPage(12..15)
+        assertRowsShown(10)
+
+        restoration.emulateSavedInstanceStateRestore()
+        assertPage(12..15)
+        assertRowsShown(10)
+
+        composeRule.runOnIdle { items = items.filterNot { it.id == "t10" } }
+        assertPage(12..15)
+        assertRowsShown(11)
+        composeRule.runOnIdle { assertTrue("no spurious turns on updates or restore: $turns", turns.isEmpty()) }
+
+        // Remove the anchor at the very end and verify clamping without spurious turns.
+        composeRule.runOnIdle { state.showItem(items.lastIndex) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { turns.clear() }
+        composeRule.runOnIdle { items = items.dropLast(4) }
+        composeRule.runOnIdle {
+            val pos = checkNotNull(state.position)
+            assertEquals(items.lastIndex, pos.lastIndex)
+            assertEquals(false, pos.hasNext)
+            assertTrue("clamping at end should not fire onPageTurn: $turns", turns.isEmpty())
+        }
+    }
+
+    // P07: 10,000 variable-height rows compose, measure, and enumerate keys only near the viewport.
+    @Test
+    fun tenThousandVariableHeightRowsOnlyComposeAndMeasureNearbyRows() {
+        val allItems = todos(0 until 10_000)
+        val keyedIds = mutableSetOf<String>()
+        val composedIds = mutableSetOf<String>()
+        val measuredIds = mutableSetOf<String>()
+        val listState = RisoPagedListState()
+        composeRule.setContent {
+            RisoTheme {
+                RisoPagedColumn(
+                    items = allItems,
+                    itemKey = { todo ->
+                        keyedIds += todo.id
+                        todo.id
+                    },
+                    state = listState,
+                    modifier = Modifier.size(width = 300.dp, height = 240.dp).testTag("list"),
+                    pageButtons = false,
+                ) { todo ->
+                    composedIds += todo.id
+                    val idNumber = todo.id.drop(1).toInt()
+                    val rowHeight = (36 + idNumber * 13 % 54).dp
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(rowHeight)
+                            .layout { measurable, constraints ->
+                                measuredIds += todo.id
+                                val placeable = measurable.measure(constraints)
+                                layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+                            },
+                    ) {
+                        Text(todo.id)
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            assertTrue("initial keyed ${keyedIds.size}", keyedIds.size < 20)
+            assertTrue("initial composed ${composedIds.size}", composedIds.size < 20)
+            assertTrue("initial measured ${measuredIds.size}", measuredIds.size < 20)
+            assertFalse("sentinel t5000 keyed", "t5000" in keyedIds)
+            assertFalse("sentinel t9999 keyed", "t9999" in keyedIds)
+            assertFalse("sentinel t9999 composed", "t9999" in composedIds)
+            assertFalse("sentinel t9999 measured", "t9999" in measuredIds)
+            keyedIds.clear()
+            composedIds.clear()
+            measuredIds.clear()
+            listState.nextPage()
+        }
+
+        composeRule.runOnIdle {
+            val pos = checkNotNull(listState.position)
+            assertTrue("expected forward turn from 0, got $pos", pos.firstIndex > 0)
+            assertTrue("turn keyed ${keyedIds.size}", keyedIds.size < 25)
+            assertTrue("turn composed ${composedIds.size}", composedIds.size < 20)
+            assertTrue("turn measured ${measuredIds.size}", measuredIds.size < 20)
+            assertFalse("sentinel t5000 touched on turn", "t5000" in keyedIds || "t5000" in measuredIds)
+            assertFalse("sentinel t9999 touched on turn", "t9999" in keyedIds || "t9999" in measuredIds)
+        }
     }
 
     @Composable

@@ -66,14 +66,16 @@ public fun <T> RisoPagedColumn(
     itemContent: @Composable (T) -> Unit,
 ) {
     val keyedItems = rememberKeyedItems(items = items, itemKey = itemKey)
-    val pagingKeys = remember(state) { PagingKeys() }
+    val pagingKeys = remember { PagingKeys() }
     val isOverflowing by remember(state) { derivedStateOf { state.hasPrevious || state.hasNext } }
     HandleListMoves(state = state, onPageTurn = onPageTurn)
     PagedLayout(
         isOverflowing = remember(state) { { isOverflowing } },
         modifier = modifier
             .onFocusChanged { if (!it.hasFocus && !state.place.isFocusMoving) pagingKeys.clear() }
-            .onKeyEvent { event -> keys && pagingKeys.onKey(event = event, pager = state) }
+            .onKeyEvent { event ->
+                if (keys) pagingKeys.onKey(event = event, pager = state) else pagingKeys.onRelease(event)
+            }
             .focusGroup(),
         buttons = if (pageButtons) {
             {

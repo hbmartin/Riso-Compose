@@ -277,4 +277,81 @@ class RisoTemplatesTest {
             assertEquals(Color.White, pickerContent)
         }
     }
+
+    // P08: exact 839x480, 840x479, 840x480 dp boundaries and theme overrides preserve selected ID and list position.
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w900dp-h600dp")
+    fun autoTwoPaneBoundariesAndThemeThresholdOverridesPreserveSelection() {
+        val boxWidth = mutableStateOf(839.dp)
+        val boxHeight = mutableStateOf(480.dp)
+        val selectedId = mutableStateOf("item-9")
+        val layoutTokens = mutableStateOf(RisoThemeDefaults.layout)
+        val listState = RisoPagedListState()
+        composeRule.setContent {
+            RisoTheme(layout = layoutTokens.value) {
+                Box(modifier = Modifier.size(width = boxWidth.value, height = boxHeight.value)) {
+                    RisoAdaptivePaneLayout(
+                        layoutMode = RisoLayoutMode.Auto,
+                        activePane = RisoPane.Primary,
+                        primaryPane = {
+                            RisoPagedColumn(
+                                items = (0 until 30).map { "item-$it" },
+                                itemKey = { it },
+                                state = listState,
+                                pageButtons = false,
+                                modifier = Modifier.fillMaxSize(),
+                            ) { id -> Text(id, modifier = Modifier.height(50.dp)) }
+                        },
+                        secondaryPane = { Text("Selected: ${selectedId.value}") },
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { listState.showItem(9) }
+        composeRule.runOnIdle { assertEquals(9, listState.position?.firstIndex) }
+
+        // 839x480: below width breakpoint -> single pane.
+        composeRule.onNodeWithText("Selected: item-9").assertDoesNotExist()
+        composeRule.onNodeWithText("item-9").assertIsDisplayed()
+
+        // 840x479: below height breakpoint -> single pane.
+        composeRule.runOnIdle {
+            boxWidth.value = 840.dp
+            boxHeight.value = 479.dp
+        }
+        composeRule.onNodeWithText("Selected: item-9").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(9, listState.position?.firstIndex) }
+
+        // 840x480: meets both breakpoints -> two panes, preserving selection and list position.
+        composeRule.runOnIdle { boxHeight.value = 480.dp }
+        composeRule.onNodeWithText("Selected: item-9").assertIsDisplayed()
+        composeRule.onNodeWithText("item-9").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(9, listState.position?.firstIndex) }
+
+        // Transition back to single pane preserves selection and list position.
+        composeRule.runOnIdle { boxWidth.value = 839.dp }
+        composeRule.onNodeWithText("Selected: item-9").assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals("item-9", selectedId.value)
+            assertEquals(9, listState.position?.firstIndex)
+        }
+
+        // Override theme thresholds and verify custom boundaries.
+        composeRule.runOnIdle {
+            layoutTokens.value = RisoLayoutTokens(twoPaneBreakpoint = 600.dp, twoPaneMinimumHeight = 320.dp)
+            boxWidth.value = 599.dp
+            boxHeight.value = 320.dp
+        }
+        composeRule.onNodeWithText("Selected: item-9").assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            boxWidth.value = 600.dp
+            boxHeight.value = 319.dp
+        }
+        composeRule.onNodeWithText("Selected: item-9").assertDoesNotExist()
+
+        composeRule.runOnIdle { boxHeight.value = 320.dp }
+        composeRule.onNodeWithText("Selected: item-9").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(9, listState.position?.firstIndex) }
+    }
 }
