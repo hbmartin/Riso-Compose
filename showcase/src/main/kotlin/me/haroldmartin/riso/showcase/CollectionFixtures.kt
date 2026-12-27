@@ -42,8 +42,17 @@ internal enum class ArticleFilter {
     }
 }
 
+// What the undo bar says, the removed article, and the articles that came after it.
 @Immutable
-internal data class ArticleUndo(val message: String, val articles: List<Article>, val removedId: String)
+internal data class ArticleUndo(val message: String, val article: Article, val followingIds: List<String>)
+
+// Puts the removed article back in its place, and keeps everything that changed since.
+internal fun List<Article>.restore(undo: ArticleUndo): List<Article> {
+    if (any { it.id == undo.article.id }) return this
+    val following = undo.followingIds.toSet()
+    val index = indexOfFirst { it.id in following }.takeIf { it >= 0 } ?: size
+    return take(index) + undo.article + drop(index)
+}
 
 internal fun filterArticles(articles: List<Article>, query: String, filter: ArticleFilter): List<Article> {
     val needle = query.trim()

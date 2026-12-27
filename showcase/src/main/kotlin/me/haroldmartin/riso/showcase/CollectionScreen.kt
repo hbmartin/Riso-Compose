@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -48,8 +49,6 @@ import me.haroldmartin.riso.RisoPagedListState
 import me.haroldmartin.riso.RisoPane
 import me.haroldmartin.riso.RisoPickerAction
 import me.haroldmartin.riso.RisoScaffold
-import me.haroldmartin.riso.RisoSearchField
-import me.haroldmartin.riso.RisoSegmentedControl
 import me.haroldmartin.riso.RisoTheme
 import me.haroldmartin.riso.RisoTopBar
 import me.haroldmartin.riso.RisoUndoBar
@@ -116,9 +115,11 @@ internal fun CollectionScreen(
     }
     val readerPager = key(selectedArticle?.id) { rememberRisoPagedListState() }
     var isEditing by remember { mutableStateOf(false) }
-    var isPrimaryAttached by remember { mutableStateOf(true) }
+    // The scaffold composes only the active pane when it shows one, so a reader can open without its list ever showing.
+    var isPrimaryAttached by remember { mutableStateOf(state.activePane == RisoPane.Primary) }
     var isSecondaryAttached by remember { mutableStateOf(false) }
     var pagingTarget by rememberSaveable { mutableStateOf(RisoPane.Primary) }
+    val focusManager = LocalFocusManager.current
     val selectedId = selectedArticle?.id
     DisposableEffect(selectedId) {
         pagingTarget = if (selectedId != null) RisoPane.Secondary else RisoPane.Primary
@@ -164,9 +165,12 @@ internal fun CollectionScreen(
                 listPager = listPager,
                 isKeysEnabled = routing.isListKeysEnabled,
                 callbacks = callbacks,
+                isEditing = isEditing,
                 onEditingChange = { isEditing = it },
                 onTargetPrimary = { pagingTarget = RisoPane.Primary },
                 onOpenArticle = { id ->
+                    // A tap leaves the focus in the search field, which keeps the keyboard open and page keys off.
+                    if (isEditing) focusManager.clearFocus()
                     pagingTarget = RisoPane.Secondary
                     callbacks.onSelectArticle(id)
                 },
@@ -236,11 +240,12 @@ private fun CollectionPrimaryPane(
     listPager: RisoPagedListState,
     isKeysEnabled: Boolean,
     callbacks: CollectionCallbacks,
+    isEditing: Boolean,
     onEditingChange: (Boolean) -> Unit,
     onTargetPrimary: () -> Unit,
     onOpenArticle: (String) -> Unit,
 ) {
-    var areControlsExpanded by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isShortWindow = maxHeight < SHORT_PANE_FILTER_COLLAPSE_HEIGHT
         val isVeryShortWindow = maxHeight < VERY_SHORT_PANE_COLLAPSE_HEIGHT
@@ -253,12 +258,15 @@ private fun CollectionPrimaryPane(
                 filter = state.filter,
                 isShortWindow = isShortWindow,
                 isVeryShortWindow = isVeryShortWindow,
-                areControlsExpanded = areControlsExpanded,
-                onToggleControls = { areControlsExpanded = !areControlsExpanded },
+                isEditing = isEditing,
                 onEditingChange = onEditingChange,
                 onSearch = { query ->
                     callbacks.onSearch(query)
                     listPager.showItem(0)
+                    // Closes the keyboard over the results and points the page keys at them, also when an article is
+                    // open beside them.
+                    onTargetPrimary()
+                    if (isEditing) focusManager.clearFocus()
                 },
                 onClearSearch = {
                     callbacks.onClearSearch()
@@ -285,51 +293,6 @@ private fun CollectionPrimaryPane(
                 modifier = Modifier.weight(1f),
             )
         }
-    }
-}
-
-@Composable
-@Suppress("LongParameterList")
-private fun CollectionControls(
-    searchState: TextFieldState,
-    filter: ArticleFilter,
-    isShortWindow: Boolean,
-    isVeryShortWindow: Boolean,
-    areControlsExpanded: Boolean,
-    onToggleControls: () -> Unit,
-    onEditingChange: (Boolean) -> Unit,
-    onSearch: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    onFilterChange: (ArticleFilter) -> Unit,
-) {
-    val isSearchVisible = !isVeryShortWindow || areControlsExpanded
-    val isFilterVisible = !isShortWindow || areControlsExpanded
-    if (isShortWindow) {
-        RisoButton(onClick = onToggleControls) {
-            val label = when {
-                areControlsExpanded -> "Hide controls"
-                isVeryShortWindow -> "Search and filters"
-                else -> "Filters"
-            }
-            Text(label)
-        }
-    }
-    if (isSearchVisible) {
-        RisoSearchField(
-            state = searchState,
-            label = "Search articles",
-            onSearch = onSearch,
-            onClear = onClearSearch,
-            modifier = Modifier.fillMaxWidth().onFocusChanged { onEditingChange(it.hasFocus) },
-            placeholder = "Title or topic",
-        )
-    }
-    if (isFilterVisible) {
-        RisoSegmentedControl(
-            options = ArticleFilter.entries,
-            selected = filter,
-            onSelectionChange = onFilterChange,
-        ) { it.name }
     }
 }
 
@@ -456,16 +419,16 @@ private fun CollectionReaderPane(
     }
 }
 
-// Reads position independently so turning a page does not recompose the surrounding screen.
+// Reads position independently so turning a page does not recompose the surrounding screen. The text keeps its line
+// while there is no position: a list with no room has none, and a line that came and went with it would take that room
+// again.
 @Composable
 private fun CollectionPositionText(state: RisoPagedListState) {
     val position = state.position
-    if (position != null) {
-        Text(
-            text = "${position.firstIndex + 1}–${position.lastIndex + 1} of ${position.itemCount}",
-            style = RisoTheme.typography.supporting,
-        )
-    }
+    Text(
+        text = position?.let { "${it.firstIndex + 1}–${it.lastIndex + 1} of ${it.itemCount}" }.orEmpty(),
+        style = RisoTheme.typography.supporting,
+    )
 }
 
 @Composable

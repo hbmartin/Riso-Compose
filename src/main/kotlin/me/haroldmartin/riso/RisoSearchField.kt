@@ -55,7 +55,8 @@ private const val MIN_SEARCH_FIELD_TOUCH_TARGETS = 2
  * The input delegates to [RisoTextField] with [TextFieldLineLimits.SingleLine] and [ImeAction.Search], keeping Riso's
  * steady caret, label association, and focus ring. Deliberate IME Search or unmodified physical Enter activations call
  * [onSearch] once with an exact snapshot of `state.text.toString()`, preserving text and selection and leaving
- * trimming, validation, focus, and keyboard dismissal to the caller.
+ * trimming, validation, focus, and keyboard dismissal to the caller. Enter does nothing with Shift or Ctrl, or while
+ * the keyboard is still composing text.
  *
  * When [state] has text, a trailing [RisoIconButton] with [RisoGlyphs.Close] appears; when empty, no clear control is
  * exposed to accessibility. Calling [onClear] only **requests** clearing: the caller owns [state] and must clear the
@@ -214,23 +215,16 @@ internal class SearchSubmitKeys {
         }
     }
 
-    private fun onKeyDown(event: KeyEvent, isEnabled: Boolean, isComposing: Boolean, onSubmit: () -> Unit): Boolean =
-        when {
-            !isEnabled || isComposing || event.hasSubmitModifier() -> {
-                activeKeys = activeKeys - event.key
-                false
-            }
-
-            event.nativeKeyEvent.repeatCount > 0 -> {
-                event.key in activeKeys
-            }
-
-            else -> {
-                activeKeys = activeKeys + event.key
-                onSubmit()
-                true
-            }
-        }
+    // Takes every press that the text field would submit by itself: it does so for Shift+Enter and Ctrl+Enter, while
+    // the keyboard is composing text, and again for each repeat of a held key.
+    private fun onKeyDown(event: KeyEvent, isEnabled: Boolean, isComposing: Boolean, onSubmit: () -> Unit): Boolean {
+        val isTaken = isEnabled && !event.isAltPressed && !event.isMetaPressed
+        activeKeys = if (isTaken) activeKeys + event.key else activeKeys - event.key
+        val isModified = event.isCtrlPressed || event.isShiftPressed
+        val isDeliberate = event.nativeKeyEvent.repeatCount == 0 && !isModified && !isComposing
+        if (isTaken && isDeliberate) onSubmit()
+        return isTaken
+    }
 
     private fun onKeyUp(key: Key): Boolean {
         val isActive = key in activeKeys
@@ -238,8 +232,6 @@ internal class SearchSubmitKeys {
         return isActive
     }
 }
-
-private fun KeyEvent.hasSubmitModifier(): Boolean = isAltPressed || isCtrlPressed || isMetaPressed || isShiftPressed
 
 private class SearchFieldMeasurePolicy(
     private val gap: Dp,

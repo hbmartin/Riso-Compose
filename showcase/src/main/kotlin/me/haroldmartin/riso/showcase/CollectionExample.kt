@@ -89,15 +89,15 @@ internal class CollectionViewModel : ViewModel() {
         if (uiState.pendingRemovalId != id) return
         val previous = uiState.articles
         val removed = previous.firstOrNull { it.id == id }
-        val nextArticles = previous.filterNot { it.id == id }
+        val following = previous.dropWhile { it.id != id }.drop(1)
         val isRemovingSelected = uiState.selectedId == id
         uiState = uiState.copy(
-            articles = nextArticles,
+            articles = previous.filterNot { it.id == id },
             pendingRemovalId = null,
             selectedId = if (isRemovingSelected) null else uiState.selectedId,
             activePane = if (isRemovingSelected) RisoPane.Primary else uiState.activePane,
             undo = removed?.let {
-                ArticleUndo(message = "Article removed", articles = previous, removedId = id)
+                ArticleUndo(message = "Article removed", article = it, followingIds = following.map(Article::id))
             },
         )
     }
@@ -105,7 +105,7 @@ internal class CollectionViewModel : ViewModel() {
     fun resolveUndo(isApply: Boolean) {
         val currentUndo = uiState.undo
         uiState = if (isApply && currentUndo != null) {
-            uiState.copy(articles = currentUndo.articles, undo = null)
+            uiState.copy(articles = uiState.articles.restore(currentUndo), undo = null)
         } else {
             uiState.copy(undo = null)
         }
@@ -179,6 +179,7 @@ private fun CollectionUiState.toggleLoadingForLab(): CollectionUiState = if (isL
         selectedId = null,
         activePane = RisoPane.Primary,
         pendingRemovalId = null,
+        undo = null,
     )
 }
 

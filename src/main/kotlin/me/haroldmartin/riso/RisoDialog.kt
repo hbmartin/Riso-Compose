@@ -1,5 +1,6 @@
 package me.haroldmartin.riso
 
+import android.view.ViewGroup
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,8 +27,8 @@ import kotlin.math.roundToInt
  * instead.
  *
  * The caller owns visibility and scrolling. The window opens and closes without the platform's window animation,
- * which an e-ink display can't show smoothly, and keeps the platform's dim behind it. Use [RisoPickerDialog] for a
- * standard picker.
+ * which an e-ink display can't show smoothly, and keeps the platform's dim behind it. The surface stays centered when
+ * its content changes height, also without an animation. Use [RisoPickerDialog] for a standard picker.
  *
  * @param onDismissRequest Requests dismissal on Back or a tap outside the surface.
  * @param modifier Applied to the surface inside the window limits. It can request a smaller size or cap the height
@@ -46,10 +47,14 @@ public fun RisoDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        // Compose's Dialog has no property for the window animation, so clear it as soon as the window attaches.
+        // Compose's Dialog has no property for the window's animation or height, so set them as soon as the window
+        // attaches, before it's measured. A window that wraps its content is measured again at the content's height,
+        // so the height fraction would cut the content off, and it moves whenever the content changes height, which
+        // Android animates. One that fills the height does neither, and Dialog centers the surface in it.
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         DisposableEffect(window) {
             window?.setWindowAnimations(0)
+            window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             onDispose {}
         }
         // The surface is the dialog's only content, so the window around it counts as outside the dialog.

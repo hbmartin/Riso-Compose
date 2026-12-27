@@ -5,8 +5,11 @@ import android.content.pm.ApplicationInfo
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.Window
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -31,9 +36,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -47,6 +54,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -370,6 +378,45 @@ class RisoConfirmationDialogTest {
         composeRule.runOnIdle { fontScale = 2f }
         composeRule.onNodeWithText("إبقاء").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("حذف").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w400dp-h640dp")
+    fun overflowingMessageShowsWhereFocusIsAndStaysInLineWithTheTitle() {
+        lateinit var inputMode: InputModeManager
+        composeRule.setContent {
+            inputMode = LocalInputModeManager.current
+            RisoTheme {
+                Box(modifier = Modifier.size(300.dp).background(Color.White).testTag("dialog")) {
+                    ConfirmationDialogContent(
+                        title = "Remove archive?",
+                        message = "This clears offline chapters and notes. ".repeat(40),
+                        confirm = RisoPickerAction(label = "Remove", onClick = {}),
+                        dismissLabel = "Keep",
+                        onDismissRequest = {},
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val text = composeRule.onNodeWithText("This clears", substring = true).getUnclippedBoundsInRoot()
+        assertEquals(composeRule.onNodeWithText("Remove archive?").getUnclippedBoundsInRoot().left, text.left)
+
+        val message = composeRule.onNode(
+            hasAnyChild(hasText("This clears", substring = true)) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Focused),
+        )
+        message.assertIsNotFocused()
+        assertEquals("before focus", Color.White, pixel(x = text.left - 2.dp, y = text.top + 24.dp))
+        message.requestFocus().assertIsFocused()
+        assertEquals("the ring", Color.Black, pixel(x = text.left - 2.dp, y = text.top + 24.dp))
+        assertEquals("text after focus", text, composeRule.onNodeWithText("This clears", substring = true).getUnclippedBoundsInRoot())
+    }
+
+    private fun pixel(x: Dp, y: Dp): Color {
+        val pixels = composeRule.onNodeWithTag("dialog").captureToImage().toPixelMap()
+        return with(composeRule.density) { pixels[x.roundToPx(), y.roundToPx()] }
     }
 
     private fun Window.tap(x: Float, y: Float) {

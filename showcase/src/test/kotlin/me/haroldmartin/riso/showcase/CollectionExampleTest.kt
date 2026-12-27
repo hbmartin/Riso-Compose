@@ -401,7 +401,7 @@ class CollectionExampleTest {
     }
 }
 
-private fun Window.sendHardwareKey(event: KeyEvent): Boolean = hasTakenPress(event) || callback.dispatchKeyEvent(event)
+internal fun Window.sendHardwareKey(event: KeyEvent): Boolean = hasTakenPress(event) || callback.dispatchKeyEvent(event)
 
 private fun Window.hasTakenPress(event: KeyEvent): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false

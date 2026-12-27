@@ -3,6 +3,7 @@ package me.haroldmartin.riso
 import android.content.res.Configuration
 import android.view.KeyEvent as AndroidKeyEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -176,8 +177,50 @@ class RisoSearchFieldTest {
         assertEquals(0, clears)
     }
 
+    // BasicTextField would submit each of these presses by itself, so this goes through the live view.
     @Test
-    fun hardwareEnterKeyRepeatDoesNotDoubleSubmitAndComposingEnterPassesThrough() {
+    fun modifiedComposingAndHeldEnterNeverSubmitThroughTheField() {
+        val state = TextFieldState()
+        val submitted = mutableListOf<String>()
+        lateinit var hostView: View
+        composeRule.setContent {
+            hostView = LocalView.current
+            RisoTheme {
+                RisoSearchField(state = state, label = "Search", onSearch = { submitted += it }, onClear = {})
+            }
+        }
+        composeRule.onNode(hasSetTextAction()).performTextInput("e-ink")
+        fun send(action: Int, repeat: Int = 0, meta: Int = 0) = composeRule.runOnUiThread {
+            hostView.dispatchKeyEvent(AndroidKeyEvent(0L, 0L, action, AndroidKeyEvent.KEYCODE_ENTER, repeat, meta))
+        }
+
+        for (meta in listOf(AndroidKeyEvent.META_SHIFT_ON, AndroidKeyEvent.META_CTRL_ON)) {
+            repeat(3) { count -> send(action = AndroidKeyEvent.ACTION_DOWN, repeat = count, meta = meta) }
+            send(action = AndroidKeyEvent.ACTION_UP, meta = meta)
+        }
+        // A key that was already down when the field got the focus.
+        send(action = AndroidKeyEvent.ACTION_DOWN, repeat = 4)
+        send(action = AndroidKeyEvent.ACTION_UP)
+        composeRule.runOnIdle { assertEquals(emptyList<String>(), submitted) }
+
+        composeRule.runOnUiThread {
+            val input = checkNotNull(hostView.onCreateInputConnection(EditorInfo()))
+            input.setComposingText(" 墨", 1)
+        }
+        composeRule.runOnIdle { assertTrue("the keyboard must be composing", state.composition != null) }
+        send(action = AndroidKeyEvent.ACTION_DOWN)
+        send(action = AndroidKeyEvent.ACTION_UP)
+        composeRule.runOnIdle { assertEquals(emptyList<String>(), submitted) }
+
+        composeRule.runOnUiThread { checkNotNull(hostView.onCreateInputConnection(EditorInfo())).finishComposingText() }
+        composeRule.waitForIdle()
+        send(action = AndroidKeyEvent.ACTION_DOWN)
+        send(action = AndroidKeyEvent.ACTION_UP)
+        composeRule.runOnIdle { assertEquals(listOf("e-ink 墨"), submitted) }
+    }
+
+    @Test
+    fun hardwareEnterKeyRepeatDoesNotDoubleSubmitAndComposingEnterIsConsumed() {
         val keys = SearchSubmitKeys()
         var submits = 0
 
@@ -185,9 +228,9 @@ class RisoSearchFieldTest {
         val repeat = KeyEvent(AndroidKeyEvent(0L, 0L, AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ENTER, 1))
         val up = KeyEvent(AndroidKeyEvent(0L, 0L, AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_ENTER, 0))
 
-        // While IME composition is active, Enter is not consumed and never submits.
-        assertFalse(keys.onKey(event = down, isEnabled = true, isComposing = true, onSubmit = { submits++ }))
-        assertFalse(keys.onKey(event = up, isEnabled = true, isComposing = true, onSubmit = { submits++ }))
+        // While IME composition is active, Enter never submits, and is consumed so that the text field doesn't either.
+        assertTrue(keys.onKey(event = down, isEnabled = true, isComposing = true, onSubmit = { submits++ }))
+        assertTrue(keys.onKey(event = up, isEnabled = true, isComposing = true, onSubmit = { submits++ }))
         assertEquals(0, submits)
 
         // Normal down + repeat + up submits exactly once and consumes all three events.
@@ -201,7 +244,7 @@ class RisoSearchFieldTest {
         assertTrue(keys.onKey(event = up, isEnabled = false, isComposing = false, onSubmit = { submits++ }))
         assertEquals(2, submits)
 
-        // Disabled press and Back/Volume/Page/Shift+Enter keys are never intercepted.
+        // Disabled press and Back/Volume/Page/Alt+Enter keys are never intercepted.
         assertFalse(keys.onKey(event = down, isEnabled = false, isComposing = false, onSubmit = { submits++ }))
         assertFalse(keys.onKey(event = up, isEnabled = false, isComposing = false, onSubmit = { submits++ }))
         listOf(
@@ -214,17 +257,17 @@ class RisoSearchFieldTest {
             val keyDown = KeyEvent(AndroidKeyEvent(0L, 0L, AndroidKeyEvent.ACTION_DOWN, code, 0))
             assertFalse(keys.onKey(event = keyDown, isEnabled = true, isComposing = false, onSubmit = { submits++ }))
         }
-        val shiftEnter = KeyEvent(
+        val altEnter = KeyEvent(
             AndroidKeyEvent(
                 0L,
                 0L,
                 AndroidKeyEvent.ACTION_DOWN,
                 AndroidKeyEvent.KEYCODE_ENTER,
                 0,
-                AndroidKeyEvent.META_SHIFT_ON,
+                AndroidKeyEvent.META_ALT_ON,
             ),
         )
-        assertFalse(keys.onKey(event = shiftEnter, isEnabled = true, isComposing = false, onSubmit = { submits++ }))
+        assertFalse(keys.onKey(event = altEnter, isEnabled = true, isComposing = false, onSubmit = { submits++ }))
         assertEquals(2, submits)
     }
 
