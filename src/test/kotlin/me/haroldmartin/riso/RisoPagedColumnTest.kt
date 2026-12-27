@@ -466,6 +466,36 @@ class RisoPagedColumnTest {
         assertTrue(turns.isEmpty())
     }
 
+    // A finger drifts back a little as it lifts from a pull. That isn't a swipe the other way, however quick it is.
+    @Test
+    fun aRecoilAfterABlockedPullDoesNotTurnThePage() {
+        lateinit var viewConfig: ViewConfiguration
+        var mode by mutableStateOf(RisoPageSwipeMode.OnRelease)
+        composeRule.setContent {
+            viewConfig = LocalViewConfiguration.current
+            RisoTheme { Rows(heights = List(2) { 60 }, modifier = LIST, swipeMode = mode) }
+        }
+        val slop = viewConfig.touchSlop
+
+        for (swipeMode in listOf(RisoPageSwipeMode.OnRelease, RisoPageSwipeMode.FollowFinger)) {
+            composeRule.runOnIdle { mode = swipeMode }
+            for ((index, blocked) in listOf(0 to 1f, 1 to -1f)) {
+                for ((recoil, expected) in listOf(1f to index, 1.25f to index, 1.9f to index, 2f to 1 - index)) {
+                    if (index == 0) goBack() else goForward()
+                    composeRule.onNodeWithTag("list").performTouchInput {
+                        down(center)
+                        repeat(10) { moveBy(Offset(0f, blocked * 30f), delayMillis = 20) }
+                        moveBy(Offset(0f, -blocked * slop * recoil), delayMillis = 20)
+                        up()
+                    }
+                    composeRule.runOnIdle {
+                        assertEquals("$swipeMode on $index, $recoil slop", expected, state.position?.firstIndex)
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun followFingerDoesNotFlingOnASlowReversalAfterBlockedPull() {
         lateinit var viewConfig: ViewConfiguration
@@ -494,11 +524,11 @@ class RisoPagedColumnTest {
         showRows(heights = List(2) { 60 }, swipeMode = RisoPageSwipeMode.FollowFinger)
         val list = composeRule.onNodeWithTag("list")
 
-        // Fast short upward flick (-30 px in 10 ms) immediately after a blocked downward pull.
+        // Fast short upward flick (-40 px in 10 ms) immediately after a blocked downward pull.
         list.performTouchInput {
             down(Offset(center.x, 30f))
             moveBy(Offset(0f, 50f), delayMillis = 15)
-            moveBy(Offset(0f, -30f), delayMillis = 10)
+            moveBy(Offset(0f, -40f), delayMillis = 10)
             up()
         }
         assertShown(1)
@@ -507,7 +537,7 @@ class RisoPagedColumnTest {
         list.performTouchInput {
             down(Offset(center.x, 70f))
             moveBy(Offset(0f, -50f), delayMillis = 50)
-            moveBy(Offset(0f, 30f), delayMillis = 10)
+            moveBy(Offset(0f, 40f), delayMillis = 10)
             up()
         }
         assertShown(0)
