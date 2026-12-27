@@ -293,6 +293,24 @@ class RisoDatePickerTest {
         composeRule.onNodeWithText("December 2026").assertIsDisplayed()
     }
 
+    // An app can override the font scale alone, which leaves the locale list empty, and the language in its context.
+    @Test
+    fun anEmptyConfigurationLocaleListFollowsTheContextsLanguage() {
+        composeRule.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(Locale.GERMANY) }
+            CompositionLocalProvider(
+                LocalConfiguration provides Configuration().apply { fontScale = 1f },
+                LocalContext provides LocalContext.current.createConfigurationContext(configuration),
+            ) {
+                Picker(modifier = Modifier, minDate = null, maxDate = null)
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Nächster Monat").performClick()
+        composeRule.onNodeWithText("Januar 2027").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Freitag, 1. Januar 2027").assertIsDisplayed()
+    }
+
     private fun setContent(
         modifier: Modifier = Modifier,
         minDate: LocalDate? = null,

@@ -50,7 +50,7 @@ private suspend fun AwaitPointerEventScope.handlePageSwipe(
         val isTurn = if (isFollowing) {
             drag.crossedPage(flingThreshold)
         } else {
-            abs(swipeDelta) > viewConfiguration.touchSlop
+            abs(swipeDelta) >= viewConfiguration.touchSlop
         }
         if (isComplete && isTurn && state.canSwipe(swipeDelta)) state.turnPage(isForward = swipeDelta < 0f)
     } finally {
@@ -58,8 +58,9 @@ private suspend fun AwaitPointerEventScope.handlePageSwipe(
     }
 }
 
-// Waits for vertical travel in a direction that has a page, resetting at the farthest blocked position so turning
-// around starts from there without losing sub-slop travel or distorting velocity.
+// Waits for vertical travel in a direction that has a page. Once a pull the other way passes touch slop, it resets at
+// the farthest blocked position, so turning around starts from there without losing sub-slop travel or distorting
+// velocity. A shorter pull may be a tap that wobbles, so it counts against the travel.
 @Suppress("AvoidVarsExceptWithDelegate")
 private suspend fun AwaitPointerEventScope.awaitSwipeStart(
     down: PointerInputChange,
@@ -114,6 +115,10 @@ private class PageDrag(downTimeMillis: Long, viewport: Int) {
     @Suppress("AvoidVarsExceptWithDelegate")
     private var preSlop = 0f
 
+    // Whether the finger pulled past touch slop in a direction that has no page.
+    @Suppress("AvoidVarsExceptWithDelegate")
+    private var hasPulled = false
+
     // How far the page has moved with the finger, also past a full page, so moving it all the way back cancels.
     @Suppress("AvoidVarsExceptWithDelegate")
     private var deltaTotal = 0f
@@ -144,14 +149,17 @@ private class PageDrag(downTimeMillis: Long, viewport: Int) {
         val delta = change.positionChangeIgnoreConsumed().y
         if (delta == 0f) return false
         preSlop += delta
+        val isPastSlop = abs(preSlop) >= touchSlop
+        val isBlocked = preSlop != 0f && !state.canSwipe(preSlop)
         return when {
-            preSlop != 0f && !state.canSwipe(preSlop) -> {
+            isBlocked && (isPastSlop || hasPulled) -> {
+                hasPulled = true
                 preSlop = 0f
                 resetVelocity(change.uptimeMillis)
                 false
             }
 
-            abs(preSlop) >= touchSlop && state.canSwipe(preSlop) -> {
+            isPastSlop && !isBlocked -> {
                 startSlop = sign(preSlop) * touchSlop
                 consume(change = change, delta = preSlop - startSlop)
                 true

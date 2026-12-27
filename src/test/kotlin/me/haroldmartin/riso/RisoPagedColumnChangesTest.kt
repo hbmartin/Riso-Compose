@@ -1,5 +1,6 @@
 package me.haroldmartin.riso
 
+import android.os.Parcel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +54,19 @@ private data class Todo(val id: String, val isDone: Boolean = false)
 private fun todos(vararg ids: Int) = ids.map { Todo("t$it") }
 
 private fun todos(ids: IntRange) = todos(*ids.toList().toIntArray())
+
+// What Android gives back after it ended the app.
+@Suppress("UNCHECKED_CAST")
+private fun parcelled(saved: Map<String, List<Any?>>): Map<String, List<Any?>> {
+    val parcel = Parcel.obtain()
+    return try {
+        parcel.writeValue(saved)
+        parcel.setDataPosition(0)
+        parcel.readValue(Todo::class.java.classLoader) as Map<String, List<Any?>>
+    } finally {
+        parcel.recycle()
+    }
+}
 
 // Keeping the reader's place while the list changes under it. A page holds four 50dp rows unless a test says otherwise.
 @RunWith(AndroidJUnit4::class)
@@ -459,6 +473,92 @@ class RisoPagedColumnChangesTest {
         composeRule.runOnIdle { items = todos(0..11) }
 
         composeRule.onNodeWithText("t1 open").assertIsDisplayed()
+    }
+
+    // Paging through a long list must not fill the Bundle with the keys of rows that have nothing to restore.
+    @Test
+    fun rowsWithoutStateSaveNothing() {
+        val registry = SaveableStateRegistry(restoredValues = null, canBeSaved = { true })
+        var isStateful by mutableStateOf(false)
+        items = todos(0..11)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                RisoTheme {
+                    RisoPagedColumn(
+                        items = items,
+                        itemKey = { it.id },
+                        modifier = Modifier.size(300.dp),
+                        state = remember { RisoPagedListState() },
+                        pageButtons = false,
+                    ) {
+                        if (isStateful && it.id == "t5") rememberSaveable { "typed" }
+                        Box(modifier = Modifier.height(1.dp))
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            val saved = registry.performSave()
+            assertTrue("$saved", saved.isEmpty())
+            isStateful = true
+        }
+
+        composeRule.runOnIdle {
+            val saved = parcelled(registry.performSave()).toString()
+            assertEquals(saved, setOf("t5"), Regex("\\bt\\d+\\b").findAll(saved).map { it.value }.toSet())
+        }
+    }
+
+    // Android restores a saved map in another order, so the order of the rows has to be saved apart from their state.
+    @Test
+    fun theOrderRowsWereShownInSurvivesAParcel() {
+        var registry by mutableStateOf(SaveableStateRegistry(restoredValues = null, canBeSaved = { true }))
+        val saved = mutableMapOf<String, Int>()
+        var created = 0
+        items = todos(0..149)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                RisoTheme {
+                    if (isShown) {
+                        RisoPagedColumn(
+                            items = items,
+                            itemKey = { it.id },
+                            modifier = Modifier.size(300.dp),
+                            pageButtons = false,
+                        ) {
+                            val number = rememberSaveable { created++ }
+                            saved[it.id] = number
+                            Box(modifier = Modifier.height(1.dp))
+                        }
+                    }
+                }
+            }
+        }
+        val restart = {
+            val restored = composeRule.runOnIdle { parcelled(registry.performSave()) }
+            composeRule.runOnIdle { isShown = false }
+            composeRule.runOnIdle {
+                registry = SaveableStateRegistry(restoredValues = restored, canBeSaved = { true })
+                isShown = true
+            }
+        }
+        val before = composeRule.runOnIdle { saved.toMap() }
+        assertEquals(150, before.size)
+
+        // Leaves t51 to t149, then t10, which was shown again.
+        composeRule.runOnIdle { items = todos(10) }
+        composeRule.runOnIdle { items = todos(0..9) }
+        restart()
+        // Another ten rows leave, so the ten that were away for longest go.
+        composeRule.runOnIdle { items = todos(200..259) }
+        restart()
+        composeRule.runOnIdle { items = todos(0..149) }
+
+        composeRule.runOnIdle {
+            val kept = saved.filter { (id, number) -> before[id] == number }.keys
+            assertEquals((todos(0..10) + todos(61..149)).map { it.id }.toSet(), kept)
+        }
     }
 
     // Otherwise a long-lived list would save the state of every row it ever showed.

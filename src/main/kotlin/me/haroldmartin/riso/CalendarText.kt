@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import java.text.DateFormatSymbols
 import java.text.NumberFormat
 import java.time.DayOfWeek
@@ -76,10 +76,10 @@ internal class CalendarText(private val region: Locale) {
 }
 
 // Takes the language from where stringResource does. LocalLocale would take it from the view instead, and miss the one
-// an app provides with LocalConfiguration.
+// an app provides. A Configuration made to override another setting has no locales, but the context's resources do.
 @Composable
 internal fun rememberCalendarText(): CalendarText {
     val locales = LocalConfiguration.current.locales
-    val locale = if (locales.isEmpty) LocalLocale.current.platformLocale else locales[0]
+    val locale = if (locales.isEmpty) LocalResources.current.configuration.locales[0] else locales[0]
     return remember(locale) { CalendarText(locale) }
 }
