@@ -24,6 +24,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 // Whether a drag or its fling may still move a scrolling pane. The pane's own scroll state can't tell: a scrollable
 // inside the pane that can't scroll further moves the pane without starting a scroll, and only once its own fling ends
@@ -32,6 +33,7 @@ import kotlinx.coroutines.launch
 @Suppress("AvoidMutableCollections", "AvoidVarsExceptWithDelegate")
 internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollConnection {
     private var isTouched by mutableStateOf(false)
+    private var isAwaitingFling by mutableStateOf(false)
     private var flings by mutableIntStateOf(0)
 
     @Volatile
@@ -39,20 +41,19 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
 
     private var hasDragged = false
     private var hasMovedPane = false
-    private var isAwaitingFling = false
     private var hasLiftedVerticalTouch = false
     private var offsetBeforeScroll: Int? = null
+    private var activeVerticalPointer: PointerId? = null
     private var pendingFling: Job? = null
     private var touchScope: CoroutineScope? = null
 
     // Where the last pane fling left the pane, until something scrolls the pane away from there.
     private var flungTo: PanePlace? = null
     private val pressedPointers = mutableSetOf<PointerId>()
-    private val movingVerticalPointers = mutableSetOf<PointerId>()
     private val draggingPointers = mutableSetOf<PointerId>()
     private val activeFlings = mutableListOf<ActiveFling>()
 
-    val isActive: Boolean get() = isTouched || flings > 0
+    val isActive: Boolean get() = isTouched || isAwaitingFling || flings > 0
 
     // Whether a gesture still owns the pane: a finger is dragging or pulling it, just lifted before its fling started,
     // or that fling is still running.
@@ -81,11 +82,11 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val previousOffset = offsetBeforeScroll
         offsetBeforeScroll = null
-        val didMovePane = previousOffset != null && place().offset != previousOffset
-        if (didMovePane) flungTo = null
+        val isPaneMoved = previousOffset != null && place().offset != previousOffset
+        if (isPaneMoved) flungTo = null
         if (source == NestedScrollSource.UserInput) {
-            recordUserScroll(didMovePane = didMovePane, unconsumedY = available.y)
-        } else if (didMovePane) {
+            recordUserScroll(isPaneMoved = isPaneMoved, unconsumedY = available.y)
+        } else if (isPaneMoved) {
             synchronized(activeFlings) {
                 val fling = if (paneFlings == 0) activeFlings.lastOrNull { it.isVertical } else null
                 if (fling != null) {
@@ -140,9 +141,9 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
         try {
             awaitPointerEventScope {
                 while (true) {
-                    val hadDraggingPointer = draggingPointers.isNotEmpty()
+                    val hasDraggingPointer = draggingPointers.isNotEmpty()
                     updatePointers(awaitPointerEvent(PointerEventPass.Initial).changes)
-                    if (hadDraggingPointer && draggingPointers.isEmpty()) setAwaitingFling(isAwaiting = true)
+                    if (hasDraggingPointer && draggingPointers.isEmpty()) setAwaitingFling(isAwaiting = true)
                     if (pressedPointers.isNotEmpty()) {
                         release?.cancel()
                         isTouched = true
@@ -160,18 +161,19 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
             touchScope = null
             setAwaitingFling(isAwaiting = false)
             hasLiftedVerticalTouch = false
+            activeVerticalPointer = null
             pressedPointers.clear()
-            movingVerticalPointers.clear()
             draggingPointers.clear()
             isTouched = false
         }
     }
 
-    private fun recordUserScroll(didMovePane: Boolean, unconsumedY: Float) {
-        if (didMovePane && isTouched) hasMovedPane = true
-        if (!didMovePane && unconsumedY == 0f) return
-        if (movingVerticalPointers.isNotEmpty()) {
-            draggingPointers += movingVerticalPointers
+    private fun recordUserScroll(isPaneMoved: Boolean, unconsumedY: Float) {
+        if (isPaneMoved && isTouched) hasMovedPane = true
+        if (!isPaneMoved && unconsumedY == 0f) return
+        val pointer = activeVerticalPointer
+        if (pointer != null) {
+            draggingPointers += pointer
             setAwaitingFling(isAwaiting = false)
         } else if (draggingPointers.isEmpty() && hasLiftedVerticalTouch) {
             setAwaitingFling(isAwaiting = true)
@@ -179,19 +181,28 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
     }
 
     private fun updatePointers(changes: List<PointerInputChange>) {
-        if (changes.any { it.pressed && it.position.y != it.previousPosition.y }) {
-            movingVerticalPointers.clear()
-            hasLiftedVerticalTouch = false
-        }
+        var bestPointer: PointerId? = null
+        var bestDeltaY = 0f
         for (change in changes) {
             if (change.pressed) {
                 pressedPointers += change.id
-                if (change.position.y != change.previousPosition.y) movingVerticalPointers += change.id
-            } else {
+                val deltaY = abs(change.position.y - change.previousPosition.y)
+                if (deltaY > bestDeltaY) {
+                    bestDeltaY = deltaY
+                    bestPointer = change.id
+                }
+            } else if (change.previousPressed) {
                 pressedPointers -= change.id
-                if (movingVerticalPointers.remove(change.id)) hasLiftedVerticalTouch = true
                 draggingPointers -= change.id
+                if (activeVerticalPointer == change.id) {
+                    activeVerticalPointer = null
+                    hasLiftedVerticalTouch = true
+                }
             }
+        }
+        if (bestPointer != null) {
+            activeVerticalPointer = bestPointer
+            hasLiftedVerticalTouch = false
         }
     }
 
@@ -203,6 +214,8 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
         if (isAwaiting && scope != null) {
             isAwaitingFling = true
             pendingFling = scope.launch {
+                // Wait past the frame where the lifted drag starts its fling before giving up on one.
+                withFrameNanos { }
                 withFrameNanos { }
                 isAwaitingFling = false
             }
@@ -210,7 +223,7 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
     }
 
     private fun finishFling(fling: ActiveFling) {
-        val wasFinished = synchronized(activeFlings) {
+        val isAlreadyFinished = synchronized(activeFlings) {
             if (fling.isFinished) {
                 true
             } else {
@@ -220,7 +233,7 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
                 false
             }
         }
-        if (wasFinished) return
+        if (isAlreadyFinished) return
         fling.completionHandle?.dispose()
         flings--
     }

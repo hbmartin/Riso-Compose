@@ -641,32 +641,51 @@ class RisoScaffoldPageStateTest {
         }
     }
 
-    // Stopping a non-snapping pane fling with a finger cancels onPostFling, so a move under that finger must still
-    // settle the fling's turn first.
+    // Stopping a nested fling that followed a pane spill cancels onPostFling, so a move under that finger must still
+    // settle the drag's turn first.
     @Test
-    fun aMoveUnderAFingerThatStoppedAPaneFlingKeepsBothTurns() {
+    fun aMoveUnderAFingerThatStoppedANestedFlingAfterPaneSpillKeepsBothTurns() {
         composeRule.setContent {
             Scaffold(
                 modifier = Modifier.size(width = 300.dp, height = 400.dp),
-                paging = RisoPaging(snap = false),
+                paging = RisoPaging(overlap = 0.dp),
                 pageButtons = false,
-            )
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(100.dp))
+                    Column(
+                        modifier = Modifier
+                            .testTag("nested")
+                            .fillMaxWidth()
+                            .height(500.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
         }
-        val scaffold = composeRule.onNodeWithTag("scaffold")
+        composeRule.runOnIdle { state.primary.nextPage() }
         composeRule.runOnIdle {
-            assertEquals(1, state.primary.page?.number)
+            assertEquals(2, state.primary.page?.number)
             turns.clear()
         }
 
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+        scaffold.performTouchInput {
+            down(Offset(x = centerX, y = 80f))
+            repeat(5) { moveBy(Offset(0f, 40f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
         try {
             scaffold.performTouchInput {
-                down(Offset(x = centerX, y = 320f))
-                repeat(5) { moveBy(Offset(0f, -50f), delayMillis = 10) }
+                repeat(5) { moveBy(Offset(0f, -40f), delayMillis = 10) }
                 up()
             }
-            repeat(6) { composeRule.mainClock.advanceTimeByFrame() }
-            scaffold.performTouchInput { down(center) }
+            repeat(4) { composeRule.mainClock.advanceTimeByFrame() }
+            scaffold.performTouchInput { down(Offset(x = centerX, y = 200f)) }
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
@@ -675,16 +694,45 @@ class RisoScaffoldPageStateTest {
             state.primary.nextPage()
         }
         composeRule.runOnIdle {
-            val page = checkNotNull(state.primary.page).number
-            assertEquals(2, turns.size)
-            val first = turns.first()
-            val last = turns.last()
-            assertEquals(1, first.previousPage)
-            assertTrue("expected the fling to pass page 1, got $first", first.currentPage > 1)
-            assertEquals(first.currentPage, last.previousPage)
-            assertEquals(page, last.currentPage)
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(2 to 1, 1 to 2), turns.map { it.previousPage to it.currentPage })
         }
         scaffold.performTouchInput { up() }
+
+        composeRule.runOnIdle { assertEquals(2, turns.size) }
+    }
+
+    // A resting thumb that shifts slightly in the same move event as a dragging finger must not keep holding the pane
+    // once the dragging finger lifts.
+    @Test
+    fun aMoveUnderAThumbThatShiftsDuringADragKeepsBothTurns() {
+        showNestedScroll()
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+        val bounds = scaffold.getUnclippedBoundsInRoot()
+        val nested = composeRule.onNodeWithTag("nested").getUnclippedBoundsInRoot()
+        val left = nested.left - bounds.left
+        val top = nested.top - bounds.top
+
+        scaffold.performTouchInput {
+            val thumbStart = Offset(x = (left + 20.dp).toPx(), y = (top - 20.dp).toPx())
+            val fingerStart = Offset(x = centerX, y = (top + 10.dp).toPx())
+            down(pointerId = 1, position = thumbStart)
+            down(pointerId = 2, position = fingerStart)
+            repeat(5) { step ->
+                updatePointerTo(pointerId = 1, position = thumbStart + Offset(0f, step + 1f))
+                updatePointerTo(pointerId = 2, position = fingerStart + Offset(0f, (step + 1) * 60f))
+                move(delayMillis = 100)
+            }
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(2 to 1, 1 to 2), turns.map { it.previousPage to it.currentPage })
+        }
+        scaffold.performTouchInput { up(pointerId = 1) }
 
         composeRule.runOnIdle { assertEquals(2, turns.size) }
     }
