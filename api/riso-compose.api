@@ -114,8 +114,16 @@ public final class me/haroldmartin/riso/RisoDatePickerKt {
 	public static final fun RisoDatePicker (Ljava/time/LocalDate;Lkotlin/jvm/functions/Function1;Ljava/time/YearMonth;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/LocalDate;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
 }
 
+public final class me/haroldmartin/riso/RisoDialogHeight : java/lang/Enum {
+	public static final field Fill Lme/haroldmartin/riso/RisoDialogHeight;
+	public static final field FitContent Lme/haroldmartin/riso/RisoDialogHeight;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lme/haroldmartin/riso/RisoDialogHeight;
+	public static fun values ()[Lme/haroldmartin/riso/RisoDialogHeight;
+}
+
 public final class me/haroldmartin/riso/RisoDialogKt {
-	public static final fun RisoDialog (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoDialog (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoDialogHeight;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoEmptyStateKt {

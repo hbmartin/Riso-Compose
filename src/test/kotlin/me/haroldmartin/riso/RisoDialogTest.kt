@@ -4,16 +4,26 @@ import android.app.Dialog
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.Window
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -28,7 +38,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -80,7 +92,9 @@ class RisoDialogTest {
 
     @Test
     fun dialogCapsACallerFillMaxSize() {
+        var windowHeight = 0.dp
         composeRule.setContent {
+            windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
             RisoTheme(layout = RisoLayoutTokens(dialogMaxWidth = 200.dp)) {
                 RisoDialog(
                     onDismissRequest = {},
@@ -89,7 +103,13 @@ class RisoDialogTest {
             }
         }
 
-        composeRule.onNodeWithTag("dialog").assertWidthIsEqualTo(200.dp)
+        val bounds = composeRule.onNodeWithTag("dialog").assertWidthIsEqualTo(200.dp).getBoundsInRoot()
+        val height = bounds.bottom - bounds.top
+        assertEquals(
+            (windowHeight * RisoThemeDefaults.layout.dialogHeightFraction).value,
+            height.value,
+            1f,
+        )
     }
 
     @Test
@@ -109,6 +129,238 @@ class RisoDialogTest {
     }
 
     @Test
+    fun defaultDialogFitsShortContentHeightWhileFillingWidth() {
+        var windowHeight = 0.dp
+        composeRule.setContent {
+            windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+            RisoTheme(layout = RisoLayoutTokens(dialogMaxWidth = 200.dp)) {
+                RisoDialog(
+                    onDismissRequest = {},
+                    modifier = Modifier.testTag("dialog"),
+                ) {
+                    Box(Modifier.height(120.dp))
+                }
+            }
+        }
+
+        val bounds = composeRule.onNodeWithTag("dialog")
+            .assertWidthIsEqualTo(200.dp)
+            .assertHeightIsEqualTo(120.dp)
+            .getBoundsInRoot()
+        val cap = windowHeight * RisoThemeDefaults.layout.dialogHeightFraction
+        assertTrue("short dialog (${bounds.bottom - bounds.top}) should be shorter than cap ($cap)", 120.dp < cap)
+    }
+
+    @Test
+    fun fillHeightDialogFillsHeightFractionWithShortContent() {
+        var windowHeight = 0.dp
+        val fraction = 0.75f
+        composeRule.setContent {
+            windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+            RisoTheme(layout = RisoLayoutTokens(dialogMaxWidth = 200.dp, dialogHeightFraction = fraction)) {
+                RisoDialog(
+                    onDismissRequest = {},
+                    modifier = Modifier.testTag("dialog"),
+                    height = RisoDialogHeight.Fill,
+                ) {
+                    Box(Modifier.height(120.dp))
+                }
+            }
+        }
+
+        val bounds = composeRule.onNodeWithTag("dialog")
+            .assertWidthIsEqualTo(200.dp)
+            .getBoundsInRoot()
+        val height = bounds.bottom - bounds.top
+        assertEquals((windowHeight * fraction).value, height.value, 1f)
+        assertTrue("fill dialog ($height) should exceed short content", height > 120.dp)
+    }
+
+    @Test
+    fun contentSlotReceivesFiniteMaxHeightInFitContentMode() {
+        var windowHeightPx = 0
+        var received = Constraints()
+        val fraction = 0.6f
+        composeRule.setContent {
+            windowHeightPx = LocalWindowInfo.current.containerSize.height
+            RisoTheme(layout = RisoLayoutTokens(dialogHeightFraction = fraction)) {
+                RisoDialog(onDismissRequest = {}) {
+                    BoxWithConstraints {
+                        received = constraints
+                        Box(Modifier.height(80.dp))
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            assertTrue("content slot must receive a finite maxHeight", received.hasBoundedHeight)
+            assertEquals(0, received.minHeight)
+            assertEquals(windowHeightPx * fraction, received.maxHeight.toFloat(), 1f)
+        }
+    }
+
+    @Test
+    fun risoVerticalScrollHugsShortContentAndScrollsAtHeightCap() {
+        val scrollState = ScrollState(initial = 0)
+        assertScrollableDialogHugsShortAndCapsTall(scrollState = scrollState) { modifier ->
+            modifier.risoVerticalScroll(scrollState)
+        }
+    }
+
+    @Test
+    fun verticalScrollHugsShortContentAndScrollsAtHeightCap() {
+        val scrollState = ScrollState(initial = 0)
+        assertScrollableDialogHugsShortAndCapsTall(scrollState = scrollState) { modifier ->
+            modifier.verticalScroll(scrollState)
+        }
+    }
+
+    private fun assertScrollableDialogHugsShortAndCapsTall(
+        scrollState: ScrollState,
+        applyScroll: @Composable (Modifier) -> Modifier,
+    ) {
+        val isTall = mutableStateOf(false)
+        var windowHeight = 0.dp
+        val fraction = 0.6f
+        composeRule.setContent {
+            windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+            RisoTheme(layout = RisoLayoutTokens(dialogHeightFraction = fraction)) {
+                RisoDialog(
+                    onDismissRequest = {},
+                    modifier = Modifier.testTag("dialog"),
+                ) {
+                    Column(modifier = applyScroll(Modifier.fillMaxWidth())) {
+                        val count = if (isTall.value) 30 else 2
+                        repeat(count) { index ->
+                            Text("Row $index", modifier = Modifier.height(48.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("dialog").assertHeightIsEqualTo(96.dp)
+        composeRule.runOnIdle {
+            assertEquals(0, scrollState.maxValue)
+            assertFalse(scrollState.canScrollForward)
+        }
+
+        composeRule.runOnIdle { isTall.value = true }
+        val cappedBounds = composeRule.onNodeWithTag("dialog").getBoundsInRoot()
+        val cappedHeight = cappedBounds.bottom - cappedBounds.top
+        assertEquals((windowHeight * fraction).value, cappedHeight.value, 1f)
+        composeRule.runOnIdle { assertTrue(scrollState.canScrollForward) }
+
+        composeRule.onNodeWithText("Row 29").performScrollTo().assertIsDisplayed()
+        assertEquals(cappedBounds, composeRule.onNodeWithTag("dialog").getBoundsInRoot())
+    }
+
+    @Test
+    fun lazyColumnHugsShortContentAndScrollsLazilyAtHeightCap() {
+        val count = mutableIntStateOf(2)
+        val composed = mutableSetOf<Int>()
+        var windowHeight = 0.dp
+        val fraction = 0.6f
+        composeRule.setContent {
+            windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+            RisoTheme(layout = RisoLayoutTokens(dialogHeightFraction = fraction)) {
+                RisoDialog(
+                    onDismissRequest = {},
+                    modifier = Modifier.testTag("dialog"),
+                ) {
+                    LazyColumn(Modifier.fillMaxWidth().testTag("list")) {
+                        items(count.intValue) { index ->
+                            SideEffect { composed.add(index) }
+                            Text("Item $index", modifier = Modifier.height(48.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("dialog").assertHeightIsEqualTo(96.dp)
+
+        composeRule.runOnIdle { count.intValue = 100 }
+        val cappedBounds = composeRule.onNodeWithTag("dialog").getBoundsInRoot()
+        assertEquals((windowHeight * fraction).value, (cappedBounds.bottom - cappedBounds.top).value, 1f)
+        composeRule.runOnIdle { assertFalse("off-screen item should not be composed", 99 in composed) }
+
+        composeRule.onNodeWithTag("list").performScrollToIndex(99)
+        composeRule.onNodeWithText("Item 99").assertIsDisplayed()
+        assertEquals(cappedBounds, composeRule.onNodeWithTag("dialog").getBoundsInRoot())
+    }
+
+    @Test
+    fun stickyFooterWithNonFillingWeightHugsShortContentAndPinsAtCap() {
+        val isTall = mutableStateOf(false)
+        var windowHeight = 0.dp
+        val fraction = 0.6f
+        composeRule.setContent {
+            windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+            RisoTheme(layout = RisoLayoutTokens(dialogHeightFraction = fraction)) {
+                RisoDialog(
+                    onDismissRequest = {},
+                    modifier = Modifier.testTag("dialog"),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .risoVerticalScroll(rememberScrollState()),
+                        ) {
+                            val rows = if (isTall.value) 30 else 2
+                            repeat(rows) { index ->
+                                Text("Field $index", modifier = Modifier.height(48.dp))
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().height(48.dp)) {
+                            Text("Save")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("dialog").assertHeightIsEqualTo(144.dp)
+
+        composeRule.runOnIdle { isTall.value = true }
+        val cappedBounds = composeRule.onNodeWithTag("dialog").getBoundsInRoot()
+        assertEquals((windowHeight * fraction).value, (cappedBounds.bottom - cappedBounds.top).value, 1f)
+        val footerBounds = composeRule.onNodeWithText("Save").assertIsDisplayed().getBoundsInRoot()
+
+        composeRule.onNodeWithText("Field 29").performScrollTo().assertIsDisplayed()
+        assertEquals(cappedBounds, composeRule.onNodeWithTag("dialog").getBoundsInRoot())
+        assertEquals(footerBounds, composeRule.onNodeWithText("Save").getBoundsInRoot())
+    }
+
+    @Test
+    fun callerHeightInCapFurtherLimitsFitContentDialog() {
+        val isTall = mutableStateOf(false)
+        composeRule.setContent {
+            RisoTheme {
+                RisoDialog(
+                    onDismissRequest = {},
+                    modifier = Modifier.heightIn(max = 180.dp).testTag("dialog"),
+                ) {
+                    Column(Modifier.fillMaxWidth().risoVerticalScroll(rememberScrollState())) {
+                        val rows = if (isTall.value) 20 else 2
+                        repeat(rows) { index ->
+                            Text("Entry $index", modifier = Modifier.height(48.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("dialog").assertHeightIsEqualTo(96.dp)
+        composeRule.runOnIdle { isTall.value = true }
+        composeRule.onNodeWithTag("dialog").assertHeightIsEqualTo(180.dp)
+        composeRule.onNodeWithText("Entry 19").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun backAndOutsideTapsRequestDismissalOnceEach() {
         lateinit var window: Window
         var requests = 0
@@ -116,17 +368,21 @@ class RisoDialogTest {
             RisoTheme {
                 RisoDialog(onDismissRequest = { requests++ }) {
                     window = (LocalView.current.parent as DialogWindowProvider).window
+                    Box(Modifier.height(120.dp))
                 }
             }
         }
         composeRule.runOnIdle {
             window.tap(window.decorView.width / 2f, window.decorView.height / 2f)
             assertEquals(0, requests)
-            window.tap(2f, 2f)
+            // Above the wrapped dialog window, inside the dialog's horizontal span.
+            window.tap(window.decorView.width / 2f, -2f)
             assertEquals(1, requests)
+            window.tap(2f, 2f)
+            assertEquals(2, requests)
             @Suppress("DEPRECATION")
             (window.callback as Dialog).onBackPressed()
-            assertEquals(2, requests)
+            assertEquals(3, requests)
         }
     }
 
@@ -137,7 +393,11 @@ class RisoDialogTest {
         val composed = mutableSetOf<Int>()
         composeRule.setContent {
             RisoTheme(colors = RisoColors(content = Color.Blue)) {
-                RisoDialog(onDismissRequest = {}, modifier = Modifier.size(200.dp, 240.dp)) {
+                RisoDialog(
+                    onDismissRequest = {},
+                    modifier = Modifier.size(200.dp, 240.dp),
+                    height = RisoDialogHeight.Fill,
+                ) {
                     contentColor = LocalContentColor.current
                     Column(Modifier.fillMaxSize().padding(12.dp)) {
                         LazyColumn(Modifier.weight(1f).testTag("list")) {
@@ -172,5 +432,4 @@ class RisoDialogTest {
             event.recycle()
         }
     }
-
 }
