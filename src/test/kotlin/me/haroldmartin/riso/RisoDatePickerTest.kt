@@ -1,6 +1,7 @@
 package me.haroldmartin.riso
 
 import android.content.res.Configuration
+import android.os.LocaleList
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -300,6 +302,41 @@ class RisoDatePickerTest {
             val configuration = Configuration(LocalConfiguration.current).apply { setLocale(Locale.GERMANY) }
             CompositionLocalProvider(
                 LocalConfiguration provides Configuration().apply { fontScale = 1f },
+                LocalContext provides LocalContext.current.createConfigurationContext(configuration),
+            ) {
+                Picker(modifier = Modifier, minDate = null, maxDate = null)
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Nächster Monat").performClick()
+        composeRule.onNodeWithText("Januar 2027").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Freitag, 1. Januar 2027").assertIsDisplayed()
+    }
+
+    // Both LocalConfiguration and LocalResources can carry empty locale lists, so fall back to LocalLocale cleanly.
+    @Test
+    fun emptyLocalesInConfigurationAndResourcesFallBackCleanly() {
+        composeRule.setContent {
+            val base = LocalContext.current.createConfigurationContext(Configuration(LocalConfiguration.current))
+            val emptyResources = base.resources
+            emptyResources.configuration.setLocales(LocaleList.getEmptyLocaleList())
+            CompositionLocalProvider(
+                LocalConfiguration provides Configuration(),
+                LocalResources provides emptyResources,
+            ) {
+                Picker(modifier = Modifier, minDate = null, maxDate = null)
+            }
+        }
+
+        composeRule.onNodeWithText("December 2026").assertIsDisplayed()
+    }
+
+    // Providing a localized context alone updates stringResource, so the calendar follows it too.
+    @Test
+    fun aLocalizedContextAloneSetsThePickersLanguage() {
+        composeRule.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(Locale.GERMANY) }
+            CompositionLocalProvider(
                 LocalContext provides LocalContext.current.createConfigurationContext(configuration),
             ) {
                 Picker(modifier = Modifier, minDate = null, maxDate = null)

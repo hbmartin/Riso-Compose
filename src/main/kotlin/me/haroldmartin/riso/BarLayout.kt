@@ -73,11 +73,11 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
             constraints.maxHeight
         }
         val text = textNode.measure(loose.copy(maxWidth = space.textWidth, maxHeight = textHeight))
-        val textEnd = maxOf(a = start?.width ?: 0, b = space.textStart + text.width)
-        val natural = when {
-            space.isWrapped -> maxOf(a = textEnd, b = actions.width)
-            actions.width > 0 -> layoutSize(total = endAfter(end = textEnd.toLong(), gap = gapPx, size = actions.width))
-            else -> textEnd
+        val textEnd = layoutSize(total = endAfter(end = (start?.width ?: 0).toLong(), gap = gapPx, size = text.width))
+        val natural = if (space.isWrapped) {
+            maxOf(a = textEnd, b = actions.width)
+        } else {
+            layoutSize(total = endAfter(end = textEnd.toLong(), gap = gapPx, size = actions.width))
         }
         val width = constraints.constrainWidth(natural)
         val line = maxOf(
@@ -93,9 +93,8 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
             constraints = constraints,
             gapPx = gapPx,
         )
-        val height = constraints.constrainHeight(
-            if (space.isWrapped) maxOf(a = line, b = line + actionsGap + actions.height) else line,
-        )
+        val wrappedHeight = layoutSize(total = endAfter(end = line.toLong(), gap = actionsGap, size = actions.height))
+        val height = constraints.constrainHeight(if (space.isWrapped) wrappedHeight else line)
         return layout(width = width, height = height) {
             start?.placeRelative(x = 0, y = Alignment.CenterVertically.align(size = start.height, space = line))
             text.placeRelative(
@@ -133,14 +132,17 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
 
     // Where a part ends that comes after one ending at [end]. A negative gap overlaps the two, but moves neither out of
     // the bar when it's larger than one of them.
-    private fun endAfter(end: Long, gap: Int, size: Int): Long =
-        maxOf(a = end, b = (end + gap).coerceAtLeast(minimumValue = 0L) + size)
+    private fun endAfter(end: Long, gap: Int, size: Int): Long = when {
+        size == 0 -> end
+        end == 0L -> size.toLong()
+        else -> maxOf(a = end, b = (end + gap).coerceAtLeast(minimumValue = 0L) + size)
+    }
 
     private data class Space(val textStart: Int, val textWidth: Int, val isWrapped: Boolean)
 
     private fun IntrinsicMeasureScope.split(total: Int, start: Int, actions: Int, text: IntrinsicMeasurable): Space {
         val gapPx = gap.roundToPx()
-        val textStart = if (start > 0) (start + gapPx).coerceAtLeast(minimumValue = 0) else 0
+        val textStart = if (start > 0) layoutSize(total = start.toLong() + gapPx) else 0
         if (total == Constraints.Infinity) return Space(textStart = textStart, textWidth = total, isWrapped = false)
         val full = (total - textStart).coerceAtLeast(minimumValue = 0)
         val beside = if (actions > 0) {
@@ -174,11 +176,7 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
         val space = split(total = safeWidth, start = startWidth, actions = actionsWidth, text = checkNotNull(text))
         val actionsHeight = actions?.maxIntrinsicHeight(actionsWidth) ?: 0
         val line = maxOf(a = start?.maxIntrinsicHeight(startWidth) ?: 0, b = text.maxIntrinsicHeight(space.textWidth))
-        val wrappedHeight = if (line == 0) {
-            actionsHeight.toLong()
-        } else {
-            endAfter(end = line.toLong(), gap = gap.roundToPx(), size = actionsHeight)
-        }
+        val wrappedHeight = endAfter(end = line.toLong(), gap = gap.roundToPx(), size = actionsHeight)
         return if (space.isWrapped) layoutSize(total = wrappedHeight) else maxOf(a = line, b = actionsHeight)
     }
 
@@ -191,9 +189,7 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
     ): Int {
         val natural = measurables.map { nodes -> nodes.singleOrNull().widthWithin(Constraints.Infinity) }
         val gapPx = gap.roundToPx()
-        val width = natural.filter { it > 0 }.fold(initial = 0L) { end, size ->
-            if (end == 0L) size.toLong() else endAfter(end = end, gap = gapPx, size = size)
-        }
+        val width = natural.fold(initial = 0L) { end, size -> endAfter(end = end, gap = gapPx, size = size) }
         return layoutSize(total = width)
     }
 
@@ -202,11 +198,7 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
         height: Int,
     ): Int {
         val (start, text, actions) = measurables.map { it.singleOrNull()?.minIntrinsicWidth(Constraints.Infinity) ?: 0 }
-        val firstLine = if (start > 0) {
-            endAfter(end = start.toLong(), gap = gap.roundToPx(), size = text)
-        } else {
-            text.toLong()
-        }
+        val firstLine = endAfter(end = start.toLong(), gap = gap.roundToPx(), size = text)
         return layoutSize(total = maxOf(a = firstLine, b = actions.toLong()))
     }
 }

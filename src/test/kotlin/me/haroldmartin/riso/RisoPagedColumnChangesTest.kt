@@ -479,6 +479,7 @@ class RisoPagedColumnChangesTest {
     @Test
     fun rowsWithoutStateSaveNothing() {
         val registry = SaveableStateRegistry(restoredValues = null, canBeSaved = { true })
+        val listState = RisoPagedListState()
         var isStateful by mutableStateOf(false)
         items = todos(0..11)
         composeRule.setContent {
@@ -488,25 +489,31 @@ class RisoPagedColumnChangesTest {
                         items = items,
                         itemKey = { it.id },
                         modifier = Modifier.size(300.dp),
-                        state = remember { RisoPagedListState() },
+                        state = listState,
                         pageButtons = false,
                     ) {
-                        if (isStateful && it.id == "t5") rememberSaveable { "typed" }
-                        Box(modifier = Modifier.height(1.dp))
+                        if (isStateful && it.id == "t7") rememberSaveable { "typed" }
+                        Box(modifier = Modifier.height(50.dp))
                     }
                 }
             }
         }
 
+        // Page past stateless rows so they leave composition before saving.
+        composeRule.runOnIdle { listState.nextPage() }
         composeRule.runOnIdle {
+            assertEquals(6..11, listState.position?.run { firstIndex..lastIndex })
             val saved = registry.performSave()
             assertTrue("$saved", saved.isEmpty())
             isStateful = true
         }
 
+        // Page back so the stateful row leaves composition while stateless rows are on screen.
+        composeRule.runOnIdle { listState.previousPage() }
         composeRule.runOnIdle {
+            assertEquals(0..5, listState.position?.run { firstIndex..lastIndex })
             val saved = parcelled(registry.performSave()).toString()
-            assertEquals(saved, setOf("t5"), Regex("\\bt\\d+\\b").findAll(saved).map { it.value }.toSet())
+            assertEquals(saved, setOf("t7"), Regex("\\bt\\d+\\b").findAll(saved).map { it.value }.toSet())
         }
     }
 

@@ -288,6 +288,125 @@ class RisoScaffoldPageStateTest {
         }
     }
 
+    // A drag that really turns the page still reports the turn even when the pane resizes again before settling.
+    @Test
+    fun aRealDragReleasedWhileThePaneIsStillResizingStillReportsTheTurn() {
+        var height by mutableStateOf(444.dp)
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = height),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            )
+        }
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+        composeRule.runOnIdle {
+            assertEquals(1, state.primary.page?.number)
+            turns.clear()
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            scaffold.performTouchInput {
+                down(Offset(center.x, 320f))
+                repeat(4) { moveBy(Offset(0f, -60f), delayMillis = 50) }
+                advanceEventTime(300)
+            }
+            height = 292.dp
+            composeRule.waitForIdle()
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            height = 280.dp
+            composeRule.waitForIdle()
+            scaffold.performTouchInput { up() }
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeByFrame()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
+    // Holding a nested scrollable that spills into the pane must also refuse a key or button move and keep the turn.
+    @Test
+    fun aMoveRefusedDuringANestedDragLeavesTheDragsTurn() {
+        showNestedScroll()
+
+        composeRule.onNodeWithTag("nested").performTouchInput {
+            down(topCenter)
+            repeat(5) { moveBy(Offset(0f, 60f), delayMillis = 100) }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle { assertEquals(emptyList<RisoPageTurn>(), turns) }
+        composeRule.onNodeWithTag("nested").performTouchInput {
+            advanceEventTime(500)
+            up()
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(1, state.primary.page?.number)
+            assertEquals(listOf(2 to 1), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
+    // A move right after a drag lifted during a resize must settle the drag's turn first instead of dropping it.
+    @Test
+    fun aMoveRightAfterAResizedDragKeepsBothTurns() {
+        showScaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp), hasSecondary = false)
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+
+        scaffold.performTouchInput {
+            down(Offset(center.x, 290f))
+            repeat(3) { moveBy(Offset(0f, -90f), delayMillis = 50) }
+        }
+        composeRule.runOnIdle { contentHeight = 4000.dp }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            scaffold.performTouchInput {
+                advanceEventTime(300)
+                up()
+            }
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeBy(milliseconds = 1, ignoreFrameDuration = true)
+            assertEquals(1, state.primary.page?.number)
+            state.primary.nextPage()
+            composeRule.mainClock.advanceTimeBy(milliseconds = 1, ignoreFrameDuration = true)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(3, state.primary.page?.number)
+            assertEquals(listOf(1 to 2, 2 to 3), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
+    // Tapping a button inside the pane touches the pane too, so its click must still turn the page.
+    @Test
+    fun aButtonInsideThePaneStillTurnsThePage() {
+        composeRule.setContent {
+            Scaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp), pageButtons = false) {
+                Column {
+                    RisoButton(onClick = { state.primary.nextPage() }, modifier = Modifier.testTag("jump")) {
+                        Text("Jump")
+                    }
+                    Spacer(modifier = Modifier.height(3000.dp))
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("jump").performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
     // A nested scrollable that spills movement into the pane and leaves composition mid-drag during a resize leaves the
     // pane unsnapped and must not report a false turn against a snapped baseline.
     @Test

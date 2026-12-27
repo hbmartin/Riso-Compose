@@ -113,14 +113,15 @@ internal class ScaffoldPageObservation(
     // If the drag's fling snapped the pane, the offset from before the drag has to snap too, at the size the pane had
     // then. Otherwise the pane stayed where the drag left it.
     private fun undraggedOffset(place: PanePlace, known: PanePlace, flungTo: PanePlace?): Int {
-        val isSnapped = isSnapping() &&
-            flungTo != null &&
-            flungTo.offset == flungTo.size.snap(flungTo.offset) &&
-            place.offset == flungTo.offset.coerceAtMost(place.size.maxOffset)
-        return if (isSnapped) flungTo.size.snap(known.offset) else known.offset
+        val snap = flungTo?.takeIf { isSnapping() && it.page != null } ?: return known.offset
+        val isSnapped = snap.offset == snap.size.snap(snap.offset) &&
+            place.offset == snap.offset.coerceAtMost(place.size.maxOffset)
+        return if (isSnapped) snap.size.snap(known.offset) else known.offset
     }
 
     suspend fun move(isForward: Boolean, snap: Boolean) {
+        if (gesture.isDragging) return
+        if (!scroll.isScrollInProgress && gesture.hasCompletedDrag) settle(place())
         val current = place()
         val before = (settled?.takeIf { it.size == current.size } ?: current).page?.number
         scroll.scrollTo(scroll.pageTarget(overlap = overlap(), snap = snap, isForward = isForward))
