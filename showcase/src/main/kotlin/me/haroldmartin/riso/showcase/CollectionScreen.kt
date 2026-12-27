@@ -263,7 +263,9 @@ private fun CollectionPrimaryPane(
                 onSearch = { query ->
                     callbacks.onSearch(query)
                     listPager.showItem(0)
-                    // Closes the keyboard over the results and gives the page keys back to the list.
+                    // Closes the keyboard over the results and points the page keys at them, also when an article is
+                    // open beside them.
+                    onTargetPrimary()
                     if (isEditing) focusManager.clearFocus()
                 },
                 onClearSearch = {

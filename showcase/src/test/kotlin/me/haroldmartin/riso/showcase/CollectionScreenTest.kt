@@ -112,6 +112,21 @@ class CollectionScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun pageKeysTurnTheResultsPagesAfterASearchBesideAnOpenArticle() {
+        openCollection()
+        composeRule.onAllNodes(isRow).onFirst().performClick()
+        searchField.performClick()
+        searchField.performTextInput("e")
+        searchField.performImeAction()
+
+        val (list, reader) = shownPositions()
+        pressPageDown()
+        assertNotEquals("the results", list, shownPositions().first())
+        assertEquals("the article", reader, shownPositions().last())
+    }
+
+    @Test
     fun undoKeepsWhatChangedAfterTheRemoval() {
         val viewModel = CollectionViewModel()
         val ids = viewModel.uiState.articles.map { it.id }
