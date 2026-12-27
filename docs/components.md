@@ -41,6 +41,10 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/TextFieldSlots_ltr_dbcad07b_0.png" width="400" alt="RisoTextField with slots and a placeholder, RisoSecureTextField">
 
+### `RisoSearchField`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SearchFields_ltr_dbcad07b_0.png" width="400" alt="RisoSearchField">
+
 ### `RisoPinField`
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/PinFields_ltr_dbcad07b_0.png" width="400" alt="RisoPinField">
@@ -81,6 +85,12 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Disclosure_ltr_dbcad07b_0.png" width="400" alt="RisoExpandableSection, RisoDisclosureRow, RisoGlyph">
 
+### `RisoConfirmationDialog`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ConfirmationDialogs_ltr_dbcad07b_0.png" width="400" alt="RisoConfirmationDialog">
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ConfirmationDialogOverflowing_ltr_dbcad07b_0.png" width="400" alt="RisoConfirmationDialog with overflowing message">
+
 ### `RisoScaffold`
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ScaffoldWithPageButtons_ltr_dbcad07b_0.png" width="400" alt="RisoScaffold">
@@ -88,3 +98,5 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 ### `RisoThemeDefaults.darkColors`
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/DarkTheme_ltr_dbcad07b_0.png" width="400" alt="RisoThemeDefaults.darkColors">
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SearchAndConfirmationDark_ltr_dbcad07b_0.png" width="400" alt="RisoSearchField and RisoConfirmationDialog in dark theme">

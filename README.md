@@ -77,9 +77,22 @@ fun TodosScreen(todos: List<Todo>, onDoneChange: (Todo, Boolean) -> Unit, onOpen
 }
 ```
 
-[`TodosExample.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/TodosExample.kt) is the whole app in one file
-to copy from: a filter, a paged list, an editor that validates, a due date dialog, undo, and offline and empty states.
-The showcase app runs it, and its tests check it.
+[`TodosExample.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/TodosExample.kt) is a complete todo app in
+one file to copy from: a filter, a paged list, an editor that validates, a due date dialog, undo, and offline and empty
+states. [`CollectionScreen.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/CollectionScreen.kt) (hosted by
+[`CollectionExample.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/CollectionExample.kt)) shows a reusable
+two-pane collection and reader with `RisoSearchField`, `RisoSegmentedControl`, `RisoPagedColumn`,
+`RisoConfirmationDialog`, `RisoUndoBar`, `RisoBanner`, and single-owner hardware page-key routing. The showcase app
+runs both examples, and its tests check them.
+
+### Compatibility and 0.5.0 migration notes
+
+- **0.4.0 vs 0.5.0**: The install snippet above stays on `0.4.0` until `0.5.0` is published to Maven Central.
+  `RisoPagedColumn`, `RisoPageKeys`, `RisoTopBar`, `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`,
+  `RisoListItem`, `RisoSegmentedControl`, `RisoDatePicker`, `RisoTimePicker`, `RisoSearchField`, and
+  `RisoConfirmationDialog` are introduced on the `0.5.0` development branch (`minSdk` raised from 24 to 26).
+- **Fallbacks before 0.5.0**: Consumers waiting on `RisoSearchField` or `RisoConfirmationDialog` can compose
+  `RisoTextField` with a trailing `RisoIconButton` and `RisoPickerDialog` with `dismiss` and `confirm` actions.
 
 ## Try the component showcase
 
@@ -96,8 +109,8 @@ ADB can install the same APK when the device is connected with USB debugging ena
 adb install -r showcase/build/outputs/apk/debug/showcase-debug.apk
 ```
 
-Open **Riso Compose Showcase** and select a component to try it and see its common states. **Example: Todos** at the
-top is a complete app. Use Android's Back action to
+Open **Riso Compose Showcase** and select a component to try it and see its common states. **Example: Todos** and
+**Example: Collection** at the top are complete apps. Use Android's Back action to
 return to the same spot in the catalog. Change Android's theme to see the showcase in light or dark.
 
 ## Principles
@@ -165,14 +178,15 @@ override the theme when they aren't `null`. The field announces the error either
 - Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`
 - Selection: `RisoCheckbox`, `RisoCheckboxRow`, `RisoSwitch`, `RisoSwitchRow`, `RisoRadioButton`, `RisoRadioRow`,
   `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`, `RisoSegmentedControl`, `RisoSelectField`
-- Forms: `RisoTextField` and `RisoSecureTextField` (backed by `TextFieldState`), `RisoPinField`, `RisoStepper`,
-  `RisoDatePicker`, `RisoTimePicker`, `RisoColorChooser`
+- Forms: `RisoTextField`, `RisoSearchField`, and `RisoSecureTextField` (backed by `TextFieldState`), `RisoPinField`,
+  `RisoStepper`, `RisoDatePicker`, `RisoTimePicker`, `RisoColorChooser`
 - Lists: `RisoPagedColumn`, `RisoListItem`
 - Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
 - Glyphs: `RisoGlyph` with `RisoGlyphs.ArrowUp`, `ArrowDown`, `ArrowBack`, `ArrowForward`, `Close`, `Check`,
   `DisclosureCollapsed`, `DisclosureExpanded`, `Error`, `Ellipsis`
-- Templates: `RisoScaffold`, `RisoTopBar`, `RisoDialog`, `RisoPickerDialog`, `RisoAdaptivePaneLayout`
+- Templates: `RisoScaffold`, `RisoTopBar`, `RisoDialog`, `RisoPickerDialog`, `RisoConfirmationDialog`,
+  `RisoAdaptivePaneLayout`
 - Interaction: `Modifier.risoClickable`, `Modifier.risoFocusRing` and `Modifier.risoFocusRingPadding` for
   [your own controls](#your-own-controls), `RisoPageKeys` for the device's page buttons
 - Utilities: `Modifier.risoVerticalScroll` for paging content you scroll yourself, `RisoHideSystemBars()` for
@@ -303,6 +317,59 @@ RisoPickerDialog(
 To migrate, pass the title string directly and replace `dismissButton` and `confirmButton` lambdas with
 `dismiss` and `confirm` values. Omit an action to hide it. Use `RisoDialog` for arbitrary footer content.
 
+`RisoConfirmationDialog` handles the common two-action confirmation with tight vertical wrapping for short messages,
+bounded paged scrolling for multi-page explanations, and cancel-then-confirm actions that stack on narrow widths.
+Initial keyboard focus starts on dismissal (without stealing accessibility focus from the title in touch mode), and
+Back, outside taps, or Enter without explicit confirm focus never confirm:
+
+```kotlin
+val target = pendingRemoval
+if (target != null) {
+    RisoConfirmationDialog(
+        title = stringResource(R.string.remove_title),
+        message = stringResource(R.string.remove_message, target.title),
+        confirm = RisoPickerAction(
+            label = stringResource(R.string.remove),
+            onClick = { requestRemoval(target.id) },
+            enabled = canRemove(target.id),
+        ),
+        dismissLabel = stringResource(R.string.keep_article),
+        onDismissRequest = { cancelRemoval() },
+    )
+}
+```
+
+`RisoSearchField` wraps `RisoTextField` for single-line search queries with `ImeAction.Search`, deterministic Enter
+submission, a trailing clear button shown only while text is nonempty, and reserved side-by-side space (stacking the
+clear button below on unusually narrow widths). `onClear` requests clearing: clear the caller-owned `TextFieldState`
+(for example with `androidx.compose.foundation.text.input.clearText`) and update the applied query together:
+
+```kotlin
+val input = rememberTextFieldState()
+val results = rememberRisoPagedListState()
+RisoSearchField(
+    state = input,
+    label = stringResource(R.string.search_articles),
+    onSearch = { query ->
+        applyQuery(query)
+        results.showItem(0)
+    },
+    onClear = {
+        input.clearText()
+        applyQuery("")
+        results.showItem(0)
+    },
+)
+```
+
+For live filtering, observe one stream of distinct `input.text` values and treat `onSearch` as an explicit secondary
+action rather than running the same query twice.
+
+`RisoDatePicker` and `RisoTimePicker` follow the device locale for names, numerals, first day of the week, and 12/24-hour
+formatting (overridable via `is24Hour`). Both keep caller-owned values and work cleanly with draft state inside
+`RisoPickerDialog`; see [`TodosExample.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/TodosExample.kt) for
+a complete working due-date dialog.
+
 `RisoColorChooser` scrolls when it gets less height than its rows need, so every choice stays reachable at large text
 sizes. `RisoOptionGroup` does the same. The chooser needs a color display: several palette colors look alike in
 grayscale, so on a monochrome e-ink display only the spoken names tell them apart.
@@ -377,6 +444,19 @@ RisoScaffold(
     onPageTurn = { turn -> if (turn.currentPage % 5 == 0) refreshDisplay() },
 )
 ```
+
+Give each physical key press one owner across panes, text editors, and dialogs:
+
+- **Two panes**: Keep one `RisoPageKeys` registration above the pane branches, target the active pane's pager, and bind
+  `keys` on each `RisoPagedColumn` to the same active flag so a single press moves only one pane.
+- **Text input and dialogs**: Disable both `RisoPageKeys(enabled = ...)` and `RisoPagedColumn(keys = ...)` (or use
+  `RisoPaging(keys = false)` on scaffold-scrolled panes) while a search field or editor holds focus or while a modal
+  dialog is open.
+- **Mixed scrolling panes limitation**: With `scrollPanes = false`, a lazy `RisoPagedColumn` beside a form scrolled with
+  `Modifier.risoVerticalScroll` works cleanly when focus is inside the form, but `Modifier.risoVerticalScroll` does not
+  expose a `RisoPager` for no-focus `RisoPageKeys` fallback. Use two `RisoPagedColumn` panes (as in
+  [`CollectionScreen.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/CollectionScreen.kt)) when both panes
+  must support no-focus hardware page buttons.
 
 ## Your own controls
 

@@ -10,12 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
@@ -346,5 +352,182 @@ private fun ScaffoldWithPageButtons() = RisoTheme {
                 (1..12).forEach { Text("Line $it of a pane taller than the screen") }
             },
         )
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun SearchFields() = Gallery {
+    RisoSearchField(
+        state = rememberTextFieldState(),
+        label = "Search articles",
+        onSearch = {},
+        onClear = {},
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = "Title or topic",
+    )
+    RisoSearchField(
+        state = rememberTextFieldState("E-ink paging"),
+        label = "Search articles",
+        onSearch = {},
+        onClear = {},
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Box(modifier = Modifier.width(140.dp)) {
+        RisoSearchField(
+            state = rememberTextFieldState("Notes"),
+            label = "Search",
+            onSearch = {},
+            onClear = {},
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    RisoSearchField(
+        state = rememberTextFieldState("Archived"),
+        label = "Search articles",
+        onSearch = {},
+        onClear = {},
+        modifier = Modifier.fillMaxWidth(),
+        enabled = false,
+    )
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun SearchFieldFocusedInput() = Gallery {
+    val fieldFocus = remember { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
+    DisposableEffect(Unit) {
+        inputMode.requestInputMode(InputMode.Keyboard)
+        fieldFocus.requestFocus()
+        onDispose {}
+    }
+    RisoSearchFieldContent(
+        state = rememberTextFieldState("Focused query"),
+        label = "Search articles",
+        onSearch = {},
+        onClear = {},
+        modifier = Modifier.fillMaxWidth(),
+        fieldFocus = fieldFocus,
+    )
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun SearchFieldFocusedClear() = Gallery {
+    val clearFocus = remember { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
+    DisposableEffect(Unit) {
+        inputMode.requestInputMode(InputMode.Keyboard)
+        clearFocus.requestFocus()
+        onDispose {}
+    }
+    RisoSearchFieldContent(
+        state = rememberTextFieldState("Focused clear"),
+        label = "Search articles",
+        onSearch = {},
+        onClear = {},
+        modifier = Modifier.fillMaxWidth(),
+        clearFocus = clearFocus,
+    )
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun ConfirmationDialogs() = Gallery {
+    RisoSurface(
+        modifier = Modifier.fillMaxWidth(),
+        borderWidth = RisoTheme.borders.strong,
+    ) {
+        ConfirmationDialogContent(
+            title = "Remove this article?",
+            message = "Removing this article clears its saved copy from this device.",
+            confirm = RisoPickerAction(label = "Remove", onClick = {}),
+            dismissLabel = "Keep article",
+            onDismissRequest = {},
+            isWindowBehaviorEnabled = false,
+        )
+    }
+    Box(modifier = Modifier.width(200.dp)) {
+        RisoSurface(
+            modifier = Modifier.fillMaxWidth(),
+            borderWidth = RisoTheme.borders.strong,
+        ) {
+            ConfirmationDialogContent(
+                title = "Remove archive?",
+                message = "Stacked actions keep full touch targets.",
+                confirm = RisoPickerAction(label = "Remove archive", onClick = {}),
+                dismissLabel = "Keep archive",
+                onDismissRequest = {},
+                isWindowBehaviorEnabled = false,
+            )
+        }
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun ConfirmationDialogOverflowing() = Gallery {
+    RisoSurface(
+        modifier = Modifier.fillMaxWidth().height(260.dp),
+        borderWidth = RisoTheme.borders.strong,
+    ) {
+        ConfirmationDialogContent(
+            title = "Clear offline reading archive?",
+            message = "Clearing the offline reading archive removes downloaded chapters, annotations, " +
+                "and reading positions stored on this device. Your original source list stays intact, " +
+                "but offline access requires syncing again when connected. Long explanations scroll " +
+                "by whole pages inside this bounded area so both buttons remain anchored below.",
+            confirm = RisoPickerAction(label = "Clear archive", onClick = {}),
+            dismissLabel = "Keep archive",
+            onDismissRequest = {},
+            isWindowBehaviorEnabled = false,
+        )
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun SearchAndConfirmationDark() = RisoTheme(colors = RisoThemeDefaults.darkColors) {
+    Column(
+        modifier = Modifier
+            .background(RisoTheme.colors.background)
+            .padding(RisoTheme.spacing.medium),
+        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+    ) {
+        RisoSearchField(
+            state = rememberTextFieldState("E-ink paging"),
+            label = "Search articles",
+            onSearch = {},
+            onClear = {},
+            modifier = Modifier.fillMaxWidth(),
+        )
+        RisoSearchField(
+            state = rememberTextFieldState("Archived"),
+            label = "Search articles",
+            onSearch = {},
+            onClear = {},
+            modifier = Modifier.fillMaxWidth(),
+            enabled = false,
+        )
+        RisoSurface(
+            modifier = Modifier.fillMaxWidth(),
+            borderWidth = RisoTheme.borders.strong,
+        ) {
+            ConfirmationDialogContent(
+                title = "Remove this article?",
+                message = "Removing this article clears its saved copy from this device.",
+                confirm = RisoPickerAction(label = "Remove", onClick = {}),
+                dismissLabel = "Keep article",
+                onDismissRequest = {},
+                isWindowBehaviorEnabled = false,
+            )
+        }
     }
 }
