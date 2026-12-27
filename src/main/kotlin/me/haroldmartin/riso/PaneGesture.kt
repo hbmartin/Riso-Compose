@@ -201,7 +201,7 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
     private fun followFrames() {
         val scope = touchScope ?: return
         isAwaitingFling = tracker.isAwaitingFling
-        if (frames?.isActive == true) return
+        if (frames?.isActive == true || !tracker.hasUnsettledFingers) return
         frames = scope.launch {
             while (tracker.hasUnsettledFingers) {
                 withFrameNanos { }

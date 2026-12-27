@@ -31,16 +31,18 @@ internal class PaneFlings {
         find(job)?.let(::finish)
         val fling = Fling(job = job, isVertical = isVertical)
         fling.hasMovedPane = hasMovedPane
-        synchronized(flings) { flings += fling }
-        runningCount++
+        synchronized(flings) {
+            flings += fling
+            runningCount = flings.count { !it.isCutOff }
+        }
         fling.completion = job.invokeOnCompletion { finish(fling) }
     }
 
     // The fling comes from a list, and not from the pane's own scroll.
     fun startGlide(job: Job) {
-        val fling = find(job) ?: return
         synchronized(flings) {
-            gliding += fling
+            val fling = flings.firstOrNull { it.job === job } ?: return
+            if (fling !in gliding) gliding += fling
             nextToScroll = 0
         }
     }
@@ -70,10 +72,11 @@ internal class PaneFlings {
 
     // Takes the pane away from the vertical flings that are running. Their lists glide on.
     fun cutOff() {
-        val vertical = synchronized(flings) { flings.filter { it.isVertical && !it.isCutOff } }
-        for (fling in vertical) {
-            fling.cutOff()
-            runningCount--
+        synchronized(flings) {
+            for (fling in flings) {
+                if (fling.isVertical && !fling.isCutOff) fling.cutOff()
+            }
+            runningCount = flings.count { !it.isCutOff }
         }
     }
 
@@ -84,9 +87,11 @@ internal class PaneFlings {
     }
 
     private fun finish(fling: Fling) {
-        stopGliding(fling)
-        val isRemoved = synchronized(flings) { flings.remove(fling) }
-        if (isRemoved && !fling.isCutOff) runningCount--
+        synchronized(flings) {
+            if (gliding.remove(fling)) nextToScroll = 0
+            flings.remove(fling)
+            runningCount = flings.count { !it.isCutOff }
+        }
         fling.completion?.dispose()
     }
 

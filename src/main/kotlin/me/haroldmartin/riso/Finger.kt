@@ -39,6 +39,7 @@ internal class Finger(private val pressOrder: Long, private val scrollables: Set
         isScrolling = true
         isHolding = true
         isDirect = other.isDirect
+        if (isHorizontal == null) isHorizontal = other.isHorizontal
         if (other.hasMovedPane) hasMovedPane = true
     }
 
@@ -46,6 +47,7 @@ internal class Finger(private val pressOrder: Long, private val scrollables: Set
         inheritsFrom = null
         isScrolling = false
         isConsuming = false
+        isHorizontal = null
         isHolding = false
         hasMovedPane = false
     }

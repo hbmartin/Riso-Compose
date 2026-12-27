@@ -43,6 +43,7 @@ class RisoPaneGestureTest {
     private val firstScroll = ScrollState(initial = 0)
     private val secondScroll = ScrollState(initial = 0)
     private var isFirstShown by mutableStateOf(true)
+    private var isSecondEnabled by mutableStateOf(true)
 
     private val scaffold get() = composeRule.onNodeWithTag("scaffold")
     private val turnedPages get() = turns.map { it.previousPage to it.currentPage }
@@ -266,6 +267,68 @@ class RisoPaneGestureTest {
         scaffold.performTouchInput { up(pointerId = 2) }
     }
 
+    // Compose hands a drag to a finger pressed later only when both touch the same scrollable, even while attached.
+    @Test
+    fun anAttachedListsDragIsNotHandedToAFingerOutsideTheList() {
+        showLists()
+        val thumb = positionIn("sideways", y = 60.dp)
+
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("first", y = 10.dp))
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+            down(pointerId = 2, position = thumb)
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+
+        assertMoveTurnsThePage()
+        scaffold.performTouchInput { up(pointerId = 2) }
+    }
+
+    // Lifting the dragging finger and a resting heir together ends the drag cleanly without leaving a ghost hold.
+    @Test
+    fun liftingDraggingFingerAndRestingHeirTogetherFreesThePaneImmediately() {
+        showLists()
+        val first = positionIn("first", y = 10.dp)
+
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = first)
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+            down(pointerId = 2, position = first + Offset(40f, 20f))
+            advanceEventTime(500)
+            updatePointerTo(pointerId = 1, position = first + Offset(0f, 60f))
+            updatePointerTo(pointerId = 2, position = first + Offset(40f, 20f))
+            up(pointerId = 1)
+            up(pointerId = 2)
+        }
+
+        assertMoveTurnsThePage()
+    }
+
+    // Disabling another scrolling list while one finger holds the pane must not drop the first finger's hold.
+    @Test
+    fun cancellingASecondScrollingListDoesNotFreeAPaneHeldByTheFirstFinger() {
+        showLists()
+        composeRule.runOnIdle { secondScroll.dispatchRawDelta(500f) }
+
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("first", y = 10.dp))
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+            down(pointerId = 2, position = positionIn("second", y = 80.dp))
+            repeat(3) { moveBy(pointerId = 2, delta = Offset(0f, -20f), delayMillis = 100) }
+        }
+        composeRule.runOnIdle { isSecondEnabled = false }
+        composeRule.waitForIdle()
+
+        assertMoveIsRefused()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 1)
+            up(pointerId = 2)
+        }
+        assertMoveTurnsThePage()
+    }
+
     @Test
     fun aMoveIsRefusedWhenTheOlderOfTwoGlidesStopsWhileTheOtherMovesThePane() {
         assertMoveWaitsForTheGlideThatMovesThePane(isPaneMovedByOlder = false)
@@ -426,7 +489,10 @@ class RisoPaneGestureTest {
             } else {
                 Spacer(Modifier.height(firstHeight))
             }
-            Column(Modifier.testTag("second").fillMaxWidth().height(120.dp).verticalScroll(secondScroll)) {
+            Column(
+                Modifier.testTag("second").fillMaxWidth().height(120.dp)
+                    .verticalScroll(secondScroll, enabled = isSecondEnabled),
+            ) {
                 Spacer(Modifier.width(100.dp).height(6000.dp))
             }
             Spacer(Modifier.height(2000.dp))
