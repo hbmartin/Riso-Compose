@@ -1,5 +1,6 @@
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -616,7 +617,24 @@ class RisoScaffoldPageStateTest {
     // A nested fling that started after spilling into the pane still owns the pane until it snaps.
     @Test
     fun aMoveDuringANestedFlingAfterPaneSpillIsRefused() {
-        showNestedScroll()
+        lateinit var nestedScroll: ScrollState
+        composeRule.setContent {
+            Scaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp)) {
+                Column {
+                    Spacer(modifier = Modifier.height(400.dp))
+                    nestedScroll = rememberScrollState()
+                    Column(modifier = Modifier.testTag("nested").height(300.dp).verticalScroll(nestedScroll)) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
         val nested = composeRule.onNodeWithTag("nested")
 
         nested.performTouchInput {
@@ -631,8 +649,11 @@ class RisoScaffoldPageStateTest {
                 up()
             }
             repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("nested fling must be active", nestedScroll.isScrollInProgress)
+            assertEquals("must not settle mid-fling", emptyList<RisoPageTurn>(), turns)
             state.primary.previousPage()
             composeRule.mainClock.advanceTimeByFrame()
+            assertEquals("mid-fling move must be refused", emptyList<RisoPageTurn>(), turns)
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
@@ -834,42 +855,7 @@ class RisoScaffoldPageStateTest {
     // A second finger flinging a horizontal scrollable must not release another finger's active drag on the pane.
     @Test
     fun aHorizontalFlingWhileHoldingAPaneDragStillRefusesMoves() {
-        composeRule.setContent {
-            Scaffold(
-                modifier = Modifier.size(width = 300.dp, height = 400.dp),
-                paging = RisoPaging(overlap = 0.dp),
-                pageButtons = false,
-            ) {
-                Column {
-                    Spacer(modifier = Modifier.height(340.dp))
-                    Row(
-                        modifier = Modifier
-                            .testTag("horizontal")
-                            .fillMaxWidth()
-                            .height(60.dp)
-                            .horizontalScroll(rememberScrollState()),
-                    ) {
-                        Spacer(modifier = Modifier.width(1000.dp).height(60.dp))
-                    }
-                    Column(
-                        modifier = Modifier
-                            .testTag("nested")
-                            .fillMaxWidth()
-                            .height(160.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
-                    }
-                    Spacer(modifier = Modifier.height(2000.dp))
-                }
-            }
-        }
-        composeRule.runOnIdle { state.primary.nextPage() }
-        composeRule.runOnIdle {
-            assertEquals(2, state.primary.page?.number)
-            turns.clear()
-        }
-
+        showHorizontalAndNestedScroll()
         val scaffold = composeRule.onNodeWithTag("scaffold")
         val scaffoldBounds = scaffold.getUnclippedBoundsInRoot()
         val nestedBounds = composeRule.onNodeWithTag("nested").getUnclippedBoundsInRoot()
@@ -904,6 +890,46 @@ class RisoScaffoldPageStateTest {
             assertEquals(2, state.primary.page?.number)
             assertEquals(emptyList<RisoPageTurn>(), turns)
         }
+    }
+
+    // A diagonal horizontal swipe moving alongside a pane drag must not keep blocking page moves after the vertical
+    // finger lifts.
+    @Test
+    fun aDiagonalHorizontalSwipeDuringAPaneDragDoesNotBlockMoves() {
+        showHorizontalAndNestedScroll()
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+        val scaffoldBounds = scaffold.getUnclippedBoundsInRoot()
+        val nestedBounds = composeRule.onNodeWithTag("nested").getUnclippedBoundsInRoot()
+        val horizontalBounds = composeRule.onNodeWithTag("horizontal").getUnclippedBoundsInRoot()
+
+        scaffold.performTouchInput {
+            val verticalStart = Offset(x = centerX, y = (nestedBounds.top - scaffoldBounds.top + 10.dp).toPx())
+            val horizontalStart = Offset(
+                x = (horizontalBounds.right - scaffoldBounds.left - 20.dp).toPx(),
+                y = (horizontalBounds.top - scaffoldBounds.top + 30.dp).toPx(),
+            )
+            down(pointerId = 1, position = verticalStart)
+            down(pointerId = 2, position = horizontalStart)
+            repeat(5) { step ->
+                updatePointerTo(pointerId = 1, position = verticalStart + Offset(0f, (step + 1) * 45f))
+                updatePointerTo(
+                    pointerId = 2,
+                    position = horizontalStart + Offset(-(step + 1) * 30f, (step + 1) * 2f),
+                )
+                move(delayMillis = 100)
+            }
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(2 to 1, 1 to 2), turns.map { it.previousPage to it.currentPage })
+        }
+        scaffold.performTouchInput { up(pointerId = 2) }
+
+        composeRule.runOnIdle { assertEquals(2, turns.size) }
     }
 
     // Pulling a nested scrollable against the pane's top edge still holds the pane, so a key must not turn it mid-drag.
@@ -957,15 +983,15 @@ class RisoScaffoldPageStateTest {
         showNestedScroll()
 
         composeRule.onNodeWithTag("nested").performTouchInput {
-            down(topCenter)
-            repeat(5) { moveBy(Offset(0f, 60f), delayMillis = 100) }
+            down(pointerId = 1, position = topCenter)
+            repeat(5) { moveBy(pointerId = 1, delta = Offset(0f, 60f), delayMillis = 100) }
         }
         composeRule.onNodeWithTag("scaffold").performMouseInput { moveTo(center) }
         composeRule.runOnIdle { state.primary.nextPage() }
         composeRule.runOnIdle { assertEquals(emptyList<RisoPageTurn>(), turns) }
         composeRule.onNodeWithTag("nested").performTouchInput {
             advanceEventTime(500)
-            up()
+            up(pointerId = 1)
         }
 
         composeRule.runOnIdle {
@@ -1402,6 +1428,44 @@ class RisoScaffoldPageStateTest {
                         Column(modifier = Modifier.testTag("nested").height(300.dp).verticalScroll(rememberScrollState())) {
                             Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
                         }
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+    }
+
+    private fun showHorizontalAndNestedScroll() {
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = 400.dp),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(340.dp))
+                    Row(
+                        modifier = Modifier
+                            .testTag("horizontal")
+                            .fillMaxWidth()
+                            .height(60.dp)
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.width(1000.dp).height(60.dp))
+                    }
+                    Column(
+                        modifier = Modifier
+                            .testTag("nested")
+                            .fillMaxWidth()
+                            .height(160.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
                     }
                     Spacer(modifier = Modifier.height(2000.dp))
                 }

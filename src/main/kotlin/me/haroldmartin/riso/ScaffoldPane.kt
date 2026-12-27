@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 
 @Composable
@@ -95,3 +97,6 @@ private fun PagedPane(
         )
     }
 }
+
+private fun Modifier.paneGesture(gesture: PaneGesture): Modifier =
+    nestedScroll(gesture).pointerInput(gesture) { with(gesture) { watchTouches() } }
