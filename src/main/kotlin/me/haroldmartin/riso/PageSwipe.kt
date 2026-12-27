@@ -20,6 +20,9 @@ import kotlin.math.sign
 
 private const val HALF_PAGE = 0.5f
 
+// How many times touch slop a finger has to come back after a pull that had no page, before it turns one the other way.
+private const val TURNAROUND_SLOPS = 2f
+
 // Waits for a vertical drag, so a row's own horizontal swipe keeps working: whichever direction passes the touch slop
 // first takes the gesture.
 internal fun Modifier.pageSwipe(mode: RisoPageSwipeMode, state: RisoPagedListState): Modifier {
@@ -47,11 +50,7 @@ private suspend fun AwaitPointerEventScope.handlePageSwipe(
         }
         // Moving the finger back to where it set off or turned around takes the swipe back.
         val swipeDelta = if (isFollowing) drag.offset else drag.travel
-        val isTurn = if (isFollowing) {
-            drag.crossedPage(flingThreshold)
-        } else {
-            abs(swipeDelta) >= viewConfiguration.touchSlop
-        }
+        val isTurn = drag.isSwipe(viewConfiguration.touchSlop) && (!isFollowing || drag.crossedPage(flingThreshold))
         if (isComplete && isTurn && state.canSwipe(swipeDelta)) state.turnPage(isForward = swipeDelta < 0f)
     } finally {
         state.dragOffset = 0f
@@ -177,6 +176,10 @@ private class PageDrag(downTimeMillis: Long, viewport: Int) {
         velocity.addPosition(change.uptimeMillis, Offset(x = 0f, y = travel))
         change.consume()
     }
+
+    // A finger recoils a little as it lifts from a pull, so it has to come back farther to mean a swipe. A pull within
+    // touch slop counts against the swipe in full, and a longer one counts as touch slop.
+    fun isSwipe(touchSlop: Float): Boolean = abs(travel) >= if (hasPulled) touchSlop * TURNAROUND_SLOPS else touchSlop
 
     fun crossedPage(flingThreshold: Float): Boolean {
         val fling = velocity.calculateVelocity().y
