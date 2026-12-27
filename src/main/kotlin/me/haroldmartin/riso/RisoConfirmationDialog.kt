@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
-import androidx.compose.ui.unit.offset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -188,11 +187,24 @@ private fun ConfirmationMessage(message: String, scrollState: ScrollState, keyHa
 // Draws past the bounds on every side. The dialog has room there for the ring, so the message stays in line with the
 // title.
 private fun Modifier.extendBy(depth: Dp): Modifier = layout { measurable, constraints ->
-    val depthPx = depth.roundToPx()
-    val placeable = measurable.measure(constraints.offset(horizontal = depthPx * 2, vertical = depthPx * 2))
-    val width = constraints.constrainWidth(placeable.width - depthPx * 2)
-    val height = constraints.constrainHeight(placeable.height - depthPx * 2)
+    val depthPx = depth.roundToPx().coerceAtLeast(minimumValue = 0)
+    val extra = depthPx * 2
+    val expanded = Constraints.fitPrioritizingWidth(
+        minWidth = expandBound(size = constraints.minWidth, extra = extra),
+        maxWidth = expandBound(size = constraints.maxWidth, extra = extra),
+        minHeight = expandBound(size = constraints.minHeight, extra = extra),
+        maxHeight = expandBound(size = constraints.maxHeight, extra = extra),
+    )
+    val placeable = measurable.measure(expanded)
+    val width = constraints.constrainWidth(placeable.width - extra)
+    val height = constraints.constrainHeight(placeable.height - extra)
     layout(width = width, height = height) { placeable.place(x = -depthPx, y = -depthPx) }
+}
+
+private fun expandBound(size: Int, extra: Int): Int = if (size == Constraints.Infinity) {
+    Constraints.Infinity
+} else {
+    (size.toLong() + extra).coerceAtMost(maximumValue = MAX_CONSTRAINTS_DIMENSION.toLong()).toInt()
 }
 
 @Composable

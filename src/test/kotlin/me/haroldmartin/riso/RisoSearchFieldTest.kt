@@ -194,7 +194,15 @@ class RisoSearchFieldTest {
             hostView.dispatchKeyEvent(AndroidKeyEvent(0L, 0L, action, AndroidKeyEvent.KEYCODE_ENTER, repeat, meta))
         }
 
-        for (meta in listOf(AndroidKeyEvent.META_SHIFT_ON, AndroidKeyEvent.META_CTRL_ON)) {
+        for (
+            meta in listOf(
+                AndroidKeyEvent.META_SHIFT_ON,
+                AndroidKeyEvent.META_CTRL_ON,
+                AndroidKeyEvent.META_CTRL_ON or AndroidKeyEvent.META_SHIFT_ON,
+                AndroidKeyEvent.META_ALT_ON,
+                AndroidKeyEvent.META_META_ON,
+            )
+        ) {
             repeat(3) { count -> send(action = AndroidKeyEvent.ACTION_DOWN, repeat = count, meta = meta) }
             send(action = AndroidKeyEvent.ACTION_UP, meta = meta)
         }

@@ -411,6 +411,39 @@ class RisoDialogTest {
     }
 
     @Test
+    fun dialogWindowKeepsFullLayoutAcrossRecomposition() {
+        lateinit var window: Window
+        val contentHeight = mutableStateOf(120.dp)
+        val heightMode = mutableStateOf(RisoDialogHeight.FitContent)
+        composeRule.setContent {
+            RisoTheme {
+                RisoDialog(
+                    onDismissRequest = {},
+                    modifier = Modifier.testTag("dialog"),
+                    height = heightMode.value,
+                ) {
+                    window = (LocalView.current.parent as DialogWindowProvider).window
+                    Box(Modifier.height(contentHeight.value))
+                }
+            }
+        }
+
+        // Even if the platform or Compose resets window attributes before recomposition, RisoDialog restores them.
+        composeRule.runOnIdle {
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            heightMode.value = RisoDialogHeight.Fill
+        }
+        composeRule.runOnIdle {
+            assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, window.attributes.width)
+            assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, window.attributes.height)
+            heightMode.value = RisoDialogHeight.FitContent
+            contentHeight.value = 150.dp
+        }
+        composeRule.runOnIdle { window.sizeLikeADevice() }
+        composeRule.onNodeWithTag("dialog").assertHeightIsEqualTo(150.dp)
+    }
+
+    @Test
     fun backAndOutsideTapsRequestDismissalOnceEach() {
         lateinit var window: Window
         var requests = 0
@@ -476,10 +509,16 @@ class RisoDialogTest {
     // What ViewRootImpl does with a window: measure, take that size unless the window fills the display, measure again.
     private fun Window.sizeLikeADevice() {
         val display = decorView.resources.displayMetrics
-        val width = MeasureSpec.makeMeasureSpec(display.widthPixels, MeasureSpec.EXACTLY)
-        decorView.measure(width, rootMeasureSpec(available = display.heightPixels, requested = attributes.height))
+        decorView.measure(
+            rootMeasureSpec(available = display.widthPixels, requested = attributes.width),
+            rootMeasureSpec(available = display.heightPixels, requested = attributes.height),
+        )
+        val frameWidth = decorView.measuredWidth
         val frameHeight = decorView.measuredHeight
-        decorView.measure(width, rootMeasureSpec(available = frameHeight, requested = attributes.height))
+        decorView.measure(
+            rootMeasureSpec(available = frameWidth, requested = attributes.width),
+            rootMeasureSpec(available = frameHeight, requested = attributes.height),
+        )
         decorView.layout(0, 0, decorView.measuredWidth, decorView.measuredHeight)
     }
 
