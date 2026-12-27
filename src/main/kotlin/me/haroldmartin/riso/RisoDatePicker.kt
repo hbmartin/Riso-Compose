@@ -43,7 +43,8 @@ private const val WEEKS_SHOWN = 6
  * device's language and region. Accessibility services hear each day's full date.
  *
  * To ask for a date, put it in a [RisoPickerDialog]. Keep a draft of the date in the caller and take it over when the
- * user confirms, so that canceling changes nothing. In less height than it needs, it scrolls.
+ * user confirms, so that canceling changes nothing. In less height than it needs, it scrolls. See `TodosExample.kt` in
+ * the showcase module for a complete working date dialog.
  *
  * ```
  * var draft by rememberSaveable { mutableStateOf(dueDate) }

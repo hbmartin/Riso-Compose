@@ -19,8 +19,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -1012,6 +1014,68 @@ class RisoPagedColumnTest {
 
         assertShown(2)
         row(3).assertIsFocused()
+    }
+
+    // P04: turns queued before detach are cleared on detach and never run after reattaching.
+    @Test
+    fun queuedTurnsBeforeDetachNeverRunAfterReattach() {
+        var isShown by mutableStateOf(true)
+        composeRule.setContent { RisoTheme { if (isShown) Rows(heights = List(20) { 50 }, modifier = LIST) } }
+        goForward()
+        assertShown(2)
+        assertEquals(1, turns.size)
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            state.nextPage()
+            state.nextPage()
+            isShown = false
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeByFrame()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        composeRule.runOnIdle { assertNull(state.position) }
+        composeRule.runOnIdle { isShown = true }
+        assertShown(2)
+        composeRule.runOnIdle { assertEquals(listOf(2), turns.map { it.firstIndex }) }
+    }
+
+    // P05: disabling keys between KeyDown and KeyUp still consumes the matching release so it never leaks.
+    @Test
+    fun disablingKeysMidPressStillConsumesRelease() {
+        var isHandlingKeys by mutableStateOf(true)
+        val passed = mutableListOf<Pair<Key, KeyEventType>>()
+        composeRule.setContent {
+            RisoTheme {
+                Box(modifier = Modifier.onKeyEvent { passed += it.key to it.type; false }) {
+                    Rows(heights = List(6) { 60 }, modifier = LIST, keys = isHandlingKeys)
+                }
+            }
+        }
+        requestKeyboardFocus(0)
+
+        composeRule.onNodeWithTag("list").performKeyInput { keyDown(Key.PageDown) }
+        composeRule.runOnIdle {
+            assertEquals(1, state.position?.firstIndex)
+            assertTrue("press should be consumed: $passed", passed.isEmpty())
+            isHandlingKeys = false
+        }
+
+        composeRule.onNodeWithTag("list").performKeyInput { keyUp(Key.PageDown) }
+        composeRule.runOnIdle {
+            assertTrue("release must not leak after keys turned off: $passed", passed.isEmpty())
+        }
+
+        composeRule.onNodeWithTag("list").performKeyInput { pressKey(Key.PageDown) }
+        composeRule.runOnIdle {
+            assertEquals(1, state.position?.firstIndex)
+            assertEquals(
+                listOf(Key.PageDown to KeyEventType.KeyDown, Key.PageDown to KeyEventType.KeyUp),
+                passed,
+            )
+        }
     }
 
     private fun showRows(

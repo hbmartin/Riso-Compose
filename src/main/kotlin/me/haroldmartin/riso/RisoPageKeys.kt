@@ -21,6 +21,10 @@ import androidx.core.view.ViewCompat
  * only the window that has input focus, so for a list inside a dialog, call this inside the dialog. On Android 8.0 and
  * 8.1 the window has to belong to an AndroidX `ComponentActivity`.
  *
+ * Give each physical key press one owner. Because [RisoPageKeys] handles only unhandled events while a focused
+ * [RisoPagedColumn] or scrolling pane has its own key handler, disable both paths together when a search field or
+ * editor owns focus or when a modal dialog is open, and bind both paths to the same active pane in two-pane layouts.
+ *
  * @param pager The state of the list or pane to move.
  * @param enabled Whether the keys turn pages.
  */

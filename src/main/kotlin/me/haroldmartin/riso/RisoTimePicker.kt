@@ -22,15 +22,15 @@ private const val GRID_COLUMNS = 6
  * the time change it by one minute for those in between. There's nothing to drag or scroll through, so setting a time
  * takes two or three redraws.
  *
- * The device's setting decides between 24 hours and 12 with AM and PM. Names and numerals follow its language.
+ * The device's setting decides between 24 hours and 12 with AM and PM unless [is24Hour] overrides it. Period labels,
+ * formatting and numerals follow the device's locale. The caller owns the [time] value (and any separate draft value
+ * inside a [RisoPickerDialog]); [onTimeChange] reports whole minutes without mutating state until the caller passes the
+ * new [LocalTime] back. In less height than it needs, it scrolls.
  *
- * To ask for a time, put it in a [RisoPickerDialog]. Keep a draft of the time in the caller and take it over when the
- * user confirms, so that canceling changes nothing. In less height than it needs, it scrolls.
- *
- * @param time The current time. Its seconds aren't shown.
+ * @param time The caller-owned current time. Its seconds aren't shown.
  * @param onTimeChange Called with the new time, in whole minutes.
  * @param modifier The modifier applied to the picker.
- * @param is24Hour Whether to show 24 hours instead of 12 with AM and PM.
+ * @param is24Hour Whether to show 24 hours instead of 12 with AM and PM. Defaults to the device's 24-hour setting.
  * @param paging How the picker moves by pages when it's taller than the height it's given.
  */
 @Composable

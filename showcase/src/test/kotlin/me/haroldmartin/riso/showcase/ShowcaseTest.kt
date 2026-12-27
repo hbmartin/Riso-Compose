@@ -62,6 +62,7 @@ class ShowcaseTest {
 
         val expectedContent = mapOf(
             Demo.Todos to "You're offline",
+            Demo.Collection to "Search articles",
             Demo.Button to "Choose an action",
             Demo.IconButton to "Unmarked",
             Demo.FloatingActionButton to "Notes added: 0",
@@ -83,6 +84,7 @@ class ShowcaseTest {
             Demo.DatePicker to "No date chosen",
             Demo.TimePicker to "Reminder at 09:30",
             Demo.TextField to "Notebook title",
+            Demo.SearchField to "No search submitted",
             Demo.Stepper to "Copies",
             Demo.ColorChooser to "Choose a color",
             Demo.ListItem to "Choose a row",
@@ -105,6 +107,7 @@ class ShowcaseTest {
             Demo.AdaptivePaneLayout to "Layout mode",
             Demo.Dialog to "Open dialog",
             Demo.PickerDialog to "No paper size selected",
+            Demo.ConfirmationDialog to "Article kept",
             Demo.VerticalScroll to "Choose a chapter",
             Demo.HideSystemBars to "Open with hidden system bars",
         )
@@ -112,7 +115,11 @@ class ShowcaseTest {
 
         Demo.entries.forEach { demo ->
             composeRule.onNodeWithText(demo.title).performScrollTo().performClick()
-            val title = if (demo.isFullScreen) "Todos" else demo.title
+            val title = when (demo) {
+                Demo.Todos -> "Todos"
+                Demo.Collection -> "Articles"
+                else -> demo.title
+            }
             composeRule.onNode(hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
                 .assertIsDisplayed()
             val expected = expectedContent.getValue(demo)

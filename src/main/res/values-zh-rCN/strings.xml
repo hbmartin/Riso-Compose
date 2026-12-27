@@ -29,4 +29,5 @@
     <string name="riso_minute">分钟</string>
     <string name="riso_hour_named">%1$s时</string>
     <string name="riso_minute_named">%1$s分</string>
+    <string name="riso_clear_search">清除搜索</string>
 </resources>

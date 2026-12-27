@@ -10,6 +10,7 @@ internal enum class Demo(
     val isFullScreen: Boolean = false,
 ) {
     Todos("Example: Todos", { onBack -> TodosExample(onClose = onBack) }, isFullScreen = true),
+    Collection("Example: Collection", { onBack -> CollectionExample(onClose = onBack) }, isFullScreen = true),
     Button("RisoButton", { ButtonDemo() }),
     IconButton("RisoIconButton", { IconButtonDemo() }),
     FloatingActionButton("RisoFloatingActionButton", { FloatingActionButtonDemo() }),
@@ -27,6 +28,7 @@ internal enum class Demo(
     SegmentedControl("RisoSegmentedControl", { SegmentedControlDemo() }),
     SelectField("RisoSelectField", { SelectFieldDemo() }),
     TextField("RisoTextField", { TextFieldDemo() }),
+    SearchField("RisoSearchField", { SearchFieldDemo() }),
     SecureTextField("RisoSecureTextField", { SecureTextFieldDemo() }),
     PinField("RisoPinField", { PinFieldDemo() }),
     DatePicker("RisoDatePicker", { DatePickerDemo() }),
@@ -51,6 +53,7 @@ internal enum class Demo(
     LoadingState("RisoLoadingState", { LoadingStateDemo() }),
     Dialog("RisoDialog", { DialogDemo() }),
     PickerDialog("RisoPickerDialog", { PickerDialogDemo() }),
+    ConfirmationDialog("RisoConfirmationDialog", { ConfirmationDialogDemo() }),
     Clickable("risoClickable", { ClickableDemo() }),
     FocusRing("risoFocusRing", { FocusRingDemo() }),
     VerticalScroll("risoVerticalScroll", { VerticalScrollDemo() }),
