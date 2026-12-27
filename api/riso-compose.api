@@ -109,6 +109,10 @@ public final class me/haroldmartin/riso/RisoColors {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class me/haroldmartin/riso/RisoConfirmationDialogKt {
+	public static final fun RisoConfirmationDialog (Ljava/lang/String;Ljava/lang/String;Lme/haroldmartin/riso/RisoPickerAction;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+}
+
 public final class me/haroldmartin/riso/RisoDatePickerKt {
 	public static final fun RisoDatePicker (Ljava/time/LocalDate;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/LocalDate;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
 	public static final fun RisoDatePicker (Ljava/time/LocalDate;Lkotlin/jvm/functions/Function1;Ljava/time/YearMonth;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/LocalDate;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
@@ -433,6 +437,10 @@ public final class me/haroldmartin/riso/RisoScaffoldPagingState {
 	public fun <init> ()V
 	public final fun getPrimary ()Lme/haroldmartin/riso/RisoPageState;
 	public final fun getSecondary ()Lme/haroldmartin/riso/RisoPageState;
+}
+
+public final class me/haroldmartin/riso/RisoSearchFieldKt {
+	public static final fun RisoSearchField (Landroidx/compose/foundation/text/input/TextFieldState;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLjava/lang/String;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoSecureTextFieldKt {

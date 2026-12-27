@@ -29,4 +29,5 @@
     <string name="riso_minute">Minute</string>
     <string name="riso_hour_named">Heure %1$s</string>
     <string name="riso_minute_named">Minute %1$s</string>
+    <string name="riso_clear_search">Effacer la recherche</string>
 </resources>
