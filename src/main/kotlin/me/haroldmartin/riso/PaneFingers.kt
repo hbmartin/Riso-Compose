@@ -66,7 +66,7 @@ internal class PaneFingers {
         if (predecessor != null && finger.isHorizontal != true) {
             finger.takeOver(predecessor)
             liftedFingers -= predecessor
-            dropHeirs()
+            dropHeirsOf(predecessor)
         }
     }
 
@@ -82,7 +82,7 @@ internal class PaneFingers {
             ?: cancelledFinger().takeIf { isHorizontal == null }
             ?: return null
         val ended = EndedDrag(hasMovedPane = finger.hasMovedPane, isHorizontal = finger.isHorizontal ?: isHorizontal)
-        if (finger.isHolding) dropHeirs()
+        if (finger.isHolding) dropHeirsOf(finger)
         liftedFingers -= finger
         waitingMoves.removeAll { it.finger === finger }
         finger.letGo()
@@ -106,8 +106,9 @@ internal class PaneFingers {
     private fun cancelledFinger(): Finger? =
         pressed.firstOrNull { it.isHolding || it.inheritsFrom != null } ?: pressed.firstOrNull { it.isScrolling }
 
-    private fun dropHeirs() {
-        pressed.forEach { it.inheritsFrom = null }
+    // Another scrollable's drag may be waiting to be taken over too.
+    private fun dropHeirsOf(finger: Finger) {
+        pressed.filter { it.inheritsFrom === finger }.forEach { it.inheritsFrom = null }
     }
 
     private fun findMove(delta: Offset): FingerMove? {

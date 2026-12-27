@@ -133,6 +133,32 @@ class RisoPaneGestureTest {
         assertMoveTurnsThePage()
     }
 
+    // Compose hands a lifted finger's drag to a finger resting on the same list.
+    @Test
+    fun twoHandedOverDragsHoldThePaneUntilBothEnd() {
+        val fingers = pullBothLists()
+        scaffold.performTouchInput {
+            down(pointerId = 3, position = fingers.first() + Offset(60f, 0f))
+            down(pointerId = 4, position = fingers.last() + Offset(60f, 0f))
+            advanceEventTime(500)
+            up(pointerId = 1)
+            up(pointerId = 2)
+        }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput {
+            moveBy(pointerId = 3, delta = Offset(0f, 10f), delayMillis = 100)
+            advanceEventTime(500)
+            up(pointerId = 3)
+        }
+
+        assertMoveIsRefused()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 4)
+        }
+        assertMoveTurnsThePage()
+    }
+
     // The flick is over before Compose scrolls anything, so only the thumb is still down by then.
     @Test
     fun aThumbThatShiftsDuringAFlickDoesNotHoldThePane() {
@@ -248,6 +274,24 @@ class RisoPaneGestureTest {
     @Test
     fun aMoveIsRefusedWhenTheNewerOfTwoGlidesStopsWhileTheOtherMovesThePane() {
         assertMoveWaitsForTheGlideThatMovesThePane(isPaneMovedByOlder = true)
+    }
+
+    // The first finger drags the first list and the second finger the second one, and both pull the pane along.
+    private fun pullBothLists(): List<Offset> {
+        showLists()
+        val fingers = listOf(positionIn("first", y = 10.dp), positionIn("second", y = 10.dp))
+        scaffold.performTouchInput {
+            fingers.forEachIndexed { index, position -> down(pointerId = index + 1, position = position) }
+            repeat(3) { step ->
+                fingers.forEachIndexed { index, position ->
+                    val distance = Offset(0f, (step + 1) * (24f - index * 4))
+                    updatePointerTo(pointerId = index + 1, position = position + distance)
+                }
+                move(delayMillis = 100)
+            }
+        }
+        composeRule.waitForIdle()
+        return listOf(positionIn("first", y = 50.dp), positionIn("second", y = 50.dp))
     }
 
     // The first list's glide stops inside the list while the second one is still pulling the pane along.
