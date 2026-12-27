@@ -31,11 +31,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollConnection {
     private var isTouched by mutableStateOf(false)
     private var flings by mutableIntStateOf(0)
+    private var isPressed = false
     private var hasDragged = false
     private var flungTo: PanePlace? = null
     private val activeFlings = mutableListOf<ActiveFling>()
 
     val isActive: Boolean get() = isTouched || flings > 0
+    val isDragging: Boolean get() = isPressed && hasDragged
+    val hasCompletedDrag: Boolean get() = hasDragged && !isPressed && flings == 0
 
     // The vertical drag that ran since the last call, if one did.
     fun consume(): Drag? {
@@ -74,8 +77,9 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
         try {
             awaitPointerEventScope {
                 while (true) {
-                    val isPressed = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
-                    if (isPressed) {
+                    val isDown = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                    isPressed = isDown
+                    if (isDown) {
                         release?.cancel()
                         isTouched = true
                     } else if (isTouched && release?.isActive != true) {
@@ -88,6 +92,7 @@ internal class PaneGesture(private val place: () -> PanePlace) : NestedScrollCon
                 }
             }
         } finally {
+            isPressed = false
             isTouched = false
         }
     }

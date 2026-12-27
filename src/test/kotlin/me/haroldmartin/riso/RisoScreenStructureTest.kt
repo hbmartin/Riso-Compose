@@ -272,6 +272,98 @@ class RisoScreenStructureTest {
         }
     }
 
+    // Empty text must not add a phantom gap before actions or disagree with maxIntrinsicWidth.
+    @Test
+    fun anEmptyTextBarMatchesItsMaxIntrinsicWidth() {
+        var hasStart by mutableStateOf(false)
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.requiredSize(width = 240.dp, height = 200.dp)) {
+                    for (tag in listOf("bar", "intrinsic")) {
+                        BarLayout(
+                            start = {
+                                if (hasStart) Spacer(modifier = Modifier.requiredSize(16.dp))
+                            },
+                            text = { Text("") },
+                            actions = { Spacer(modifier = Modifier.requiredSize(width = 40.dp, height = 24.dp)) },
+                            modifier = (if (tag == "intrinsic") Modifier.width(IntrinsicSize.Max) else Modifier)
+                                .testTag(tag),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (withStart in listOf(false, true)) {
+            hasStart = withStart
+            composeRule.waitForIdle()
+            val bar = composeRule.onNodeWithTag("bar").getUnclippedBoundsInRoot()
+            val intrinsic = composeRule.onNodeWithTag("intrinsic").getUnclippedBoundsInRoot()
+            assertEquals("hasStart=$withStart", intrinsic.width.value, bar.width.value, 0.5f)
+            if (!withStart) assertEquals(40f, bar.width.value, 0.5f)
+        }
+    }
+
+    // Min intrinsic width and bounded-height wrapped actions must also stay inside the bar under large negative gaps.
+    @Test
+    fun aNegativeGapKeepsMinIntrinsicWidthAndBoundedWrappedActionsInBounds() {
+        composeRule.setContent {
+            RisoTheme(spacing = RisoSpacing(small = (-60).dp)) {
+                Column(modifier = Modifier.requiredSize(width = 240.dp, height = 480.dp)) {
+                    BarLayout(
+                        start = {
+                            Spacer(modifier = Modifier.requiredSize(width = 48.dp, height = 16.dp).testTag("min start"))
+                        },
+                        text = { Text("To", modifier = Modifier.testTag("min text")) },
+                        actions = {},
+                        modifier = Modifier.width(IntrinsicSize.Min).testTag("min"),
+                    )
+                    BarLayout(
+                        start = {
+                            Spacer(
+                                modifier = Modifier
+                                    .requiredSize(width = 16.dp, height = 16.dp)
+                                    .testTag("bounded start"),
+                            )
+                        },
+                        text = {
+                            Text(
+                                "Everything we still need before the long weekend",
+                                modifier = Modifier.testTag("bounded text"),
+                            )
+                        },
+                        actions = {
+                            Spacer(
+                                modifier = Modifier
+                                    .requiredSize(width = 230.dp, height = 24.dp)
+                                    .testTag("bounded actions"),
+                            )
+                        },
+                        modifier = Modifier.requiredSize(width = 240.dp, height = 48.dp).testTag("bounded"),
+                    )
+                }
+            }
+        }
+
+        val minBar = composeRule.onNodeWithTag("min").getUnclippedBoundsInRoot()
+        assertEquals(48f, minBar.width.value, 0.5f)
+        for (part in listOf("min start", "min text")) {
+            val bounds = composeRule.onNodeWithTag(part).getUnclippedBoundsInRoot()
+            assertTrue(
+                "$part $bounds in $minBar",
+                bounds.left >= minBar.left - 0.5.dp && bounds.right <= minBar.right + 0.5.dp,
+            )
+        }
+
+        val bounded = composeRule.onNodeWithTag("bounded").getUnclippedBoundsInRoot()
+        for (part in listOf("bounded start", "bounded text", "bounded actions")) {
+            val bounds = composeRule.onNodeWithTag(part).getUnclippedBoundsInRoot()
+            val message = "$part $bounds in $bounded"
+            assertTrue(message, bounds.left >= bounded.left - 0.5.dp && bounds.right <= bounded.right + 0.5.dp)
+            assertTrue(message, bounds.top >= bounded.top - 0.5.dp && bounds.bottom <= bounded.bottom + 0.5.dp)
+        }
+    }
+
     @Test
     fun wrappedBarIntrinsicHeightSkipsGapForZeroHeightLine() {
         composeRule.setContent {
