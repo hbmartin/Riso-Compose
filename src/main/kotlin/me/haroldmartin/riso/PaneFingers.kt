@@ -36,9 +36,15 @@ internal class PaneFingers {
     }
 
     fun liftAllBut(ids: List<PointerId>) {
-        for (id in pressedById.keys - ids.toSet()) {
-            val finger = pressedById.remove(id) ?: continue
-            finger.inheritsFrom?.let(finger::takeOver)
+        val lifted = (pressedById.keys - ids.toSet()).mapNotNull(pressedById::remove)
+        for (finger in lifted) {
+            val predecessor = finger.inheritsFrom
+            if (predecessor != null) {
+                finger.takeOver(predecessor)
+                liftedFingers -= predecessor
+                dropHeirsOf(predecessor)
+                lifted.filter { it.inheritsFrom === predecessor }.forEach { it.inheritsFrom = null }
+            }
             if (finger.isScrolling || waitingMoves.any { it.finger === finger }) liftedFingers += finger
             // Until a fling shows that the drag ended, it may have passed to another finger.
             if (finger.isHolding) pressed.filter { it.canTakeOver(finger) }.forEach { it.inheritsFrom = finger }
@@ -58,15 +64,19 @@ internal class PaneFingers {
     fun scroll(scroll: PaneScroll) {
         val move = findMove(scroll.delta) ?: return
         val finger = move.finger
-        val upToMove = waitingMoves.take(waitingMoves.indexOf(move) + 1)
-        waitingMoves.removeAll { it.finger === finger && it in upToMove }
+        waitingMoves.subList(fromIndex = 0, toIndex = waitingMoves.indexOf(move) + 1)
+            .removeAll { it.finger === finger }
         lastScrolled = finger
         finger.follow(scroll = scroll, isConsuming = move.isConsumed)
         val predecessor = finger.inheritsFrom
-        if (predecessor != null && finger.isHorizontal != true) {
-            finger.takeOver(predecessor)
-            liftedFingers -= predecessor
-            dropHeirsOf(predecessor)
+        if (predecessor != null) {
+            if (finger.isHorizontal == true) {
+                finger.inheritsFrom = null
+            } else {
+                finger.takeOver(predecessor)
+                liftedFingers -= predecessor
+                dropHeirsOf(predecessor)
+            }
         }
     }
 
@@ -103,8 +113,11 @@ internal class PaneFingers {
         lastScrolled = null
     }
 
-    private fun cancelledFinger(): Finger? =
-        pressed.firstOrNull { it.isHolding || it.inheritsFrom != null } ?: pressed.firstOrNull { it.isScrolling }
+    // When another scrollable cancels while one finger still holds the pane, don't drop the pane's hold.
+    private fun cancelledFinger(): Finger? {
+        val active = pressed.filter { it.isScrolling || it.inheritsFrom != null }
+        return active.singleOrNull() ?: active.firstOrNull { it.isScrolling && !it.isHolding }
+    }
 
     // Another scrollable's drag may be waiting to be taken over too.
     private fun dropHeirsOf(finger: Finger) {

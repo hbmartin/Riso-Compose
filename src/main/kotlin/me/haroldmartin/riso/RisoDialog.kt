@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
@@ -56,6 +57,13 @@ public fun RisoDialog(
             window?.setWindowAnimations(0)
             window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             onDispose {}
+        }
+        SideEffect {
+            val attrs = window?.attributes
+            val match = ViewGroup.LayoutParams.MATCH_PARENT
+            if (attrs != null && (attrs.width != match || attrs.height != match)) {
+                window.setLayout(match, match)
+            }
         }
         // The surface is the dialog's only content, so the window around it counts as outside the dialog.
         val layout = RisoTheme.layout

@@ -8,6 +8,7 @@ import android.view.Window
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -412,6 +413,26 @@ class RisoConfirmationDialogTest {
         message.requestFocus().assertIsFocused()
         assertEquals("the ring", Color.Black, pixel(x = text.left - 2.dp, y = text.top + 24.dp))
         assertEquals("text after focus", text, composeRule.onNodeWithText("This clears", substring = true).getUnclippedBoundsInRoot())
+    }
+
+    @Test
+    fun messageExtendByDoesNotOverflowConstraintsAtMaximumWidth() {
+        composeRule.setContent {
+            RisoTheme {
+                val maxDp = with(LocalDensity.current) { MAX_CONSTRAINTS_DIMENSION.toDp() }
+                Column(modifier = Modifier.width(maxDp).height(IntrinsicSize.Max)) {
+                    ConfirmationDialogContent(
+                        title = "Remove archive?",
+                        message = "This clears offline chapters and notes.",
+                        confirm = RisoPickerAction(label = "Remove", onClick = {}),
+                        dismissLabel = "Keep",
+                        onDismissRequest = {},
+                        isWindowBehaviorEnabled = false,
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("Remove archive?").assertExists()
     }
 
     private fun pixel(x: Dp, y: Dp): Color {

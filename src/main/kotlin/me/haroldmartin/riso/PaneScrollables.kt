@@ -35,11 +35,11 @@ private class PaneScrollablesNode(gesture: PaneGesture) :
     }
 
     override fun onDetach() {
-        gesture.scrollables = null
+        if (gesture.scrollables === this) gesture.scrollables = null
     }
 
     override fun scrollablesAt(position: Offset): Set<DelegatableNode>? {
-        val pane = requireLayoutCoordinates().parentCoordinates
+        val pane = if (isAttached) requireLayoutCoordinates().parentCoordinates else null
         if (nestedScrollKey == null || pane == null) return null
         return buildSet {
             traverseDescendants(nestedScrollKey) { node ->
@@ -54,7 +54,7 @@ private class PaneScrollablesNode(gesture: PaneGesture) :
         override fun create(): PaneScrollablesNode = PaneScrollablesNode(gesture)
 
         override fun update(node: PaneScrollablesNode) {
-            node.gesture.scrollables = null
+            if (node.gesture.scrollables === node) node.gesture.scrollables = null
             node.gesture = gesture
             gesture.scrollables = node
         }

@@ -127,6 +127,34 @@ class CollectionScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun pageKeysTurnTheListPagesAfterFilteringOrClearingSearchBesideAnOpenArticle() {
+        openCollection()
+        composeRule.onAllNodes(isRow).onFirst().performClick()
+        // Focus the reader so pagingTarget starts on Secondary, then switch filter to Unread.
+        composeRule.onNode(hasText("Unread") and isSelectable()).performClick()
+
+        val (filteredList, readerBefore) = shownPositions()
+        pressPageDown()
+        assertNotEquals("filtered results", filteredList, shownPositions().first())
+        assertEquals("article stays put", readerBefore, shownPositions().last())
+
+        // Re-focus the article, type in search, then click Clear search -> page keys target the list again.
+        composeRule.onNode(hasText("All") and isSelectable()).performClick()
+        composeRule.onAllNodes(isRow).onFirst().performClick()
+        searchField.performClick()
+        searchField.performTextInput("e")
+        searchField.performImeAction()
+        composeRule.onAllNodes(isRow).onFirst().performClick()
+        composeRule.onNodeWithContentDescription("Clear search").performClick()
+
+        val (clearedList, readerAfter) = shownPositions()
+        pressPageDown()
+        assertNotEquals("cleared results", clearedList, shownPositions().first())
+        assertEquals("article stays put after clear", readerAfter, shownPositions().last())
+    }
+
+    @Test
     fun undoKeepsWhatChangedAfterTheRemoval() {
         val viewModel = CollectionViewModel()
         val ids = viewModel.uiState.articles.map { it.id }
@@ -149,14 +177,23 @@ class CollectionScreenTest {
     @Test
     fun undoRestoresTheLastArticleAtTheEndAndNeverRepeatsAnArticle() {
         val viewModel = CollectionViewModel()
-        val ids = viewModel.uiState.articles.map { it.id }
+        val articles = viewModel.uiState.articles
+        val ids = articles.map { it.id }
 
         viewModel.setPendingRemoval(ids.last())
         viewModel.confirmRemove(ids.last())
         viewModel.resolveUndo(isApply = true)
         assertEquals(ids, viewModel.uiState.articles.map { it.id })
 
-        // Loading brings all the articles back, so there's nothing left to undo.
+        // Restoring an undo whose article is already present must not duplicate it.
+        val duplicateUndo = ArticleUndo(
+            message = "Article removed",
+            article = articles.first(),
+            followingIds = ids.drop(1),
+        )
+        assertEquals(ids, articles.restore(duplicateUndo).map { it.id })
+
+        // Loading clears undo and brings all articles back cleanly.
         viewModel.setPendingRemoval(ids.first())
         viewModel.confirmRemove(ids.first())
         repeat(2) { viewModel.applyLabAction(CollectionLabAction.ToggleLoading) }
@@ -204,9 +241,26 @@ class CollectionScreenTest {
         composeRule.onNode(isDialog()).assertDoesNotExist()
         composeRule.onNodeWithText("Field Guide to E-Ink Page Turns").assertIsDisplayed()
 
+        // Typing a query in the dialog and tapping Done also applies it.
         composeRule.onNodeWithText("Search and filters").performClick()
+        composeRule.onNodeWithContentDescription("Clear search").performClick()
+        searchField.performTextInput("Long Passage")
         composeRule.onNodeWithText("Done").performClick()
         composeRule.onNode(isDialog()).assertDoesNotExist()
+        composeRule.onNodeWithText("Long Passage Without Artificial Breaks").assertIsDisplayed()
+    }
+
+    @Test
+    fun controlsDialogClosesWhenWindowGrowsTallEnoughForInlineControls() {
+        var size by mutableStateOf(DpSize(width = 400.dp, height = 200.dp))
+        showScreen(size = { size })
+
+        composeRule.onNodeWithText("Search and filters").performClick()
+        composeRule.onNode(isDialog()).assertIsDisplayed()
+
+        composeRule.runOnIdle { size = DpSize(width = 400.dp, height = 500.dp) }
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        composeRule.onNode(hasText("Saved") and isSelectable()).assertIsDisplayed()
     }
 
     private fun nextFrame() {
