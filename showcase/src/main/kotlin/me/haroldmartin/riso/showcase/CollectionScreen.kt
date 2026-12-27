@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -122,6 +123,12 @@ internal fun CollectionScreen(
     var isSecondaryAttached by remember { mutableStateOf(false) }
     var pagingTarget by rememberSaveable { mutableStateOf(RisoPane.Primary) }
     val focusManager = LocalFocusManager.current
+    val isControlsDialogVisible = isControlsDialogOpen && isPrimaryAttached
+    // The controls dialog doesn't outlast its pane. The pane can't close the dialog when it's disposed of, because a
+    // configuration change also disposes of it, after the dialog's state was saved.
+    if (isControlsDialogOpen && isSecondaryAttached && !isPrimaryAttached) {
+        SideEffect { isControlsDialogOpen = false }
+    }
     val selectedId = selectedArticle?.id
     DisposableEffect(selectedId) {
         pagingTarget = if (selectedId != null) RisoPane.Secondary else RisoPane.Primary
@@ -133,7 +140,7 @@ internal fun CollectionScreen(
         isSecondaryAttached = isSecondaryAttached,
         pagingTarget = pagingTarget,
         isEditing = isEditing,
-        isDialogVisible = pendingRemoval != null || isControlsDialogOpen,
+        isDialogVisible = pendingRemoval != null || isControlsDialogVisible,
         isHardwarePagingEnabled = state.isHardwarePagingEnabled,
     )
     // One fallback registration above the pane branches keeps each physical key press owned by a single pager.
@@ -161,7 +168,6 @@ internal fun CollectionScreen(
                 onDispose {
                     isPrimaryAttached = false
                     isEditing = false
-                    isControlsDialogOpen = false
                 }
             }
             CollectionPrimaryPane(
