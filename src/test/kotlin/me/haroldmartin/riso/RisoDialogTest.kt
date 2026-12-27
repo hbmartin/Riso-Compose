@@ -3,6 +3,8 @@ package me.haroldmartin.riso
 import android.app.Dialog
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import android.view.Window
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
@@ -360,6 +362,54 @@ class RisoDialogTest {
         composeRule.onNodeWithText("Entry 19").performScrollTo().assertIsDisplayed()
     }
 
+    // A device measures the window's content twice: with the room the window can take, then with the size it got.
+    @Test
+    fun dialogKeepsItsContentHeightWhenItsWindowIsSized() {
+        lateinit var window: Window
+        val contentHeight = mutableStateOf(120.dp)
+        composeRule.setContent {
+            RisoTheme {
+                RisoDialog(onDismissRequest = {}, modifier = Modifier.testTag("dialog")) {
+                    window = (LocalView.current.parent as DialogWindowProvider).window
+                    Box(Modifier.height(contentHeight.value))
+                }
+            }
+        }
+
+        for (height in listOf(120.dp, 200.dp, 90.dp)) {
+            composeRule.runOnIdle { contentHeight.value = height }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle { window.sizeLikeADevice() }
+            composeRule.onNodeWithTag("dialog").assertHeightIsEqualTo(height)
+        }
+    }
+
+    // A window that changes size also moves, since it's centered, and Android animates the move.
+    @Test
+    fun dialogWindowKeepsItsSizeWhenItsContentChangesHeight() {
+        lateinit var window: Window
+        val contentHeight = mutableStateOf(120.dp)
+        composeRule.setContent {
+            RisoTheme {
+                RisoDialog(onDismissRequest = {}, modifier = Modifier.testTag("dialog")) {
+                    window = (LocalView.current.parent as DialogWindowProvider).window
+                    Box(Modifier.height(contentHeight.value))
+                }
+            }
+        }
+
+        val heights = listOf(120.dp, 200.dp, 90.dp).map { height ->
+            composeRule.runOnIdle { contentHeight.value = height }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                window.sizeLikeADevice()
+                window.decorView.height
+            }
+        }
+
+        assertEquals("the window's heights", 1, heights.toSet().size)
+    }
+
     @Test
     fun backAndOutsideTapsRequestDismissalOnceEach() {
         lateinit var window: Window
@@ -375,8 +425,8 @@ class RisoDialogTest {
         composeRule.runOnIdle {
             window.tap(window.decorView.width / 2f, window.decorView.height / 2f)
             assertEquals(0, requests)
-            // Above the wrapped dialog window, inside the dialog's horizontal span.
-            window.tap(window.decorView.width / 2f, -2f)
+            // Above the surface, inside its horizontal span.
+            window.tap(window.decorView.width / 2f, 2f)
             assertEquals(1, requests)
             window.tap(2f, 2f)
             assertEquals(2, requests)
@@ -421,6 +471,22 @@ class RisoDialogTest {
         assertEquals(footer, composeRule.onNodeWithText("Finish").getBoundsInRoot())
         composeRule.onNodeWithText("Finish").performClick()
         composeRule.runOnIdle { assertTrue(clicked) }
+    }
+
+    // What ViewRootImpl does with a window: measure, take that size unless the window fills the display, measure again.
+    private fun Window.sizeLikeADevice() {
+        val display = decorView.resources.displayMetrics
+        val width = MeasureSpec.makeMeasureSpec(display.widthPixels, MeasureSpec.EXACTLY)
+        decorView.measure(width, rootMeasureSpec(available = display.heightPixels, requested = attributes.height))
+        val frameHeight = decorView.measuredHeight
+        decorView.measure(width, rootMeasureSpec(available = frameHeight, requested = attributes.height))
+        decorView.layout(0, 0, decorView.measuredWidth, decorView.measuredHeight)
+    }
+
+    private fun rootMeasureSpec(available: Int, requested: Int): Int = when (requested) {
+        ViewGroup.LayoutParams.MATCH_PARENT -> MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY)
+        ViewGroup.LayoutParams.WRAP_CONTENT -> MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST)
+        else -> MeasureSpec.makeMeasureSpec(requested, MeasureSpec.EXACTLY)
     }
 
     // Sends a whole tap through the dialog, as the platform delivers it, so the dialog's outside-tap handling runs.
