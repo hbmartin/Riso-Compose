@@ -52,6 +52,7 @@ internal fun observeScaffoldPaging(
 // Where a pane is, and the sizes that decide its pages.
 internal data class PanePlace(val offset: Int, val size: PaneSize) {
     val page: RisoPageInfo? get() = size.pageAt(offset)
+    val isSnapped: Boolean get() = page != null && offset == size.snap(offset)
 }
 
 // How far the content scrolls, how much of it shows, and what the overlap between two pages takes from that.
@@ -76,7 +77,7 @@ internal class ScaffoldPageObservation(
     private val isSnapping: () -> Boolean,
     private val onPageTurn: (RisoPageTurn) -> Unit,
 ) {
-    val gesture = PaneGesture(place = ::place)
+    val gesture = PaneGesture(place = ::place, isSnapping = isSnapping)
 
     @Suppress("AvoidVarsExceptWithDelegate")
     private var settled: PanePlace? = null

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -661,14 +662,14 @@ class RisoScaffoldPageStateTest {
         }
     }
 
-    // Stopping a nested fling that followed a pane spill cancels onPostFling, so a move under that finger must still
-    // settle the drag's turn first.
+    // On a non-snapping pane, stopping a nested fling that followed a pane spill leaves the pane where it stopped,
+    // so a move under that finger settles the drag's turn first.
     @Test
     fun aMoveUnderAFingerThatStoppedANestedFlingAfterPaneSpillKeepsBothTurns() {
         composeRule.setContent {
             Scaffold(
                 modifier = Modifier.size(width = 300.dp, height = 400.dp),
-                paging = RisoPaging(overlap = 0.dp),
+                paging = RisoPaging(overlap = 0.dp, snap = false),
                 pageButtons = false,
             ) {
                 Column {
@@ -720,6 +721,60 @@ class RisoScaffoldPageStateTest {
         scaffold.performTouchInput { up() }
 
         composeRule.runOnIdle { assertEquals(2, turns.size) }
+    }
+
+    // On a snapping pane, stopping a nested fling before the pane snaps leaves it unsnapped, so a page move must not
+    // settle that intermediate offset and report two false turns.
+    @Test
+    fun aMoveUnderAFingerThatStoppedANestedFlingOnASnappingPaneReportsNoFalseTurns() {
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = 400.dp),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(400.dp))
+                    Column(
+                        modifier = Modifier
+                            .testTag("nested")
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(4000.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+        val nested = composeRule.onNodeWithTag("nested")
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            nested.performTouchInput {
+                down(center)
+                repeat(3) { moveBy(Offset(0f, 15f), delayMillis = 100) }
+                repeat(4) { moveBy(Offset(0f, -30f), delayMillis = 10) }
+                up()
+            }
+            repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+            nested.performTouchInput { down(center) }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+        nested.performTouchInput { up() }
     }
 
     // A resting thumb that shifts slightly in the same move event as a dragging finger must not keep holding the pane
@@ -1015,6 +1070,498 @@ class RisoScaffoldPageStateTest {
             assertEquals(2, state.primary.page?.number)
             assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage })
         }
+    }
+
+    // Moving a mouse over a pane with two fingers resting on it cancels touch without sending release events for
+    // every pointer, so it must not leave the pane permanently touched and freeze page reporting.
+    @Test
+    fun aMouseHoverWithTwoFingersRestingDoesNotFreezePaging() {
+        showScaffold(modifier = Modifier.size(width = 300.dp, height = 400.dp), hasSecondary = false)
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+
+        scaffold.performTouchInput {
+            down(pointerId = 0, position = Offset(x = 80f, y = 120f))
+            down(pointerId = 1, position = Offset(x = 200f, y = 120f))
+        }
+        scaffold.performMouseInput {
+            enter(Offset(x = 10f, y = 10f))
+            moveTo(center)
+        }
+        composeRule.onNode(hasScrollAction())
+            .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> assertTrue(scroll(0f, 400f)) }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
+    // On a non-snapping pane, page moves must interrupt a running glide instead of doing nothing while it coasts.
+    @Test
+    fun aMoveWhileANonSnappingPaneIsGlidingTurnsThePage() {
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = 400.dp),
+                paging = RisoPaging(snap = false),
+                pageButtons = false,
+            )
+        }
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+        composeRule.runOnIdle {
+            assertEquals(1, state.primary.page?.number)
+            turns.clear()
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            scaffold.performTouchInput {
+                down(Offset(x = centerX, y = 320f))
+                repeat(5) { moveBy(Offset(0f, -50f), delayMillis = 10) }
+                up()
+            }
+            repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+            assertEquals("must still be gliding before the page move", emptyList<RisoPageTurn>(), turns)
+            state.primary.nextPage()
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("expected the move to interrupt the glide and report a turn", turns.isNotEmpty())
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    // A page key arriving right as a one-move nested drag lifts must be refused until the fling snaps the pane.
+    @Test
+    fun aMoveBetweenAOneMoveNestedDragLiftAndItsFlingReportsNoTurn() {
+        showNestedScroll(
+            modifier = Modifier.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                        if (event.type == PointerEventType.Release) state.primary.nextPage()
+                    }
+                }
+            },
+        )
+
+        for (pauseMillis in listOf(500L, 0L)) {
+            composeRule.onNodeWithTag("nested").performTouchInput {
+                down(Offset(x = centerX, y = 10f))
+                moveBy(Offset(0f, 45f), delayMillis = 100)
+                if (pauseMillis > 0L) advanceEventTime(pauseMillis)
+                up()
+            }
+
+            composeRule.runOnIdle {
+                assertEquals("pause=$pauseMillis", 2, state.primary.page?.number)
+                assertEquals("pause=$pauseMillis", emptyList<RisoPageTurn>(), turns)
+            }
+        }
+    }
+
+    // When a pane drag passes to a second finger on the same scrollable, a page key must still be refused mid-drag.
+    @Test
+    fun aMoveRefusedWhenADragPassesToASecondFinger() {
+        showNestedScroll()
+        val nested = composeRule.onNodeWithTag("nested")
+
+        nested.performTouchInput {
+            down(pointerId = 1, position = Offset(x = centerX - 20f, y = 20f))
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 15f), delayMillis = 100) }
+            down(pointerId = 2, position = Offset(x = centerX + 20f, y = 20f))
+            up(pointerId = 1)
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+        nested.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+    }
+
+    // Cancelling a drag while the finger stays pressed ends the drag, so page keys must work without waiting for lift.
+    @Test
+    fun aMoveAfterADragCancelledWithTheFingerStillDownTurnsThePage() {
+        var shouldConsume by mutableStateOf(false)
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = 400.dp),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            ) {
+                Column(
+                    modifier = Modifier.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (shouldConsume) event.changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+                ) {
+                    Spacer(modifier = Modifier.height(400.dp))
+                    Column(
+                        modifier = Modifier
+                            .testTag("nested")
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+        val nested = composeRule.onNodeWithTag("nested")
+
+        nested.performTouchInput {
+            down(topCenter)
+            repeat(3) { moveBy(Offset(0f, 15f), delayMillis = 100) }
+        }
+        composeRule.runOnIdle { shouldConsume = true }
+        nested.performTouchInput { moveBy(Offset(0f, 15f), delayMillis = 100) }
+        composeRule.runOnIdle { state.primary.nextPage() }
+
+        composeRule.runOnIdle {
+            assertEquals(3, state.primary.page?.number)
+            assertEquals(listOf(2 to 3), turns.map { it.previousPage to it.currentPage })
+        }
+        nested.performTouchInput { up() }
+    }
+
+    // A tiny pull against the pane's edge that never moves the pane must not make the list's whole fling block moves.
+    @Test
+    fun aMoveDuringAListFlingAfterATinyBoundaryPullTurnsThePage() {
+        lateinit var nestedScroll: ScrollState
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = 400.dp),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            ) {
+                Column {
+                    nestedScroll = rememberScrollState()
+                    Column(
+                        modifier = Modifier
+                            .testTag("nested")
+                            .fillMaxWidth()
+                            .height(250.dp)
+                            .verticalScroll(nestedScroll),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(4000.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, state.primary.page?.number)
+            turns.clear()
+        }
+        val nested = composeRule.onNodeWithTag("nested")
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            nested.performTouchInput {
+                down(center)
+                repeat(3) { moveBy(Offset(0f, 10f), delayMillis = 100) }
+                repeat(4) { moveBy(Offset(0f, -40f), delayMillis = 10) }
+                up()
+            }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("nested fling must be active", nestedScroll.isScrollInProgress)
+            state.primary.nextPage()
+            composeRule.mainClock.advanceTimeByFrame()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(1 to 2), turns.map { it.previousPage to it.currentPage })
+        }
+    }
+
+    // After flinging two lists in a row, page moves must work once the first list's pane spill finishes, even while the
+    // second list keeps flinging inside itself.
+    @Test
+    fun aMoveAfterTheFirstOfTwoListFlingsSpillsIntoThePaneTurnsThePage() {
+        lateinit var firstScroll: ScrollState
+        lateinit var secondScroll: ScrollState
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = 400.dp),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(336.dp))
+                    firstScroll = rememberScrollState(initial = 150)
+                    Column(
+                        modifier = Modifier
+                            .testTag("first")
+                            .fillMaxWidth()
+                            .height(140.dp)
+                            .verticalScroll(firstScroll),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
+                    }
+                    secondScroll = rememberScrollState()
+                    Column(
+                        modifier = Modifier
+                            .testTag("second")
+                            .fillMaxWidth()
+                            .height(140.dp)
+                            .verticalScroll(secondScroll),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(6000.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("first").performTouchInput {
+                down(Offset(x = centerX, y = 20f))
+                repeat(4) { moveBy(Offset(0f, 20f), delayMillis = 10) }
+                up()
+            }
+            composeRule.onNodeWithTag("second").performTouchInput {
+                down(Offset(x = centerX, y = 120f))
+                repeat(5) { moveBy(Offset(0f, -20f), delayMillis = 10) }
+                up()
+            }
+            var frames = 0
+            while (firstScroll.isScrollInProgress && frames < 120) {
+                composeRule.mainClock.advanceTimeByFrame()
+                frames++
+            }
+            assertTrue("first fling must have finished", !firstScroll.isScrollInProgress)
+            assertTrue("second fling must still be active", secondScroll.isScrollInProgress)
+            state.primary.nextPage()
+            composeRule.mainClock.advanceTimeByFrame()
+            assertTrue("page move must not wait for the second list's fling", turns.isNotEmpty())
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    // A slanted pane drag must not be credited to another finger moving straight vertically in an inner list.
+    @Test
+    fun aMoveRefusedDuringASlantedPaneDragWhenAnotherVerticalFingerLifts() {
+        showTwoVerticalLists(secondInitial = 0)
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+        val scaffoldBounds = scaffold.getUnclippedBoundsInRoot()
+        val firstBounds = composeRule.onNodeWithTag("first").getUnclippedBoundsInRoot()
+        val secondBounds = composeRule.onNodeWithTag("second").getUnclippedBoundsInRoot()
+
+        scaffold.performTouchInput {
+            val firstStart = Offset(x = 40f, y = (firstBounds.top - scaffoldBounds.top + 10.dp).toPx())
+            val secondStart = Offset(x = centerX, y = (secondBounds.top - scaffoldBounds.top + 80.dp).toPx())
+            down(pointerId = 1, position = firstStart)
+            down(pointerId = 2, position = secondStart)
+            updatePointerTo(pointerId = 1, position = firstStart + Offset(40f, 25f))
+            updatePointerTo(pointerId = 2, position = secondStart + Offset(0f, -25f))
+            move(delayMillis = 100)
+            updatePointerTo(pointerId = 1, position = firstStart + Offset(80f, 50f))
+            updatePointerTo(pointerId = 2, position = secondStart + Offset(0f, -50f))
+            move(delayMillis = 100)
+        }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput { up(pointerId = 2) }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+    }
+
+    // When two vertical lists drag in the same direction and only one spills into the pane, lifting that finger must
+    // release the pane even while the second finger keeps holding its own list.
+    @Test
+    fun aMoveAfterAPaneDragEndsWhileAnotherVerticalListStillDragsTurnsThePage() {
+        showTwoVerticalLists(secondInitial = 500)
+        val scaffold = composeRule.onNodeWithTag("scaffold")
+        val scaffoldBounds = scaffold.getUnclippedBoundsInRoot()
+        val firstBounds = composeRule.onNodeWithTag("first").getUnclippedBoundsInRoot()
+        val secondBounds = composeRule.onNodeWithTag("second").getUnclippedBoundsInRoot()
+
+        scaffold.performTouchInput {
+            val firstStart = Offset(x = centerX, y = (firstBounds.top - scaffoldBounds.top + 10.dp).toPx())
+            val secondStart = Offset(x = centerX, y = (secondBounds.top - scaffoldBounds.top + 10.dp).toPx())
+            down(pointerId = 1, position = firstStart)
+            down(pointerId = 2, position = secondStart)
+            repeat(4) { step ->
+                updatePointerTo(pointerId = 1, position = firstStart + Offset(0f, (step + 1) * 30f))
+                updatePointerTo(pointerId = 2, position = secondStart + Offset(0f, (step + 1) * 30f))
+                move(delayMillis = 100)
+            }
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+
+        composeRule.runOnIdle {
+            assertEquals(3, state.primary.page?.number)
+            assertEquals(listOf(2 to 3), turns.map { it.previousPage to it.currentPage })
+        }
+        scaffold.performTouchInput { up(pointerId = 2) }
+    }
+
+    // A nested drag that dispatches scroll without consuming its pointer change in Pass.Main must still hold the pane.
+    @Test
+    fun aMoveRefusedDuringAnUnconsumedNestedDrag() {
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = 400.dp),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            ) {
+                val dispatcher = remember { NestedScrollDispatcher() }
+                val connection = remember { object : NestedScrollConnection {} }
+                Column {
+                    Spacer(modifier = Modifier.height(336.dp))
+                    Box(
+                        modifier = Modifier
+                            .testTag("custom")
+                            .fillMaxWidth()
+                            .height(200.dp)
+                            .nestedScroll(connection, dispatcher)
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        val change = event.changes.firstOrNull() ?: continue
+                                        val dy = change.position.y - change.previousPosition.y
+                                        if (change.pressed && dy != 0f) {
+                                            dispatcher.dispatchPreScroll(Offset(0f, dy * 10f), NestedScrollSource.UserInput)
+                                            dispatcher.dispatchPostScroll(
+                                                Offset.Zero,
+                                                Offset(0f, dy * 10f),
+                                                NestedScrollSource.UserInput,
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                    )
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+        val custom = composeRule.onNodeWithTag("custom")
+
+        custom.performTouchInput {
+            down(topCenter)
+            moveBy(Offset(0f, 5f), delayMillis = 100)
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(emptyList<RisoPageTurn>(), turns)
+        }
+        custom.performTouchInput { up() }
+    }
+
+    // A synchronous scroll while a finger is resting must neither lock the resting finger nor leak a pending drag claim
+    // into the next inner-list gesture.
+    @Test
+    fun aSynchronousScrollDoesNotLockARestingFingerOrLeakIntoTheNextGesture() {
+        val dispatcher = NestedScrollDispatcher()
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = 400.dp),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            ) {
+                val connection = remember { object : NestedScrollConnection {} }
+                Column(modifier = Modifier.nestedScroll(connection, dispatcher)) {
+                    Spacer(modifier = Modifier.height(336.dp))
+                    Column(
+                        modifier = Modifier
+                            .testTag("nested")
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+
+        // Scroll inside the nested list, rest the finger, then dispatch a synchronous scroll on the pane.
+        val nested = composeRule.onNodeWithTag("nested")
+        nested.performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(0f, -30f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            dispatcher.dispatchPreScroll(Offset(0f, -50f), NestedScrollSource.UserInput)
+            dispatcher.dispatchPostScroll(Offset.Zero, Offset(0f, -50f), NestedScrollSource.UserInput)
+        }
+        composeRule.waitForIdle()
+        turns.clear()
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(3, state.primary.page?.number)
+            assertEquals(listOf(2 to 3), turns.map { it.previousPage to it.currentPage })
+        }
+        nested.performTouchInput { up() }
+        composeRule.runOnIdle { state.primary.previousPage() }
+        composeRule.runOnIdle { turns.clear() }
+
+        // A synchronous scroll under a stationary finger must not leak a pending claim into the next inner-list drag.
+        composeRule.onNodeWithTag("scaffold").performTouchInput { down(center) }
+        composeRule.runOnIdle {
+            dispatcher.dispatchPreScroll(Offset(0f, 50f), NestedScrollSource.UserInput)
+            dispatcher.dispatchPostScroll(Offset.Zero, Offset(0f, 50f), NestedScrollSource.UserInput)
+        }
+        composeRule.onNodeWithTag("scaffold").performTouchInput { up() }
+        composeRule.runOnIdle { turns.clear() }
+        nested.performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(0f, -30f), delayMillis = 100) }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle { assertTrue("expected page to turn during inner-list scroll", turns.isNotEmpty()) }
+        nested.performTouchInput { up() }
     }
 
     // Tapping a button inside the pane touches the pane too, so its click must still turn the page.
@@ -1481,6 +2028,44 @@ class RisoScaffoldPageStateTest {
                             .fillMaxWidth()
                             .height(160.dp)
                             .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+    }
+
+    private fun showTwoVerticalLists(secondInitial: Int) {
+        composeRule.setContent {
+            Scaffold(
+                modifier = Modifier.size(width = 300.dp, height = 400.dp),
+                paging = RisoPaging(overlap = 0.dp),
+                pageButtons = false,
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(336.dp))
+                    Column(
+                        modifier = Modifier
+                            .testTag("first")
+                            .fillMaxWidth()
+                            .height(140.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
+                    }
+                    Column(
+                        modifier = Modifier
+                            .testTag("second")
+                            .fillMaxWidth()
+                            .height(140.dp)
+                            .verticalScroll(rememberScrollState(initial = secondInitial)),
                     ) {
                         Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp))
                     }
