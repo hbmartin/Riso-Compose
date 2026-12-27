@@ -2,6 +2,7 @@ package me.haroldmartin.riso.showcase
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import me.haroldmartin.riso.RisoColorChoice
 import me.haroldmartin.riso.RisoColorChooser
 import me.haroldmartin.riso.RisoPaletteColor
+import me.haroldmartin.riso.RisoSearchField
 import me.haroldmartin.riso.RisoStepper
 import me.haroldmartin.riso.RisoTextField
 import me.haroldmartin.riso.displayName
@@ -45,6 +47,35 @@ internal fun ColumnScope.TextFieldDemo() {
         label = "Disabled field",
         enabled = false,
         modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+internal fun ColumnScope.SearchFieldDemo() {
+    val queryState = rememberTextFieldState()
+    var lastSubmitted by rememberSaveable { mutableStateOf("") }
+    RisoSearchField(
+        state = queryState,
+        label = "Search articles",
+        onSearch = { lastSubmitted = it },
+        onClear = {
+            queryState.clearText()
+            lastSubmitted = ""
+        },
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = "Title or topic",
+    )
+    Text(
+        text = if (lastSubmitted.isEmpty()) "No search submitted" else "Last search: $lastSubmitted",
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    RisoSearchField(
+        state = rememberTextFieldState("Archived query"),
+        label = "Disabled search",
+        onSearch = {},
+        onClear = {},
+        modifier = Modifier.fillMaxWidth(),
+        enabled = false,
     )
 }
 

@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import me.haroldmartin.riso.RisoActionRow
 import me.haroldmartin.riso.RisoAdaptivePaneLayout
 import me.haroldmartin.riso.RisoButton
+import me.haroldmartin.riso.RisoConfirmationDialog
 import me.haroldmartin.riso.RisoDialog
 import me.haroldmartin.riso.RisoDialogHeight
 import me.haroldmartin.riso.RisoFloatingActionButton
@@ -201,6 +202,33 @@ internal fun ColumnScope.PickerDialogDemo() {
                     isOpen = false
                 },
             ),
+        )
+    }
+}
+
+@Composable
+internal fun ColumnScope.ConfirmationDialogDemo() {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf("Article kept") }
+    Text(text = status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    RisoButton(onClick = { isOpen = true }) { Text("Remove sample article") }
+    if (isOpen) {
+        RisoConfirmationDialog(
+            title = "Remove this article?",
+            message = "Removing the sample article clears its offline copy from this device. " +
+                "You can keep it or confirm removal below.",
+            confirm = RisoPickerAction(
+                label = "Remove",
+                onClick = {
+                    status = "Article removed"
+                    isOpen = false
+                },
+            ),
+            dismissLabel = "Keep article",
+            onDismissRequest = {
+                status = "Article kept"
+                isOpen = false
+            },
         )
     }
 }
