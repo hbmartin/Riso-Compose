@@ -92,7 +92,8 @@ private fun PagedPane(
             modifier = Modifier
                 .fillMaxSize()
                 .paneGesture(observation.gesture)
-                .pagedVerticalScroll(state = scrollState, paging = paging, keyHandler = keyHandler),
+                .pagedVerticalScroll(state = scrollState, paging = paging, keyHandler = keyHandler)
+                .paneScrollables(observation.gesture),
             content = content,
         )
     }

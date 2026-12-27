@@ -1,0 +1,391 @@
+package me.haroldmartin.riso
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+// Several fingers, and several lists inside one pane: a page key must wait for whatever moves the pane, and for nothing
+// else. Every test starts on the second page, with the lists at the end of the first page's content.
+@RunWith(AndroidJUnit4::class)
+class RisoPaneGestureTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val state = RisoScaffoldPagingState()
+    private val turns = mutableListOf<RisoPageTurn>()
+    private val firstScroll = ScrollState(initial = 0)
+    private val secondScroll = ScrollState(initial = 0)
+    private var isFirstShown by mutableStateOf(true)
+
+    private val scaffold get() = composeRule.onNodeWithTag("scaffold")
+    private val turnedPages get() = turns.map { it.previousPage to it.currentPage }
+
+    @Test
+    fun aMoveIsRefusedWhileTheOtherOfTwoDraggingFingersHoldsThePane() {
+        showLists()
+        val first = positionIn("first", y = 10.dp)
+        val second = positionIn("second", y = 10.dp)
+
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = first)
+            down(pointerId = 2, position = second)
+            repeat(3) { step ->
+                updatePointerTo(pointerId = 1, position = first + Offset(0f, (step + 1) * 24f))
+                updatePointerTo(pointerId = 2, position = second + Offset(0f, (step + 1) * 20f))
+                move(delayMillis = 100)
+            }
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        assertMoveIsRefused()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        assertMoveTurnsThePage()
+    }
+
+    @Test
+    fun aMoveIsRefusedDuringADragWhenASecondFingerStopsAnotherList() {
+        showLists()
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("first", y = 10.dp))
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        val second = positionIn("second", y = 100.dp)
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            scaffold.performTouchInput {
+                down(pointerId = 2, position = second)
+                repeat(4) { moveBy(pointerId = 2, delta = Offset(0f, -20f), delayMillis = 10) }
+                up(pointerId = 2)
+            }
+            repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("the second list must be gliding", secondScroll.isScrollInProgress)
+            scaffold.performTouchInput {
+                down(pointerId = 2, position = second)
+                advanceEventTime(30)
+                up(pointerId = 2)
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        assertMoveIsRefused()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        assertMoveTurnsThePage()
+    }
+
+    @Test
+    fun aMoveIsRefusedDuringADragWhenAPausedSidewaysDragLifts() {
+        showLists()
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("first", y = 10.dp))
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        val sideways = positionIn("sideways", y = 20.dp)
+
+        scaffold.performTouchInput {
+            down(pointerId = 2, position = sideways)
+            repeat(4) { moveBy(pointerId = 2, delta = Offset(-20f, 0f), delayMillis = 50) }
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+
+        assertMoveIsRefused()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        assertMoveTurnsThePage()
+    }
+
+    // The flick is over before Compose scrolls anything, so only the thumb is still down by then.
+    @Test
+    fun aThumbThatShiftsDuringAFlickDoesNotHoldThePane() {
+        showLists()
+        val thumb = positionIn("sideways", y = 60.dp)
+        val finger = positionIn("first", y = 10.dp)
+
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = thumb)
+            down(pointerId = 2, position = finger)
+            advanceEventTime(100)
+            updatePointerTo(pointerId = 1, position = thumb + Offset(0f, 1f))
+            updatePointerTo(pointerId = 2, position = finger + Offset(0f, 40f))
+            move(delayMillis = 1)
+            up(pointerId = 2)
+        }
+
+        assertMoveTurnsThePage()
+        scaffold.performTouchInput { up(pointerId = 1) }
+    }
+
+    @Test
+    fun aMoveEndsWhatAListsGlideDoesToANonSnappingPane() {
+        showLists(paging = RisoPaging(overlap = 0.dp, snap = false), firstInitial = 40)
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            scaffold.performTouchInput {
+                down(positionIn("first", y = 10.dp))
+                repeat(5) { moveBy(Offset(0f, 22f), delayMillis = 10) }
+                up()
+            }
+            repeat(4) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("the list must be gliding", firstScroll.isScrollInProgress)
+            state.primary.nextPage()
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        val page = state.primary.page
+        val turnsAtMove = turnedPages
+        assertTrue("the move must turn the page", turnsAtMove.isNotEmpty())
+
+        composeRule.runOnIdle {
+            assertEquals(page, state.primary.page)
+            assertEquals("the glide must not report more turns", turnsAtMove, turnedPages)
+            assertEquals(state.primary.page?.number, turnedPages.last().second)
+        }
+    }
+
+    @Test
+    fun aGlideThatReachesItsListsEndAfterAMoveLeavesASnappingPaneAlone() {
+        assertGlideLeavesThePaneAlone(snap = true)
+    }
+
+    @Test
+    fun aGlideThatReachesItsListsEndAfterAMoveLeavesANonSnappingPaneAlone() {
+        assertGlideLeavesThePaneAlone(snap = false)
+    }
+
+    // Nothing snaps the pane when a drag's list is gone, so the pane stays between two pages.
+    @Test
+    fun aDragWhoseListIsRemovedKeepsItsTurn() {
+        showLists(firstHeight = 300.dp)
+        val finger = positionIn("first", y = 10.dp)
+
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("sideways", y = 60.dp))
+            down(pointerId = 2, position = finger)
+            repeat(5) { moveBy(pointerId = 2, delta = Offset(0f, 50f), delayMillis = 100) }
+        }
+        composeRule.runOnIdle { isFirstShown = false }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput { up(pointerId = 2) }
+        composeRule.runOnIdle { state.primary.nextPage() }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(2 to 1, 1 to 2), turnedPages)
+        }
+        scaffold.performTouchInput { up(pointerId = 1) }
+        composeRule.runOnIdle { assertEquals(2, turns.size) }
+    }
+
+    // Compose hands a drag to a finger pressed later only when both touch the same scrollable.
+    @Test
+    fun aRemovedListsDragIsNotHandedToAFingerOutsideTheList() {
+        showLists(firstHeight = 300.dp)
+        val thumb = positionIn("sideways", y = 60.dp)
+
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("first", y = 10.dp))
+            repeat(5) { moveBy(pointerId = 1, delta = Offset(0f, 50f), delayMillis = 100) }
+            down(pointerId = 2, position = thumb)
+        }
+        composeRule.runOnIdle { isFirstShown = false }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput { up(pointerId = 1) }
+        composeRule.runOnIdle { state.primary.nextPage() }
+
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            assertEquals(listOf(2 to 1, 1 to 2), turnedPages)
+        }
+        scaffold.performTouchInput { up(pointerId = 2) }
+    }
+
+    @Test
+    fun aMoveIsRefusedWhenTheOlderOfTwoGlidesStopsWhileTheOtherMovesThePane() {
+        assertMoveWaitsForTheGlideThatMovesThePane(isPaneMovedByOlder = false)
+    }
+
+    @Test
+    fun aMoveIsRefusedWhenTheNewerOfTwoGlidesStopsWhileTheOtherMovesThePane() {
+        assertMoveWaitsForTheGlideThatMovesThePane(isPaneMovedByOlder = true)
+    }
+
+    // The first list's glide stops inside the list while the second one is still pulling the pane along.
+    private fun assertMoveWaitsForTheGlideThatMovesThePane(isPaneMovedByOlder: Boolean) {
+        showLists()
+        // Both glides start inside their lists, and the second list soon hands its glide to the pane.
+        composeRule.runOnIdle { secondScroll.dispatchRawDelta(secondScroll.maxValue - 400f) }
+        val glideInside = {
+            scaffold.performTouchInput {
+                down(positionIn("first", y = 100.dp))
+                repeat(5) { moveBy(Offset(0f, -10f), delayMillis = 20) }
+                up()
+            }
+        }
+        val glideThePane = {
+            scaffold.performTouchInput {
+                down(positionIn("second", y = 110.dp))
+                repeat(5) { moveBy(Offset(0f, -20f), delayMillis = 5) }
+                up()
+            }
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            if (isPaneMovedByOlder) glideThePane() else glideInside()
+            if (isPaneMovedByOlder) glideInside() else glideThePane()
+            var frames = 0
+            while (firstScroll.isScrollInProgress && frames < 200) {
+                composeRule.mainClock.advanceTimeByFrame()
+                frames++
+            }
+            assertTrue("the first glide must have run and stopped", frames > 0 && !firstScroll.isScrollInProgress)
+            assertTrue("the second glide must still run", secondScroll.isScrollInProgress)
+            assertTrue("the second list must be at its end", !secondScroll.canScrollForward)
+            state.primary.nextPage()
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals("the pane is still moving", emptyList<Pair<Int, Int>>(), turnedPages)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    // The list still glides inside itself when the page turns, and has room to spare for the pane at its end.
+    private fun assertGlideLeavesThePaneAlone(snap: Boolean) {
+        showLists(paging = RisoPaging(overlap = 0.dp, snap = snap), firstInitial = 200)
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            scaffold.performTouchInput {
+                down(positionIn("first", y = 10.dp))
+                repeat(5) { moveBy(Offset(0f, 22f), delayMillis = 10) }
+                up()
+            }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("the list must be gliding", firstScroll.isScrollInProgress)
+            assertTrue("the list must have room left", firstScroll.canScrollBackward)
+            state.primary.nextPage()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        composeRule.runOnIdle {
+            assertEquals("the list must have reached its end", 0, firstScroll.value)
+            assertEquals(listOf(2 to 3), turnedPages)
+            assertEquals(3, state.primary.page?.number)
+        }
+    }
+
+    private fun assertMoveIsRefused() {
+        val before = turnedPages
+        val page = state.primary.page
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle {
+            assertEquals("the pane is still held", before, turnedPages)
+            assertEquals(page, state.primary.page)
+        }
+    }
+
+    private fun assertMoveTurnsThePage() {
+        composeRule.waitForIdle()
+        val count = turns.size
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle { assertEquals("the pane is free", count + 1, turns.size) }
+    }
+
+    private fun positionIn(tag: String, y: Dp): Offset {
+        val pane = scaffold.getUnclippedBoundsInRoot()
+        val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        return with(composeRule.density) {
+            Offset(x = (bounds.left - pane.left + 100.dp).toPx(), y = (bounds.top - pane.top + y).toPx())
+        }
+    }
+
+    private fun showLists(
+        paging: RisoPaging = RisoPaging(overlap = 0.dp),
+        firstInitial: Int = 0,
+        firstHeight: Dp = 120.dp,
+    ) {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    primaryPane = { Lists(firstHeight = firstHeight) },
+                    modifier = Modifier.size(width = 300.dp, height = 480.dp).testTag("scaffold"),
+                    paging = paging,
+                    pageButtons = false,
+                    pagingState = state,
+                    onPageTurn = { turns += it },
+                )
+            }
+        }
+        composeRule.runOnIdle {
+            firstScroll.dispatchRawDelta(firstInitial.toFloat())
+            state.primary.nextPage()
+        }
+        composeRule.runOnIdle {
+            assertEquals(2, state.primary.page?.number)
+            turns.clear()
+        }
+    }
+
+    @Composable
+    private fun Lists(firstHeight: Dp) {
+        Column {
+            Spacer(Modifier.height(416.dp))
+            Row(Modifier.testTag("sideways").fillMaxWidth().height(80.dp).horizontalScroll(rememberScrollState())) {
+                Spacer(Modifier.size(width = 1000.dp, height = 80.dp))
+            }
+            if (isFirstShown) {
+                Column(Modifier.testTag("first").fillMaxWidth().height(firstHeight).verticalScroll(firstScroll)) {
+                    Spacer(Modifier.width(100.dp).height(6000.dp))
+                }
+            } else {
+                Spacer(Modifier.height(firstHeight))
+            }
+            Column(Modifier.testTag("second").fillMaxWidth().height(120.dp).verticalScroll(secondScroll)) {
+                Spacer(Modifier.width(100.dp).height(6000.dp))
+            }
+            Spacer(Modifier.height(2000.dp))
+        }
+    }
+}
