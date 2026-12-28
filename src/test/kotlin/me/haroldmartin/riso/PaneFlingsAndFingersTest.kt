@@ -249,6 +249,26 @@ class PaneFlingsAndFingersTest {
         assertEquals(true, fingers.endDrag(velocity = Velocity(0f, 400f), scrollable = first)?.hasMovedPane)
     }
 
+    // The second finger rests on the list whose drag it may have taken over. The third one's drag is sure to be its own.
+    @Test
+    fun `a cancelled fling of an unknown scrollable ends the drag of a finger that holds the pane before an heir's`() {
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = null)
+        fingers.pullPane(id = PointerId(1L))
+        fingers.press(id = PointerId(2L), scrollables = null)
+        fingers.liftAllBut(listOf(PointerId(2L)))
+        repeat(3) { fingers.age() }
+        val resting = fingers.pressed.single()
+        val lifted = resting.inheritsFrom
+        assertNotNull(lifted)
+        fingers.press(id = PointerId(3L), scrollables = null)
+        fingers.pullPane(id = PointerId(3L))
+
+        assertNotNull(fingers.endDrag(Velocity.Zero))
+        assertTrue(fingers.pressed.none { it.isHolding })
+        assertSame("the resting finger keeps its claim", lifted, resting.inheritsFrom)
+    }
+
     private fun PaneFingers.pullPane(id: PointerId) {
         move(id = id, delta = Offset(0f, 30f), isConsumed = true)
         scroll(PaneScroll(delta = Offset(0f, 30f), isReachingPane = true, isPaneMoved = true, isDirect = false))
