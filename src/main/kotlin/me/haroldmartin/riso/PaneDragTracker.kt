@@ -67,10 +67,17 @@ internal class PaneDragTracker {
         }
     }
 
-    // The drag that ended with this fling, or null if no finger's drag did. The scrollable is the one that sent the
-    // fling, if it's known.
-    fun onFling(velocity: Velocity, scrollable: DelegatableNode?): PaneFingers.EndedDrag? =
-        fingers.endDrag(velocity = velocity, scrollable = scrollable)
+    // The drag that ended with this fling, or null if no finger's drag did. The scrollable and axis come from
+    // FlingSource, if known.
+    fun onFling(
+        velocity: Velocity,
+        scrollable: DelegatableNode?,
+        sourceIsHorizontal: Boolean? = null,
+    ): PaneFingers.EndedDrag? = fingers.endDrag(
+        velocity = velocity,
+        scrollable = scrollable,
+        sourceIsHorizontal = sourceIsHorizontal,
+    )
 
     // Forgets what is too old to belong to a scroll or a fling that is still to come.
     fun onFrame() {

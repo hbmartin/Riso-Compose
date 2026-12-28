@@ -29,6 +29,7 @@ import me.haroldmartin.riso.RisoSearchField
 import me.haroldmartin.riso.RisoSegmentedControl
 import me.haroldmartin.riso.RisoTheme
 import me.haroldmartin.riso.risoVerticalScroll
+import kotlin.math.roundToInt
 
 // Room for the search field and its label when the keyboard leaves the controls dialog little height.
 private val MINIMUM_CONTROLS_HEIGHT = 96.dp
@@ -51,23 +52,18 @@ internal fun CollectionControls(
     onClearSearch: () -> Unit,
     onFilterChange: (ArticleFilter) -> Unit,
 ) {
-    // Opening the dialog hides the keyboard, so the pane can grow under the dialog while the window keeps its height.
-    val windowHeight = LocalWindowInfo.current.containerSize.height
-    var heightOpenedOverKeyboard by rememberSaveable { mutableStateOf<Int?>(null) }
-    val isDialogNeeded = isShortWindow || heightOpenedOverKeyboard == windowHeight
     val isSearchVisible = !isVeryShortWindow || isEditing
-    val dialogTitle = if (isSearchVisible) "Filters" else "Search and filters"
-    if (isDialogOpen && !isDialogNeeded) {
-        SideEffect { onDialogOpenChange(false) }
-    }
+    val session = rememberControlsDialogSession(
+        isDialogOpen = isDialogOpen,
+        isShortWindow = isShortWindow,
+        isDefaultSearchIncluded = !isSearchVisible,
+        onDialogOpenChange = onDialogOpenChange,
+    )
     if (isShortWindow && !(isVeryShortWindow && isEditing)) {
         ControlsDialogButton(
-            title = dialogTitle,
+            title = controlsDialogTitle(isSearchIncluded = !isSearchVisible),
             isEditing = isEditing,
-            onOpen = { isOverKeyboard ->
-                heightOpenedOverKeyboard = windowHeight.takeIf { isOverKeyboard }
-                onDialogOpenChange(true)
-            },
+            onOpen = { isOverKeyboard -> session.open(isOverKeyboard, !isSearchVisible) },
         )
     }
     if (isSearchVisible) {
@@ -79,20 +75,69 @@ internal fun CollectionControls(
         )
     }
     if (!isShortWindow) ArticleFilterControl(filter = filter, onFilterChange = onFilterChange)
-    if (isDialogOpen && isDialogNeeded) {
+    if (session.isVisible) {
         CollectionControlsDialog(
-            title = dialogTitle,
+            title = controlsDialogTitle(isSearchIncluded = session.isSearchIncluded),
             searchState = searchState,
             appliedQuery = appliedQuery,
             filter = filter,
-            isSearchIncluded = !isSearchVisible,
-            onDismiss = { onDialogOpenChange(false) },
+            isSearchIncluded = session.isSearchIncluded,
+            onDismiss = session.close,
             onSearch = onSearch,
             onClearSearch = onClearSearch,
             onFilterChange = onFilterChange,
         )
     }
 }
+
+private data class ControlsDialogSession(
+    val isVisible: Boolean,
+    val isSearchIncluded: Boolean,
+    val open: (isOverKeyboard: Boolean, isSearchIncluded: Boolean) -> Unit,
+    val close: () -> Unit,
+)
+
+// Opening the dialog hides the keyboard. The pane can then grow without the window growing, so keep the dialog
+// open until the window itself grows taller or the dialog closes, and keep search visibility latched while open.
+@Composable
+private fun rememberControlsDialogSession(
+    isDialogOpen: Boolean,
+    isShortWindow: Boolean,
+    isDefaultSearchIncluded: Boolean,
+    onDialogOpenChange: (Boolean) -> Unit,
+): ControlsDialogSession {
+    var openedOverKeyboardHeightDp by rememberSaveable { mutableStateOf<Int?>(null) }
+    var isDialogSearchIncluded by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val heightPx = LocalWindowInfo.current.containerSize.height
+    val windowHeightDp = with(LocalDensity.current) { heightPx.toDp() }.value.roundToInt()
+    val isOpenedOverKeyboard = openedOverKeyboardHeightDp?.let { windowHeightDp <= it } == true
+    val isDialogNeeded = isShortWindow || isOpenedOverKeyboard
+    val clearSession = {
+        openedOverKeyboardHeightDp = null
+        isDialogSearchIncluded = null
+    }
+    val closeDialog = {
+        clearSession()
+        onDialogOpenChange(false)
+    }
+    if (!isDialogOpen && (openedOverKeyboardHeightDp != null || isDialogSearchIncluded != null)) {
+        SideEffect(clearSession)
+    }
+    if (isDialogOpen && !isDialogNeeded) SideEffect(closeDialog)
+    return ControlsDialogSession(
+        isVisible = isDialogOpen && isDialogNeeded,
+        isSearchIncluded = isDialogSearchIncluded ?: isDefaultSearchIncluded,
+        open = { isOverKeyboard, isSearchIncluded ->
+            openedOverKeyboardHeightDp = if (isOverKeyboard) windowHeightDp else null
+            isDialogSearchIncluded = isSearchIncluded
+            onDialogOpenChange(true)
+        },
+        close = closeDialog,
+    )
+}
+
+private fun controlsDialogTitle(isSearchIncluded: Boolean): String =
+    if (isSearchIncluded) "Search and filters" else "Filters"
 
 @Composable
 private fun ControlsDialogButton(title: String, isEditing: Boolean, onOpen: (isOverKeyboard: Boolean) -> Unit) {

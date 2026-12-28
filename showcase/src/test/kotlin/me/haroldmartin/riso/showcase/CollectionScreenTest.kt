@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -321,6 +322,30 @@ class CollectionScreenTest {
         composeRule.onNode(hasText("Saved") and isSelectable()).assertIsDisplayed()
     }
 
+    // When "Search and filters" opens while the keyboard is still hiding on a very short pane, the pane growing back
+    // must not remove the search field from the open dialog or discard what the user typed in it.
+    @Test
+    fun controlsDialogOpenedOverHidingKeyboardKeepsItsSearchFieldWhenPaneGrows() {
+        var size by mutableStateOf(DpSize(width = 400.dp, height = 200.dp))
+        var searchedQuery: String? = null
+        showScreen(size = { size }, onSearch = { searchedQuery = it })
+        showKeyboard(height = 200)
+
+        composeRule.onNodeWithText("Search and filters").performClick()
+        showKeyboard(height = 0)
+        composeRule.runOnIdle { size = size.copy(height = 500.dp) }
+
+        composeRule.onNode(isDialog()).assertIsDisplayed()
+        composeRule.onNode(hasText("Search and filters") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed()
+            .performTextInput("Long Passage")
+        composeRule.onNodeWithText("Done").performClick()
+
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        assertEquals("Long Passage", searchedQuery)
+    }
+
     @Test
     @Config(qualifiers = "w640dp-h360dp-land")
     fun controlsDialogAndItsQuerySurviveARecreation() {
@@ -387,6 +412,7 @@ class CollectionScreenTest {
         selectedId: String? = null,
         layoutMode: () -> RisoLayoutMode = { RisoLayoutMode.Auto },
         windowSize: () -> IntSize = { IntSize.Zero },
+        onSearch: (String) -> Unit = {},
     ) {
         val window = object : WindowInfo {
             override val isWindowFocused = true
@@ -398,6 +424,7 @@ class CollectionScreenTest {
             activePane = if (selectedId == null) RisoPane.Primary else RisoPane.Secondary,
             errorMessage = errorMessage,
         )
+        val callbacks = noCallbacks.copy(onSearch = onSearch)
         composeRule.activityRule.scenario.onActivity { activity ->
             activity.setContent {
                 RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
@@ -406,7 +433,7 @@ class CollectionScreenTest {
                             CollectionScreen(
                                 state = state,
                                 searchState = rememberTextFieldState(),
-                                callbacks = noCallbacks,
+                                callbacks = callbacks,
                                 listPager = pager,
                                 layoutMode = layoutMode(),
                             )

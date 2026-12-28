@@ -57,6 +57,34 @@ class FlingSourceTest {
         composeRule.runOnIdle { assertTrue("the list must have scrolled", shownItems.max() > before) }
     }
 
+    @Test
+    fun nestedProvideFlingSourcesDoesNotDoubleWrapTheCallersEffect() {
+        val effect = RecordingEffect()
+        var outerFactory: OverscrollFactory? = null
+        var innerFactory: OverscrollFactory? = null
+        composeRule.setContent {
+            CompositionLocalProvider(LocalOverscrollFactory provides RecordingFactory(effect)) {
+                ProvideFlingSources {
+                    outerFactory = LocalOverscrollFactory.current
+                    ProvideFlingSources {
+                        innerFactory = LocalOverscrollFactory.current
+                        LazyColumn(Modifier.testTag("list").size(width = 200.dp, height = 200.dp)) {
+                            items(100) { Spacer(Modifier.size(width = 200.dp, height = 40.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle { assertTrue("nested provider must reuse outer wrapper", outerFactory === innerFactory) }
+        composeRule.onNodeWithTag("list").performTouchInput { swipeUp() }
+
+        composeRule.runOnIdle {
+            assertTrue("scrolls", effect.scrolled < 0f)
+            assertEquals("flings", 1, effect.flings)
+        }
+    }
+
     private fun showList(factory: OverscrollFactory?, onShown: (Int) -> Unit = {}) {
         composeRule.setContent {
             CompositionLocalProvider(LocalOverscrollFactory provides factory) {

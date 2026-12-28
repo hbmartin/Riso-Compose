@@ -13,6 +13,32 @@ private fun Collection<Finger>.passClaims(from: Finger, to: Finger?) {
     filter { it.inheritsFrom === from }.forEach { it.inheritsFrom = to }
 }
 
+private fun List<Finger>.preferConfirmed(): Finger? = firstOrNull { !it.isAssumed } ?: firstOrNull()
+
+private fun List<Finger>.preferConfirmedAndInnermost(scrollable: DelegatableNode): Finger? =
+    firstOrNull { !it.isAssumed && it.isInnermostOn(scrollable) }
+        ?: firstOrNull { !it.isAssumed }
+        ?: firstOrNull { it.isInnermostOn(scrollable) }
+        ?: firstOrNull()
+
+private fun List<Finger>.findLiftedMatch(scrollable: DelegatableNode?, isHorizontal: Boolean?): Finger? {
+    val matching = filter { it.isScrolling && it.canFling(isHorizontal) }
+    return if (scrollable == null) {
+        matching.filter { !it.hasReportedFlingSource }.preferConfirmed() ?: matching.preferConfirmed()
+    } else {
+        val onSource = matching.filter { it.isOn(scrollable) }
+        if (onSource.isNotEmpty()) {
+            onSource.preferConfirmedAndInnermost(scrollable)
+        } else {
+            matching.filter { it.hasUnknownScrollables }.preferConfirmed()
+        }
+    }
+}
+
+private fun List<Finger>.pickSourceLessCancelled(): Finger? = firstOrNull { it.isScrolling && !it.isHolding }
+    ?: firstOrNull { it.isHolding }
+    ?: firstOrNull()
+
 // The fingers on a pane, what each one drags, and the moves whose scrolls haven't come yet.
 @Suppress("AvoidMutableCollections")
 internal class PaneFingers {
@@ -45,7 +71,7 @@ internal class PaneFingers {
         for (finger in lifted) {
             val predecessor = finger.inheritsFrom
             if (predecessor != null) {
-                finger.takeOver(predecessor)
+                finger.takeOver(predecessor, isAssumed = true)
                 liftedFingers -= predecessor
                 // This finger may not have had the drag, so the other heirs keep their claim, now through this one.
                 (pressed + lifted).passClaims(from = predecessor, to = finger)
@@ -76,24 +102,26 @@ internal class PaneFingers {
         val predecessor = finger.inheritsFrom
         when {
             predecessor == null -> Unit
-            finger.isHorizontal == true -> finger.inheritsFrom = null
+            finger.isHorizontal == true || !finger.canConfirm(predecessor) -> finger.inheritsFrom = null
             else -> finger.claimDragOf(predecessor)
         }
     }
 
     // Returns the drag that ended with a fling. One without a finger that just lifted ends a drag that was cancelled
-    // under its finger, and has no velocity. The scrollable is the one that sent the fling, if it's known.
-    fun endDrag(velocity: Velocity, scrollable: DelegatableNode? = null): EndedDrag? {
+    // under its finger, and has no velocity. The scrollable and axis come from FlingSource, if known.
+    fun endDrag(
+        velocity: Velocity,
+        scrollable: DelegatableNode? = null,
+        sourceIsHorizontal: Boolean? = null,
+    ): EndedDrag? {
+        val isZeroVelocity = velocity == Velocity.Zero
         val isHorizontal = when {
             velocity.y != 0f -> false
             velocity.x != 0f -> true
-            else -> null
+            else -> sourceIsHorizontal
         }
-        // A scrollable that no finger was pressed on can't tell the fingers apart.
-        val source = scrollable?.takeIf { node -> (pressed + liftedFingers).any { it.isOn(node) } }
-        val finger = liftedFingers
-            .firstOrNull { it.isScrolling && it.canFling(isHorizontal) && (source == null || it.isOn(source)) }
-            ?: cancelledFinger(source).takeIf { isHorizontal == null }
+        val finger = liftedFingers.findLiftedMatch(scrollable = scrollable, isHorizontal = isHorizontal)
+            ?: cancelledFinger(source = scrollable, isHorizontal = isHorizontal).takeIf { isZeroVelocity }
             ?: return null
         finger.inheritsFrom?.let { finger.claimDragOf(it) }
         val ended = EndedDrag(hasMovedPane = finger.hasMovedPane, isHorizontal = finger.isHorizontal ?: isHorizontal)
@@ -118,17 +146,20 @@ internal class PaneFingers {
         lastScrolled = null
     }
 
-    // If the source is unknown, guess that a finger that holds the pane still does. If there's no other candidate, take
-    // a holding finger before an heir, which may never have had the drag. A wrong guess lasts until the finger whose
-    // drag was cancelled moves or lifts.
-    private fun cancelledFinger(source: DelegatableNode?): Finger? {
-        val active = pressed.filter { it.isScrolling || it.inheritsFrom != null }
+    // If the source is unknown, prefer scrollables that don't report a fling source, and guess that a finger that
+    // holds the pane still does before falling back to holding fingers and then unconfirmed heirs.
+    private fun cancelledFinger(source: DelegatableNode?, isHorizontal: Boolean?): Finger? {
+        val active = pressed.filter { (it.isScrolling || it.inheritsFrom != null) && it.canFling(isHorizontal) }
         return if (source == null) {
-            active.firstOrNull { it.isScrolling && !it.isHolding }
-                ?: active.firstOrNull { it.isHolding }
-                ?: active.firstOrNull()
+            val withoutSource = active.filter { !it.hasReportedFlingSource }
+            withoutSource.ifEmpty { active }.pickSourceLessCancelled()
         } else {
-            active.firstOrNull { it.isOn(source) }
+            val onSource = active.filter { it.isOn(source) }
+            if (onSource.isNotEmpty()) {
+                onSource.firstOrNull { it.isInnermostOn(source) } ?: onSource.firstOrNull()
+            } else {
+                active.filter { it.hasUnknownScrollables }.pickSourceLessCancelled()
+            }
         }
     }
 

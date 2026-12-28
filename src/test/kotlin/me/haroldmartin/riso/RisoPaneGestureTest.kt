@@ -1,5 +1,6 @@
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -372,6 +374,40 @@ class RisoPaneGestureTest {
     }
 
     @Test
+    fun cancellingANonOverflowingListThatHoldsThePaneFreesItWhileASecondListScrolls() {
+        showLists(firstContentHeight = 40.dp)
+        assertCancellingTheHoldingListFreesThePane()
+    }
+
+    @Test
+    fun cancellingAListWithNoOverscrollFactoryStillFreesThePaneWhileASecondListScrolls() {
+        showLists(disableOverscroll = true)
+        assertCancellingTheHoldingListFreesThePane()
+    }
+
+    @Test
+    fun cancellingAnOuterListFreesThePaneWhileANestedHorizontalRowScrolls() {
+        showLists(hasNestedSideways = true)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("first", y = 90.dp))
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput {
+            down(pointerId = 2, position = positionIn("nested-sideways", y = 20.dp))
+            repeat(3) { moveBy(pointerId = 2, delta = Offset(-20f, 0f), delayMillis = 100) }
+        }
+        assertMoveIsRefused()
+        composeRule.runOnIdle { isFirstEnabled = false }
+
+        assertMoveTurnsThePage()
+        scaffold.performTouchInput {
+            up(pointerId = 1)
+            up(pointerId = 2)
+        }
+    }
+
+    @Test
     fun cancellingOneOfTwoListsThatHoldThePaneLeavesItToTheOther() {
         pullBothLists()
         composeRule.runOnIdle { isSecondEnabled = false }
@@ -579,18 +615,35 @@ class RisoPaneGestureTest {
         paging: RisoPaging = RisoPaging(overlap = 0.dp),
         firstInitial: Int = 0,
         firstHeight: Dp = 120.dp,
+        firstContentHeight: Dp = 6000.dp,
         isRisoScroll: Boolean = false,
+        hasNestedSideways: Boolean = false,
+        disableOverscroll: Boolean = false,
     ) {
         composeRule.setContent {
-            RisoTheme {
-                RisoScaffold(
-                    primaryPane = { Lists(firstHeight = firstHeight, isRisoScroll = isRisoScroll) },
-                    modifier = Modifier.size(width = 300.dp, height = 480.dp).testTag("scaffold"),
-                    paging = paging,
-                    pageButtons = false,
-                    pagingState = state,
-                    onPageTurn = { turns += it },
-                )
+            val content: @Composable () -> Unit = {
+                RisoTheme {
+                    RisoScaffold(
+                        primaryPane = {
+                            Lists(
+                                firstHeight = firstHeight,
+                                firstContentHeight = firstContentHeight,
+                                isRisoScroll = isRisoScroll,
+                                hasNestedSideways = hasNestedSideways,
+                            )
+                        },
+                        modifier = Modifier.size(width = 300.dp, height = 480.dp).testTag("scaffold"),
+                        paging = paging,
+                        pageButtons = false,
+                        pagingState = state,
+                        onPageTurn = { turns += it },
+                    )
+                }
+            }
+            if (disableOverscroll) {
+                CompositionLocalProvider(LocalOverscrollFactory provides null, content = content)
+            } else {
+                content()
             }
         }
         composeRule.runOnIdle {
@@ -604,7 +657,12 @@ class RisoPaneGestureTest {
     }
 
     @Composable
-    private fun Lists(firstHeight: Dp, isRisoScroll: Boolean) {
+    private fun Lists(
+        firstHeight: Dp,
+        firstContentHeight: Dp,
+        isRisoScroll: Boolean,
+        hasNestedSideways: Boolean,
+    ) {
         Column {
             Spacer(Modifier.height(416.dp))
             Row(Modifier.testTag("sideways").fillMaxWidth().height(80.dp).horizontalScroll(rememberScrollState())) {
@@ -615,7 +673,15 @@ class RisoPaneGestureTest {
                     Modifier.testTag("first").fillMaxWidth().height(firstHeight)
                         .listScroll(firstScroll, isEnabled = isFirstEnabled, isRiso = isRisoScroll),
                 ) {
-                    Spacer(Modifier.width(100.dp).height(6000.dp))
+                    if (hasNestedSideways) {
+                        Row(
+                            Modifier.testTag("nested-sideways").fillMaxWidth().height(60.dp)
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            Spacer(Modifier.size(width = 1000.dp, height = 60.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(100.dp).height(firstContentHeight))
                 }
             } else {
                 Spacer(Modifier.height(firstHeight))
