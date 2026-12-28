@@ -57,6 +57,7 @@ private class FlingSourceEffect(private val effect: OverscrollEffect?) : Overscr
     override val node: DelegatableNode = effect?.node ?: object : Modifier.Node() {}
 
     // The scope of the scrollable while a drag scrolls it. Leaving the composition cancels it, and then no fling comes.
+    @Volatile
     private var dragScope: CoroutineScope? = null
 
     // Compose passes over the effect of a scrollable that can't scroll any more, unless the effect is in progress. A
@@ -68,12 +69,10 @@ private class FlingSourceEffect(private val effect: OverscrollEffect?) : Overscr
 
     override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset {
         if (delta != Offset.Zero) isHorizontal = delta.y == 0f
-        if (source == NestedScrollSource.UserInput) {
-            dragScope = node.node.takeIf { it.isAttached }?.coroutineScope
-        }
         if (source != NestedScrollSource.UserInput || activeScrollSource.get() != null) {
             return dispatchScroll(delta = delta, source = source, performScroll = performScroll)
         }
+        dragScope = node.node.takeIf { it.isAttached }?.coroutineScope
         activeScrollSource.set(node)
         return try {
             dispatchScroll(delta = delta, source = source, performScroll = performScroll)
@@ -85,13 +84,23 @@ private class FlingSourceEffect(private val effect: OverscrollEffect?) : Overscr
     // When one of these effects wraps another, the outer one names the scrolls, so it has to name the fling too.
     override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
         dragScope = null
-        val source = currentCoroutineContext()[FlingSource]
-            ?: FlingSource(scrollable = node, isHorizontal = isHorizontal)
-        withContext(source) {
-            if (effect == null) performFling(velocity) else effect.applyToFling(velocity, performFling)
+        if (currentCoroutineContext()[FlingSource] != null) {
+            dispatchFling(velocity = velocity, performFling = performFling)
+        } else {
+            withContext(FlingSource(scrollable = node, isHorizontal = isHorizontal)) {
+                dispatchFling(velocity = velocity, performFling = performFling)
+            }
         }
     }
 
     private fun dispatchScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset =
         if (effect == null) performScroll(delta) else effect.applyToScroll(delta, source, performScroll)
+
+    private suspend fun dispatchFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
+        if (effect == null) {
+            val _ = performFling(velocity)
+        } else {
+            effect.applyToFling(velocity, performFling)
+        }
+    }
 }

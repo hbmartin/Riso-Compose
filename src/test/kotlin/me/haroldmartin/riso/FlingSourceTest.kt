@@ -185,6 +185,47 @@ class FlingSourceTest {
         composeRule.runOnIdle { assertEquals(shown.toList(), clicked) }
     }
 
+    @Test
+    fun aShadowedInnerFlingSourceEffectDoesNotStayInProgressWhenWrapped() {
+        var innerEffect: OverscrollEffect? = null
+        composeRule.setContent {
+            ProvideFlingSources {
+                val outerFactory = checkNotNull(LocalOverscrollFactory.current)
+                val skippingFactory = object : OverscrollFactory {
+                    override fun createOverscrollEffect(): OverscrollEffect {
+                        val inner = outerFactory.createOverscrollEffect()
+                        innerEffect = inner
+                        return object : OverscrollEffect by inner {
+                            override suspend fun applyToFling(
+                                velocity: Velocity,
+                                performFling: suspend (Velocity) -> Velocity,
+                            ) {
+                                val _ = performFling(velocity)
+                            }
+                        }
+                    }
+
+                    override fun equals(other: Any?): Boolean = this === other
+
+                    override fun hashCode(): Int = System.identityHashCode(this)
+                }
+                CompositionLocalProvider(LocalOverscrollFactory provides skippingFactory) {
+                    ProvideFlingSources {
+                        LazyColumn(Modifier.testTag("list").size(width = 200.dp, height = 200.dp)) {
+                            items(100) { Spacer(Modifier.size(width = 200.dp, height = 40.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("list").performTouchInput { swipeUp() }
+
+        composeRule.runOnIdle {
+            assertEquals("shadowed inner wrapper must not stay in progress", false, innerEffect?.isInProgress)
+        }
+    }
+
     private fun showList(factory: OverscrollFactory?, onShown: (Int) -> Unit = {}) {
         composeRule.setContent {
             CompositionLocalProvider(LocalOverscrollFactory provides factory) {

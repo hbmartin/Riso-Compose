@@ -38,7 +38,7 @@ internal fun List<FingerMove>.findBehind(
     val isAnywhere = scroll.isDirect || fingers.none { it.isPressedOn(source) }
     val (known, others) = filter { isAnywhere || it.finger.scrollables == null || it.finger.isPressedOn(source) }
         .partition { it.finger.hasScrolled(source) }
-    val (unknown, elsewhere) = others.partition { it.finger.scrollSource == null }
+    val (unknown, elsewhere) = others.partition { it.finger.hasUnknownScrollSource }
     return listOf(known, unknown, elsewhere)
         .firstNotNullOfOrNull { it.findBy(delta = scroll.delta, lastScrolled = lastScrolled) }
 }

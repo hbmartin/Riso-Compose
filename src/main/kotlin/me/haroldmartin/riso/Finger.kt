@@ -81,9 +81,6 @@ internal class Finger(val pressOrder: Long, val scrollables: Set<DelegatableNode
         hasFlingSource = false
     }
 
-    fun canFling(isHorizontal: Boolean?): Boolean =
-        isHorizontal == null || this.isHorizontal == null || this.isHorizontal == isHorizontal
-
     // Compose passes the drag of a lifted finger to one that was pressed later on the same scrollable.
     fun canTakeOver(other: Finger): Boolean {
         val isEligible = pressOrder > other.pressOrder && !isScrolling

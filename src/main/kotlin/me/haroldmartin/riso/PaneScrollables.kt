@@ -2,16 +2,24 @@ package me.haroldmartin.riso
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.nestedScrollModifierNode
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.TraversableNode.Companion.TraverseDescendantsAction
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.node.traverseDescendants
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalViewConfiguration
 
 // Every scrollable has a nested scroll node, and all of those have the same key. Null if a Compose version stops making
 // them traversable, and then the gesture has to assume that two fingers touch the same scrollable.
@@ -24,9 +32,26 @@ private val nestedScrollKey: Any? =
 internal fun Modifier.paneScrollables(gesture: PaneGesture): Modifier =
     nestedScroll(gesture.listScrolls) then PaneScrollablesNode.Element(gesture)
 
+// Compose expands pointer hit targets up to minimumTouchTargetSize based on unclipped size, so a short scrollable can
+// receive drags that started slightly outside its layout bounds.
+private fun LayoutCoordinates.touchBoundsOf(child: LayoutCoordinates, minTouchTarget: Size): Rect {
+    val clipped = localBoundingBoxOf(child)
+    if (clipped.isEmpty || !minTouchTarget.isSpecified) return clipped
+    val unclipped = localBoundingBoxOf(sourceCoordinates = child, clipBounds = false)
+    val padX = ((minTouchTarget.width - unclipped.width) / 2f).coerceAtLeast(0f)
+    val padY = ((minTouchTarget.height - unclipped.height) / 2f).coerceAtLeast(0f)
+    return Rect(
+        left = clipped.left - padX,
+        top = clipped.top - padY,
+        right = clipped.right + padX,
+        bottom = clipped.bottom + padY,
+    )
+}
+
 @Suppress("AvoidVarsExceptWithDelegate")
 private class PaneScrollablesNode(gesture: PaneGesture) :
     Modifier.Node(),
+    CompositionLocalConsumerModifierNode,
     ScrollableLookup {
     private var gesture = gesture
 
@@ -41,10 +66,13 @@ private class PaneScrollablesNode(gesture: PaneGesture) :
     override fun scrollablesAt(position: Offset): Set<DelegatableNode>? {
         val pane = if (isAttached) requireLayoutCoordinates().parentCoordinates else null
         if (nestedScrollKey == null || pane == null) return null
+        val minTouchTarget = with(requireDensity()) {
+            currentValueOf(LocalViewConfiguration).minimumTouchTargetSize.toSize()
+        }
         return buildSet {
             traverseDescendants(nestedScrollKey) { node ->
                 val coordinates = node.requireLayoutCoordinates()
-                if (coordinates.isAttached && position in pane.localBoundingBoxOf(coordinates)) add(node)
+                if (coordinates.isAttached && position in pane.touchBoundsOf(coordinates, minTouchTarget)) add(node)
                 TraverseDescendantsAction.ContinueTraversal
             }
         }
