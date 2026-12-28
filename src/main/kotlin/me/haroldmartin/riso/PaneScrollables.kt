@@ -2,13 +2,9 @@ package me.haroldmartin.riso
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.nestedScrollModifierNode
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -32,22 +28,6 @@ private val nestedScrollKey: Any? =
 // them, so that the scroll's coordinates are the pane's.
 internal fun Modifier.paneScrollables(gesture: PaneGesture): Modifier =
     nestedScroll(gesture.listScrolls) then PaneScrollablesNode.Element(gesture)
-
-// Compose expands touch targets up to minimumTouchTargetSize based on unclipped size, so a short scrollable can receive
-// drags that started slightly outside its layout bounds, but not past an edge where something around it cuts it off.
-private fun LayoutCoordinates.touchBoundsOf(child: LayoutCoordinates, minTouchTarget: Size): Rect {
-    val clipped = localBoundingBoxOf(child)
-    if (clipped.isEmpty || !minTouchTarget.isSpecified) return clipped
-    val unclipped = localBoundingBoxOf(sourceCoordinates = child, clipBounds = false)
-    val padX = ((minTouchTarget.width - unclipped.width) / 2f).coerceAtLeast(0f)
-    val padY = ((minTouchTarget.height - unclipped.height) / 2f).coerceAtLeast(0f)
-    return Rect(
-        left = if (clipped.left > unclipped.left) clipped.left else clipped.left - padX,
-        top = if (clipped.top > unclipped.top) clipped.top else clipped.top - padY,
-        right = if (clipped.right < unclipped.right) clipped.right else clipped.right + padX,
-        bottom = if (clipped.bottom < unclipped.bottom) clipped.bottom else clipped.bottom + padY,
-    )
-}
 
 // A finger beside a scrollable reaches it only through the scrollables around it, because those cut off what's outside
 // them, and only if no other scrollable was under the finger.

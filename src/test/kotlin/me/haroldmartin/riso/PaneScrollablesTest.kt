@@ -4,9 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -99,16 +100,33 @@ class PaneScrollablesTest {
     @Test
     fun aFingerIsNotBesideTheEdgeWhereSomethingCutsAShortListOff() {
         showPane {
-            Gap(height = 60.dp)
-            Box(Modifier.size(width = 200.dp, height = 20.dp).clipToBounds(), contentAlignment = Alignment.TopStart) {
-                ShortList(modifier = Modifier.requiredHeight(40.dp))
+            Box(Modifier.size(width = 200.dp, height = 100.dp).clipToBounds()) {
+                ShortList(modifier = Modifier.offset(y = 80.dp))
             }
             Gap(height = 60.dp)
         }
 
-        assertCounts(y = 58.dp, under = 0, beside = 0)
+        assertCounts(y = 78.dp, under = 0, beside = 1)
+        assertCounts(y = 98.dp, under = 1, beside = 0)
+        assertCounts(y = 102.dp, under = 0, beside = 0)
+    }
+
+    // What cuts the list off is too short for a touch target itself, so Compose lets touches beside it through.
+    @Test
+    fun aFingerIsBesideAShortListThatSomethingShortCutsOff() {
+        showPane {
+            Gap(height = 60.dp)
+            Box(Modifier.size(width = 200.dp, height = 20.dp).clipToBounds()) {
+                ShortList(modifier = Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true))
+            }
+            Gap(height = 60.dp)
+        }
+
+        assertCounts(y = 54.dp, under = 0, beside = 0)
+        assertCounts(y = 58.dp, under = 0, beside = 1)
         assertCounts(y = 70.dp, under = 1, beside = 0)
-        assertCounts(y = 82.dp, under = 0, beside = 0)
+        assertCounts(y = 92.dp, under = 0, beside = 1)
+        assertCounts(y = 96.dp, under = 0, beside = 0)
     }
 
     private fun showPane(content: @Composable () -> Unit) {
