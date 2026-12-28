@@ -1,6 +1,8 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.foundation.OverscrollEffect
+import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
@@ -19,12 +21,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -47,6 +51,8 @@ class RisoPaneGestureTest {
     private var isFirstShown by mutableStateOf(true)
     private var isFirstEnabled by mutableStateOf(true)
     private var isSecondEnabled by mutableStateOf(true)
+    private var isFirstCleared by mutableStateOf(false)
+    private var overscrollFactory by mutableStateOf<OverscrollFactory?>(null)
 
     private val scaffold get() = composeRule.onNodeWithTag("scaffold")
     private val turnedPages get() = turns.map { it.previousPage to it.currentPage }
@@ -408,6 +414,85 @@ class RisoPaneGestureTest {
     }
 
     @Test
+    fun cancellingAListThatGotAnotherOverscrollEffectDuringTheDragFreesThePane() {
+        showLists(disableOverscroll = true)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("first", y = 10.dp))
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        composeRule.runOnIdle { overscrollFactory = PlainOverscrollFactory }
+        assertMoveIsRefused()
+        composeRule.runOnIdle { isFirstEnabled = false }
+
+        assertMoveTurnsThePage()
+        scaffold.performTouchInput { up(pointerId = 1) }
+    }
+
+    // A list that has nothing left to scroll when its drag is cancelled still has to say that the drag was its own.
+    @Test
+    fun cancellingAListThatIsClearedAtTheSameTimeLeavesThePaneToTheOtherFinger() {
+        showLists(secondContentHeight = 40.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("first", y = 10.dp))
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput {
+            down(pointerId = 2, position = positionIn("second", y = 10.dp))
+            repeat(3) { moveBy(pointerId = 2, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        composeRule.runOnIdle {
+            isFirstCleared = true
+            isFirstEnabled = false
+        }
+        composeRule.waitForIdle()
+
+        // The cancel has freed the first finger, so its lift changes nothing.
+        scaffold.performTouchInput { up(pointerId = 1) }
+        assertMoveIsRefused()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        assertMoveTurnsThePage()
+    }
+
+    // The pane's own drag is handed on first, and then the list's, which is the one that the resting finger scrolls.
+    @Test
+    fun aFingerThatIsHandedThePanesDragAndThenAListsHoldsThePaneWhileItScrollsTheList() {
+        showLists()
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("second", y = 160.dp))
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput {
+            down(pointerId = 2, position = positionIn("first", y = 10.dp))
+            repeat(3) { moveBy(pointerId = 2, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput {
+            down(pointerId = 3, position = positionIn("first", y = 80.dp))
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput { up(pointerId = 2) }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput {
+            repeat(2) { moveBy(pointerId = 3, delta = Offset(0f, -20f), delayMillis = 100) }
+        }
+
+        composeRule.runOnIdle { assertTrue("the third finger must scroll the list", firstScroll.value > 0) }
+        assertMoveIsRefused()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 3)
+        }
+        assertMoveTurnsThePage()
+    }
+
+    @Test
     fun cancellingOneOfTwoListsThatHoldThePaneLeavesItToTheOther() {
         pullBothLists()
         composeRule.runOnIdle { isSecondEnabled = false }
@@ -616,6 +701,7 @@ class RisoPaneGestureTest {
         firstInitial: Int = 0,
         firstHeight: Dp = 120.dp,
         firstContentHeight: Dp = 6000.dp,
+        secondContentHeight: Dp = 6000.dp,
         isRisoScroll: Boolean = false,
         hasNestedSideways: Boolean = false,
         disableOverscroll: Boolean = false,
@@ -628,6 +714,7 @@ class RisoPaneGestureTest {
                             Lists(
                                 firstHeight = firstHeight,
                                 firstContentHeight = firstContentHeight,
+                                secondContentHeight = secondContentHeight,
                                 isRisoScroll = isRisoScroll,
                                 hasNestedSideways = hasNestedSideways,
                             )
@@ -641,7 +728,7 @@ class RisoPaneGestureTest {
                 }
             }
             if (disableOverscroll) {
-                CompositionLocalProvider(LocalOverscrollFactory provides null, content = content)
+                CompositionLocalProvider(LocalOverscrollFactory provides overscrollFactory, content = content)
             } else {
                 content()
             }
@@ -660,6 +747,7 @@ class RisoPaneGestureTest {
     private fun Lists(
         firstHeight: Dp,
         firstContentHeight: Dp,
+        secondContentHeight: Dp,
         isRisoScroll: Boolean,
         hasNestedSideways: Boolean,
     ) {
@@ -681,7 +769,7 @@ class RisoPaneGestureTest {
                             Spacer(Modifier.size(width = 1000.dp, height = 60.dp))
                         }
                     }
-                    Spacer(Modifier.width(100.dp).height(firstContentHeight))
+                    Spacer(Modifier.width(100.dp).height(if (isFirstCleared) 0.dp else firstContentHeight))
                 }
             } else {
                 Spacer(Modifier.height(firstHeight))
@@ -690,7 +778,7 @@ class RisoPaneGestureTest {
                 Modifier.testTag("second").fillMaxWidth().height(120.dp)
                     .listScroll(secondScroll, isEnabled = isSecondEnabled, isRiso = isRisoScroll),
             ) {
-                Spacer(Modifier.width(100.dp).height(6000.dp))
+                Spacer(Modifier.width(100.dp).height(secondContentHeight))
             }
             Spacer(Modifier.height(2000.dp))
         }
@@ -699,4 +787,23 @@ class RisoPaneGestureTest {
     @Composable
     private fun Modifier.listScroll(state: ScrollState, isEnabled: Boolean, isRiso: Boolean): Modifier =
         if (isRiso) risoVerticalScroll(state, enabled = isEnabled) else verticalScroll(state, enabled = isEnabled)
+
+    private data object PlainOverscrollFactory : OverscrollFactory {
+        override fun createOverscrollEffect(): OverscrollEffect = PlainOverscrollEffect()
+    }
+
+    private class PlainOverscrollEffect : OverscrollEffect {
+        override val isInProgress = false
+        override val node = object : Modifier.Node() {}
+
+        override fun applyToScroll(
+            delta: Offset,
+            source: NestedScrollSource,
+            performScroll: (Offset) -> Offset,
+        ): Offset = performScroll(delta)
+
+        override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
+            performFling(velocity)
+        }
+    }
 }

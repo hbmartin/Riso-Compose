@@ -25,3 +25,35 @@ internal class FingerMove(val finger: Finger, val delta: Offset, val isConsumed:
         else -> false
     }
 }
+
+// The move that a scroll comes from. If the scroll names its scrollable, that is by a finger on it: first come those
+// known to scroll it, and last those known to scroll something else, whose drag must have ended without a fling.
+internal fun List<FingerMove>.findBehind(
+    scroll: PaneScroll,
+    fingers: List<Finger>,
+    lastScrolled: Finger?,
+): FingerMove? {
+    val source = scroll.source ?: return findBy(delta = scroll.delta, lastScrolled = lastScrolled)
+    // Every finger is on the pane, and an effect that is drawn apart from its scrollable tells nothing about fingers.
+    val isAnywhere = scroll.isDirect || fingers.none { it.isPressedOn(source) }
+    val (known, others) = filter { isAnywhere || it.finger.scrollables == null || it.finger.isPressedOn(source) }
+        .partition { it.finger.hasScrolled(source) }
+    val (unknown, elsewhere) = others.partition { it.finger.scrollSource == null }
+    return listOf(known, unknown, elsewhere)
+        .firstNotNullOfOrNull { it.findBy(delta = scroll.delta, lastScrolled = lastScrolled) }
+}
+
+private fun List<FingerMove>.findBy(delta: Offset, lastScrolled: Finger?): FingerMove? {
+    val consumed = filter { it.isConsumed }
+    // Moves of the same length are told apart by their order. A scrollable catches up on all of its finger's moves at
+    // once, and scrollables run in the order their fingers were pressed.
+    val exact = consumed.filter { it.isBy(delta) }
+    val match = exact.firstOrNull { it.finger === lastScrolled } ?: exact.firstOrNull()
+    if (match != null) return match
+    // The move that starts a drag scrolls by less, because part of it went into passing the touch slop.
+    val toward = consumed.filter { it.isToward(delta) }
+    return toward.firstOrNull { !it.finger.isScrolling }
+        ?: toward.firstOrNull()
+        // A scrollable of the caller's own may not consume moves.
+        ?: filter { !it.isConsumed && it.isToward(delta) }.maxByOrNull { it.delta.getDistanceSquared() }
+}
