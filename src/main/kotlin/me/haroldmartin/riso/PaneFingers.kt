@@ -118,12 +118,15 @@ internal class PaneFingers {
         lastScrolled = null
     }
 
-    // If the source is unknown, guess that a finger that holds the pane still does. A wrong guess lasts until the
-    // finger whose drag was cancelled moves or lifts.
+    // If the source is unknown, guess that a finger that holds the pane still does. If there's no other candidate, take
+    // a holding finger before an heir, which may never have had the drag. A wrong guess lasts until the finger whose
+    // drag was cancelled moves or lifts.
     private fun cancelledFinger(source: DelegatableNode?): Finger? {
         val active = pressed.filter { it.isScrolling || it.inheritsFrom != null }
         return if (source == null) {
-            active.firstOrNull { it.isScrolling && !it.isHolding } ?: active.firstOrNull()
+            active.firstOrNull { it.isScrolling && !it.isHolding }
+                ?: active.firstOrNull { it.isHolding }
+                ?: active.firstOrNull()
         } else {
             active.firstOrNull { it.isOn(source) }
         }
