@@ -119,7 +119,9 @@ internal fun CollectionScreen(
     var isEditing by remember { mutableStateOf(false) }
     var isControlsDialogOpen by rememberSaveable { mutableStateOf(false) }
     // The scaffold composes only the active pane when it shows one, so a reader can open without its list ever showing.
-    var isPrimaryAttached by remember { mutableStateOf(state.activePane == RisoPane.Primary) }
+    var isPrimaryAttached by remember {
+        mutableStateOf(state.activePane == RisoPane.Primary || layoutMode == RisoLayoutMode.TwoPane)
+    }
     var isSecondaryAttached by remember { mutableStateOf(false) }
     var pagingTarget by rememberSaveable { mutableStateOf(RisoPane.Primary) }
     val focusManager = LocalFocusManager.current
