@@ -536,6 +536,28 @@ class RisoPaneGestureTest {
     }
 
     @Test
+    fun pullingAShortListFromItsExpandedTouchTargetHoldsThePaneWhileAnotherFingerRestsInsideIt() {
+        showLists(firstInitial = 10, firstHeight = 40.dp, firstTopGap = 16.dp)
+        val expandedTop = positionIn("first", y = (-2).dp)
+        val inside = positionIn("first", y = 20.dp)
+
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = expandedTop)
+            down(pointerId = 2, position = inside)
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+
+        composeRule.runOnIdle { assertEquals("the expanded touch target must scroll the list", 0, firstScroll.value) }
+        assertMoveIsRefused()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 1)
+            up(pointerId = 2)
+        }
+        assertMoveTurnsThePage()
+    }
+
+    @Test
     fun aMoveIsRefusedWhenTheOlderOfTwoGlidesStopsWhileTheOtherMovesThePane() {
         assertMoveWaitsForTheGlideThatMovesThePane(isPaneMovedByOlder = false)
     }
@@ -700,6 +722,7 @@ class RisoPaneGestureTest {
         paging: RisoPaging = RisoPaging(overlap = 0.dp),
         firstInitial: Int = 0,
         firstHeight: Dp = 120.dp,
+        firstTopGap: Dp = 0.dp,
         firstContentHeight: Dp = 6000.dp,
         secondContentHeight: Dp = 6000.dp,
         isRisoScroll: Boolean = false,
@@ -713,6 +736,7 @@ class RisoPaneGestureTest {
                         primaryPane = {
                             Lists(
                                 firstHeight = firstHeight,
+                                firstTopGap = firstTopGap,
                                 firstContentHeight = firstContentHeight,
                                 secondContentHeight = secondContentHeight,
                                 isRisoScroll = isRisoScroll,
@@ -746,6 +770,7 @@ class RisoPaneGestureTest {
     @Composable
     private fun Lists(
         firstHeight: Dp,
+        firstTopGap: Dp,
         firstContentHeight: Dp,
         secondContentHeight: Dp,
         isRisoScroll: Boolean,
@@ -756,6 +781,7 @@ class RisoPaneGestureTest {
             Row(Modifier.testTag("sideways").fillMaxWidth().height(80.dp).horizontalScroll(rememberScrollState())) {
                 Spacer(Modifier.size(width = 1000.dp, height = 80.dp))
             }
+            if (firstTopGap > 0.dp) Spacer(Modifier.height(firstTopGap))
             if (isFirstShown) {
                 Column(
                     Modifier.testTag("first").fillMaxWidth().height(firstHeight)
@@ -803,7 +829,7 @@ class RisoPaneGestureTest {
         ): Offset = performScroll(delta)
 
         override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
-            performFling(velocity)
+            val _ = performFling(velocity)
         }
     }
 }
