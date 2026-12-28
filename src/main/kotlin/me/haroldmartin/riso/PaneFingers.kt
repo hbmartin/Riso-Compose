@@ -8,6 +8,11 @@ import androidx.compose.ui.unit.Velocity
 // A scroll or a fling follows its finger's move or lift by a frame at most.
 private const val MAX_FRAMES = 2
 
+// Changes only the claims to that finger's drag, because another scrollable's drag may be waiting to be taken over too.
+private fun Collection<Finger>.passClaims(from: Finger, to: Finger?) {
+    filter { it.inheritsFrom === from }.forEach { it.inheritsFrom = to }
+}
+
 // The fingers on a pane, what each one drags, and the moves whose scrolls haven't come yet.
 @Suppress("AvoidMutableCollections")
 internal class PaneFingers {
@@ -42,8 +47,8 @@ internal class PaneFingers {
             if (predecessor != null) {
                 finger.takeOver(predecessor)
                 liftedFingers -= predecessor
-                dropHeirsOf(predecessor)
-                lifted.filter { it.inheritsFrom === predecessor }.forEach { it.inheritsFrom = null }
+                // This finger may not have had the drag, so the other heirs keep their claim, now through this one.
+                (pressed + lifted).passClaims(from = predecessor, to = finger)
             }
             if (finger.isScrolling || waitingMoves.any { it.finger === finger }) liftedFingers += finger
             // Until a fling shows that the drag ended, it may have passed to another finger.
@@ -69,30 +74,30 @@ internal class PaneFingers {
         lastScrolled = finger
         finger.follow(scroll = scroll, isConsuming = move.isConsumed)
         val predecessor = finger.inheritsFrom
-        if (predecessor != null) {
-            if (finger.isHorizontal == true) {
-                finger.inheritsFrom = null
-            } else {
-                finger.takeOver(predecessor)
-                liftedFingers -= predecessor
-                dropHeirsOf(predecessor)
-            }
+        when {
+            predecessor == null -> Unit
+            finger.isHorizontal == true -> finger.inheritsFrom = null
+            else -> finger.claimDragOf(predecessor)
         }
     }
 
     // Returns the drag that ended with a fling. One without a finger that just lifted ends a drag that was cancelled
-    // under its finger, and has no velocity.
-    fun endDrag(velocity: Velocity): EndedDrag? {
+    // under its finger, and has no velocity. The scrollable is the one that sent the fling, if it's known.
+    fun endDrag(velocity: Velocity, scrollable: DelegatableNode? = null): EndedDrag? {
         val isHorizontal = when {
             velocity.y != 0f -> false
             velocity.x != 0f -> true
             else -> null
         }
-        val finger = liftedFingers.firstOrNull { it.isScrolling && it.canFling(isHorizontal) }
-            ?: cancelledFinger().takeIf { isHorizontal == null }
+        // A scrollable that no finger was pressed on can't tell the fingers apart.
+        val source = scrollable?.takeIf { node -> (pressed + liftedFingers).any { it.isOn(node) } }
+        val finger = liftedFingers
+            .firstOrNull { it.isScrolling && it.canFling(isHorizontal) && (source == null || it.isOn(source)) }
+            ?: cancelledFinger(source).takeIf { isHorizontal == null }
             ?: return null
+        finger.inheritsFrom?.let { finger.claimDragOf(it) }
         val ended = EndedDrag(hasMovedPane = finger.hasMovedPane, isHorizontal = finger.isHorizontal ?: isHorizontal)
-        if (finger.isHolding) dropHeirsOf(finger)
+        if (finger.isHolding) pressed.passClaims(from = finger, to = null)
         liftedFingers -= finger
         waitingMoves.removeAll { it.finger === finger }
         finger.letGo()
@@ -113,15 +118,22 @@ internal class PaneFingers {
         lastScrolled = null
     }
 
-    // When another scrollable cancels while one finger still holds the pane, don't drop the pane's hold.
-    private fun cancelledFinger(): Finger? {
+    // If the source is unknown, guess that a finger that holds the pane still does. A wrong guess lasts until the
+    // finger whose drag was cancelled moves or lifts.
+    private fun cancelledFinger(source: DelegatableNode?): Finger? {
         val active = pressed.filter { it.isScrolling || it.inheritsFrom != null }
-        return active.singleOrNull() ?: active.firstOrNull { it.isScrolling && !it.isHolding }
+        return if (source == null) {
+            active.firstOrNull { it.isScrolling && !it.isHolding } ?: active.firstOrNull()
+        } else {
+            active.firstOrNull { it.isOn(source) }
+        }
     }
 
-    // Another scrollable's drag may be waiting to be taken over too.
-    private fun dropHeirsOf(finger: Finger) {
-        pressed.filter { it.inheritsFrom === finger }.forEach { it.inheritsFrom = null }
+    // Only one finger has the drag, so the other heirs have none.
+    private fun Finger.claimDragOf(predecessor: Finger) {
+        takeOver(predecessor)
+        liftedFingers -= predecessor
+        pressed.passClaims(from = predecessor, to = null)
     }
 
     private fun findMove(delta: Offset): FingerMove? {

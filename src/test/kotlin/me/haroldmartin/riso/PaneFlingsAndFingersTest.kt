@@ -1,5 +1,6 @@
 package me.haroldmartin.riso
 
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.unit.Velocity
@@ -157,5 +158,99 @@ class PaneFlingsAndFingersTest {
         assertNotNull(ended)
         assertEquals(false, ended?.hasMovedPane)
         assertTrue("holding finger must keep its hold on the pane", fingers.pressed.any { it.isHolding })
+    }
+
+    @Test
+    fun `an heir that lifts leaves the drag to the other heirs until a fling ends it`() {
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = null)
+        fingers.pullPane(id = PointerId(1L))
+        fingers.press(id = PointerId(2L), scrollables = null)
+        fingers.press(id = PointerId(3L), scrollables = null)
+        fingers.liftAllBut(listOf(PointerId(2L), PointerId(3L)))
+        repeat(3) { fingers.age() }
+
+        fingers.liftAllBut(listOf(PointerId(2L)))
+        assertTrue("the second finger may have the drag", fingers.pressed.single().inheritsFrom != null)
+        repeat(3) { fingers.age() }
+        assertTrue("and keeps it without a fling", fingers.pressed.single().inheritsFrom != null)
+
+        fingers.press(id = PointerId(4L), scrollables = null)
+        fingers.liftAllBut(listOf(PointerId(4L)))
+        assertEquals("the fourth finger is next", 1, fingers.pressed.count { it.inheritsFrom != null })
+        assertEquals(true, fingers.endDrag(Velocity(0f, 400f))?.hasMovedPane)
+        assertTrue("the fling ends every claim", fingers.pressed.none { it.isHolding || it.inheritsFrom != null })
+    }
+
+    @Test
+    fun `cancelled flings of an unknown scrollable end one holding drag each`() {
+        val fingers = PaneFingers()
+        for (id in listOf(PointerId(1L), PointerId(2L))) {
+            fingers.press(id = id, scrollables = null)
+            fingers.pullPane(id = id)
+        }
+
+        assertEquals(true, fingers.endDrag(Velocity.Zero)?.hasMovedPane)
+        assertEquals(1, fingers.pressed.count { it.isHolding })
+        assertEquals(true, fingers.endDrag(Velocity.Zero)?.hasMovedPane)
+        assertTrue(fingers.pressed.none { it.isHolding })
+        assertNull(fingers.endDrag(Velocity.Zero))
+    }
+
+    @Test
+    fun `a cancelled fling ends the handed-over drag for every heir`() {
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = null)
+        fingers.pullPane(id = PointerId(1L))
+        fingers.press(id = PointerId(2L), scrollables = null)
+        fingers.press(id = PointerId(3L), scrollables = null)
+        fingers.liftAllBut(listOf(PointerId(2L), PointerId(3L)))
+        repeat(3) { fingers.age() }
+
+        assertEquals("the lifted finger moved the pane", true, fingers.endDrag(Velocity.Zero)?.hasMovedPane)
+        assertTrue(fingers.pressed.none { it.isHolding || it.inheritsFrom != null })
+    }
+
+    @Test
+    fun `a cancelled fling ends the drag of the finger on its scrollable`() {
+        val first = object : Modifier.Node() {}
+        val second = object : Modifier.Node() {}
+        for (cancelled in listOf(first, second)) {
+            val fingers = PaneFingers()
+            fingers.press(id = PointerId(1L), scrollables = setOf(first))
+            fingers.pullPane(id = PointerId(1L))
+            fingers.press(id = PointerId(2L), scrollables = setOf(second))
+            fingers.move(id = PointerId(2L), delta = Offset(0f, -20f), isConsumed = true)
+            fingers.scroll(
+                PaneScroll(delta = Offset(0f, -20f), isReachingPane = false, isPaneMoved = false, isDirect = false),
+            )
+
+            val ended = fingers.endDrag(velocity = Velocity.Zero, scrollable = cancelled)
+            assertEquals(cancelled === first, ended?.hasMovedPane)
+            assertEquals("only the first finger holds the pane", cancelled === second, fingers.pressed.any { it.isHolding })
+        }
+    }
+
+    // The second list's cancelled fling can come before the first list's own.
+    @Test
+    fun `a cancelled fling leaves the fling of a finger that just lifted from another scrollable to come`() {
+        val first = object : Modifier.Node() {}
+        val second = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = setOf(first))
+        fingers.pullPane(id = PointerId(1L))
+        fingers.press(id = PointerId(2L), scrollables = setOf(second))
+        fingers.pullPane(id = PointerId(2L))
+        fingers.liftAllBut(listOf(PointerId(2L)))
+
+        assertNotNull(fingers.endDrag(velocity = Velocity.Zero, scrollable = second))
+        assertTrue(fingers.pressed.none { it.isHolding })
+        assertEquals(1, fingers.lifted.size)
+        assertEquals(true, fingers.endDrag(velocity = Velocity(0f, 400f), scrollable = first)?.hasMovedPane)
+    }
+
+    private fun PaneFingers.pullPane(id: PointerId) {
+        move(id = id, delta = Offset(0f, 30f), isConsumed = true)
+        scroll(PaneScroll(delta = Offset(0f, 30f), isReachingPane = true, isPaneMoved = true, isDirect = false))
     }
 }

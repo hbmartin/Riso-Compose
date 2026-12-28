@@ -52,6 +52,9 @@ internal class Finger(private val pressOrder: Long, private val scrollables: Set
         hasMovedPane = false
     }
 
+    // The node can be any part of the scrollable, and its nested scroll node is the one that this finger knows.
+    fun isOn(scrollable: DelegatableNode): Boolean = scrollables.orEmpty().any { it.node === scrollable.node }
+
     fun canFling(isHorizontal: Boolean?): Boolean =
         isHorizontal == null || this.isHorizontal == null || this.isHorizontal == isHorizontal
 

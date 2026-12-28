@@ -3,15 +3,22 @@ package me.haroldmartin.riso.showcase
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import me.haroldmartin.riso.RisoButton
@@ -43,19 +50,23 @@ internal fun CollectionControls(
     onClearSearch: () -> Unit,
     onFilterChange: (ArticleFilter) -> Unit,
 ) {
-    val focusManager = LocalFocusManager.current
+    // Opening the dialog hides the keyboard. The pane can then grow under the dialog without a change of the window.
+    var isOpenedOverKeyboard by rememberSaveable { mutableStateOf(false) }
+    val isDialogNeeded = isShortWindow || isOpenedOverKeyboard
     val isSearchVisible = !isVeryShortWindow || isEditing
     val dialogTitle = if (isSearchVisible) "Filters" else "Search and filters"
-    if (isDialogOpen && !isShortWindow) {
+    if (isDialogOpen && !isDialogNeeded) {
         SideEffect { onDialogOpenChange(false) }
     }
     if (isShortWindow && !(isVeryShortWindow && isEditing)) {
-        RisoButton(
-            onClick = {
-                if (isEditing) focusManager.clearFocus()
+        ControlsDialogButton(
+            title = dialogTitle,
+            isEditing = isEditing,
+            onOpen = { isOverKeyboard ->
+                isOpenedOverKeyboard = isOverKeyboard
                 onDialogOpenChange(true)
             },
-        ) { Text(dialogTitle) }
+        )
     }
     if (isSearchVisible) {
         ArticleSearchField(
@@ -66,7 +77,7 @@ internal fun CollectionControls(
         )
     }
     if (!isShortWindow) ArticleFilterControl(filter = filter, onFilterChange = onFilterChange)
-    if (isDialogOpen && isShortWindow) {
+    if (isDialogOpen && isDialogNeeded) {
         CollectionControlsDialog(
             title = dialogTitle,
             searchState = searchState,
@@ -79,6 +90,20 @@ internal fun CollectionControls(
             onFilterChange = onFilterChange,
         )
     }
+}
+
+@Composable
+private fun ControlsDialogButton(title: String, isEditing: Boolean, onOpen: (isOverKeyboard: Boolean) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    val density = LocalDensity.current
+    val keyboard = WindowInsets.ime
+    RisoButton(
+        onClick = {
+            // A keyboard that is still on its way out has left the field already.
+            onOpen(isEditing || keyboard.getBottom(density) > 0)
+            if (isEditing) focusManager.clearFocus()
+        },
+    ) { Text(title) }
 }
 
 @Composable

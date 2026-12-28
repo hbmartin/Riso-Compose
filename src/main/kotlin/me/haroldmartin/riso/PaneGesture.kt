@@ -136,7 +136,8 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
     }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
-        val drag = tracker.onFling(available)
+        val scrollable = currentCoroutineContext()[FlingSource]?.scrollable
+        val drag = tracker.onFling(velocity = available, scrollable = scrollable)
         val isHorizontal = drag?.isHorizontal ?: (available.x != 0f && available.y == 0f)
         val isPaneFling = drag?.hasMovedPane == true
         val isVertical = isPaneFling || available.y != 0f || hasDragged

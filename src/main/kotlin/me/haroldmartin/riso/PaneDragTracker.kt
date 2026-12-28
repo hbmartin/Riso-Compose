@@ -3,6 +3,7 @@ package me.haroldmartin.riso
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.unit.Velocity
 
 // Works out which fingers hold a pane. Compose reports a scroll without the finger that caused it, but a scrollable
@@ -66,8 +67,10 @@ internal class PaneDragTracker {
         }
     }
 
-    // The drag that ended with this fling, or null if no finger's drag did.
-    fun onFling(velocity: Velocity): PaneFingers.EndedDrag? = fingers.endDrag(velocity)
+    // The drag that ended with this fling, or null if no finger's drag did. The scrollable is the one that sent the
+    // fling, if it's known.
+    fun onFling(velocity: Velocity, scrollable: DelegatableNode?): PaneFingers.EndedDrag? =
+        fingers.endDrag(velocity = velocity, scrollable = scrollable)
 
     // Forgets what is too old to belong to a scroll or a fling that is still to come.
     fun onFrame() {

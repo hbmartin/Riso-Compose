@@ -72,9 +72,10 @@ public data class RisoPaging(val keys: Boolean = true, val snap: Boolean = true,
 internal val PAGE_FLING_VELOCITY = 400.dp
 private const val PAGE_KEYS_TRAVERSAL_KEY = "me.haroldmartin.riso.PageKeys"
 
-// Scrolls vertically without overscroll (e-ink displays cannot animate a stretch) and applies paging. The key handler
-// sits inside the scroll so it runs before the scrollable's own Page Up and Page Down handling, but after any focused
-// child, such as a text field moving its cursor.
+// Scrolls vertically without overscroll (e-ink displays cannot animate a stretch) and applies paging. The effect it
+// has instead only tells a pane around it where a fling comes from. The key handler sits inside the scroll so it runs
+// before the scrollable's own Page Up and Page Down handling, but after any focused child, such as a text field moving
+// its cursor.
 @Composable
 internal fun Modifier.pagedVerticalScroll(
     state: ScrollState,
@@ -91,7 +92,7 @@ internal fun Modifier.pagedVerticalScroll(
     return verticalScroll(
         state = state,
         enabled = enabled,
-        overscrollEffect = null,
+        overscrollEffect = rememberFlingSourceEffect(),
         flingBehavior = fling,
     ) then PageKeysElement(
         state = state,

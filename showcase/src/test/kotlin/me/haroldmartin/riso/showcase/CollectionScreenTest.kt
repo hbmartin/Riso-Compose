@@ -31,7 +31,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import me.haroldmartin.riso.RisoLayoutMode
 import me.haroldmartin.riso.RisoLayoutTokens
 import me.haroldmartin.riso.RisoPagedListState
 import me.haroldmartin.riso.RisoPane
@@ -263,6 +267,87 @@ class CollectionScreenTest {
         composeRule.onNode(hasText("Saved") and isSelectable()).assertIsDisplayed()
     }
 
+    // Opening the dialog hides the keyboard, which makes the pane taller again.
+    @Test
+    fun controlsDialogStaysOpenWhenTheKeyboardThatShortenedTheScreenHides() {
+        var size by mutableStateOf(DpSize(width = 400.dp, height = 500.dp))
+        showScreen(size = { size })
+        searchField.performClick().assertIsFocused()
+        composeRule.runOnIdle { size = size.copy(height = 300.dp) }
+
+        composeRule.onNodeWithText("Filters").performClick()
+        searchField.assertIsNotFocused()
+        composeRule.runOnIdle { size = size.copy(height = 500.dp) }
+
+        composeRule.onNode(isDialog()).assertIsDisplayed()
+        composeRule.onNodeWithText("Done").performClick()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    // A search takes the focus from the field at once, but the keyboard needs a moment to go.
+    @Test
+    fun controlsDialogStaysOpenWhenItOpensWhileTheKeyboardIsStillHiding() {
+        var size by mutableStateOf(DpSize(width = 400.dp, height = 300.dp))
+        showScreen(size = { size })
+        showKeyboard(height = 200)
+        searchField.assertIsNotFocused()
+
+        composeRule.onNodeWithText("Filters").performClick()
+        showKeyboard(height = 0)
+        composeRule.runOnIdle { size = size.copy(height = 500.dp) }
+
+        composeRule.onNode(isDialog()).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun controlsDialogAndItsQuerySurviveARecreation() {
+        openCollection()
+        composeRule.onNodeWithText("Search and filters").performClick()
+        searchField.performTextInput("Long Passage")
+
+        composeRule.activityRule.scenario.recreate()
+
+        composeRule.onNode(isDialog()).assertIsDisplayed()
+        composeRule.onNodeWithText("Done").performClick()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        composeRule.onNodeWithText("Long Passage Without Artificial Breaks").assertIsDisplayed()
+    }
+
+    // The dialog must not wait behind the reader, where it would keep the page keys off, nor come back with the list.
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun controlsDialogClosesWhenTheReaderTakesTheListsPlace() {
+        var layoutMode by mutableStateOf(RisoLayoutMode.TwoPane)
+        showScreen(
+            size = { DpSize(width = 1000.dp, height = 300.dp) },
+            selectedId = sampleArticles().first().id,
+            layoutMode = { layoutMode },
+        )
+        composeRule.onNodeWithText("Filters").performClick()
+        composeRule.onNode(isDialog()).assertIsDisplayed()
+
+        composeRule.runOnIdle { layoutMode = RisoLayoutMode.SinglePane }
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        val position = shownPosition()
+        pressPageDown()
+        assertNotEquals("the reader's page", position, shownPosition())
+
+        composeRule.runOnIdle { layoutMode = RisoLayoutMode.TwoPane }
+        composeRule.onNodeWithText("Filters").assertIsDisplayed()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    private fun showKeyboard(height: Int) {
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, height))
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(composeRule.activity.window.decorView, insets)
+        }
+        composeRule.waitForIdle()
+    }
+
     private fun nextFrame() {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
@@ -277,10 +362,13 @@ class CollectionScreenTest {
         size: () -> DpSize,
         pager: RisoPagedListState = RisoPagedListState(),
         errorMessage: String? = null,
+        selectedId: String? = null,
+        layoutMode: () -> RisoLayoutMode = { RisoLayoutMode.Auto },
     ) {
         val state = CollectionUiState(
             articles = sampleArticles(),
-            activePane = RisoPane.Primary,
+            selectedId = selectedId,
+            activePane = if (selectedId == null) RisoPane.Primary else RisoPane.Secondary,
             errorMessage = errorMessage,
         )
         composeRule.activityRule.scenario.onActivity { activity ->
@@ -292,6 +380,7 @@ class CollectionScreenTest {
                             searchState = rememberTextFieldState(),
                             callbacks = noCallbacks,
                             listPager = pager,
+                            layoutMode = layoutMode(),
                         )
                     }
                 }
