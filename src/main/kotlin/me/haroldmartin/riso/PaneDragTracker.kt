@@ -41,7 +41,8 @@ internal class PaneDragTracker {
         isEventUnderWay = true
         val down = event.changes.filter { it.pressed }
         for (change in down.filterNot { it.id in fingers }) {
-            fingers.press(id = change.id, scrollables = lookup?.scrollablesAt(change.position))
+            val scrollables = lookup?.scrollablesAt(change.position)
+            fingers.press(id = change.id, scrollables = scrollables?.under, beside = scrollables?.beside.orEmpty())
         }
         fingers.liftAllBut(down.map { it.id })
     }

@@ -4,8 +4,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.node.DelegatableNode
 
 // A finger on the pane. The scrollables are those it was pressed on (outermost first), or null if they aren't known.
+// Those beside it are too short for a touch target, and can follow the finger if nothing else was under it.
 @Suppress("AvoidVarsExceptWithDelegate")
-internal class Finger(val pressOrder: Long, val scrollables: Set<DelegatableNode>?) {
+internal class Finger(
+    val pressOrder: Long,
+    val scrollables: Set<DelegatableNode>?,
+    val beside: Set<DelegatableNode> = emptySet(),
+) {
     var isScrolling = false
         private set
 
@@ -90,11 +95,11 @@ internal class Finger(val pressOrder: Long, val scrollables: Set<DelegatableNode
     private fun isOnScrollableOf(other: Finger): Boolean {
         if (scrollables == null) return true
         val otherSource = other.scrollSource
-        val isKnownInOther = otherSource != null && other.isPressedOn(otherSource)
+        val isKnownInOther = otherSource != null && other.pressedScrollable(otherSource) != null
         return when {
-            isKnownInOther -> otherSource.node.isAttached && isPressedOn(otherSource)
+            isKnownInOther -> otherSource.node.isAttached && pressedScrollable(otherSource) != null
             other.scrollables == null -> true
-            else -> scrollables.any { it in other.scrollables && it.node.isAttached }
+            else -> (scrollables + beside).any { it.node.isAttached && other.pressedScrollable(it) != null }
         }
     }
 }

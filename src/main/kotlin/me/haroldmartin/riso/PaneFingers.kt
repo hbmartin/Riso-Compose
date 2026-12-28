@@ -69,9 +69,9 @@ internal class PaneFingers {
 
     operator fun contains(id: PointerId): Boolean = id in pressedById
 
-    fun press(id: PointerId, scrollables: Set<DelegatableNode>?) {
+    fun press(id: PointerId, scrollables: Set<DelegatableNode>?, beside: Set<DelegatableNode> = emptySet()) {
         pressCount++
-        pressedById[id] = Finger(pressOrder = pressCount, scrollables = scrollables)
+        pressedById[id] = Finger(pressOrder = pressCount, scrollables = scrollables, beside = beside)
     }
 
     fun liftAllBut(ids: List<PointerId>) {
@@ -83,7 +83,7 @@ internal class PaneFingers {
             // Every drag that this finger may have taken over ends with a fling of its own, so each needs a finger.
             // If a move is still waiting to scroll, keep the lifting finger itself free to confirm whichever drag ran.
             for (claim in promoted) {
-                Finger(pressOrder = finger.pressOrder, scrollables = finger.scrollables)
+                Finger(pressOrder = finger.pressOrder, scrollables = finger.scrollables, beside = finger.beside)
                     .lift(predecessor = claim, alongside = lifted)
             }
             finger.lift(predecessor = if (hasPendingMove) null else claims.lastOrNull(), alongside = lifted)
@@ -135,9 +135,14 @@ internal class PaneFingers {
             hasMovedPane = dragging.hasMovedPane,
             isHorizontal = dragging.isHorizontal ?: isHorizontal,
         )
+        // A finger that is still down when a lifted one's own drag ends may have moved to start a drag of its own.
+        val heirs = (if (finger === dragging) liftedFingers else pressed + liftedFingers)
+            .filter { dragging in it.claims }
         (pressed + liftedFingers).passClaims(from = dragging, to = null)
         liftedFingers -= dragging
-        waitingMoves.removeAll { it.finger === dragging }
+        // The moves of an heir to another drag can still scroll that one, but the others have nothing left to scroll.
+        val spent = heirs.filterNot { it.isHeir } + dragging
+        waitingMoves.removeAll { it.finger in spent }
         dragging.letGo()
         return ended
     }
@@ -187,8 +192,9 @@ internal class PaneFingers {
         if (predecessor != null) {
             takeOver(predecessor, isAssumed = true)
             liftedFingers -= predecessor
-            // This finger may not have had the drag, so the other heirs keep their claim, now through this one.
-            (pressed + alongside).passClaims(from = predecessor, to = this)
+            // This finger may not have had the drag, so the other heirs keep their claim, now through this one. One
+            // that lifted before its last move scrolled is an heir too.
+            (pressed + liftedFingers + alongside).passClaims(from = predecessor, to = this)
         }
         if (isScrolling || waitingMoves.any { it.finger === this }) liftedFingers += this
         // Until a fling shows that the drag ended, it may have passed to another finger.
