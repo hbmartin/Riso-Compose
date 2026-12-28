@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -97,7 +98,21 @@ class PaneScrollablesTest {
     }
 
     @Test
-    fun aFingerIsNotBesideTheEdgeWhereSomethingCutsAShortListOff() {
+    fun aFingerIsNotBesideTheEdgeWhereATallWrapperCutsAShortListOff() {
+        showPane {
+            Box(Modifier.size(width = 200.dp, height = 100.dp).clipToBounds()) {
+                ShortList(modifier = Modifier.offset(y = 80.dp))
+            }
+            Gap(height = 60.dp)
+        }
+
+        assertCounts(y = 78.dp, under = 0, beside = 1)
+        assertCounts(y = 90.dp, under = 1, beside = 0)
+        assertCounts(y = 102.dp, under = 0, beside = 0)
+    }
+
+    @Test
+    fun aFingerInTheTouchTargetOfAShortClippingWrapperIsStillBesideTheList() {
         showPane {
             Gap(height = 60.dp)
             Box(Modifier.size(width = 200.dp, height = 20.dp).clipToBounds(), contentAlignment = Alignment.TopStart) {
@@ -106,9 +121,11 @@ class PaneScrollablesTest {
             Gap(height = 60.dp)
         }
 
-        assertCounts(y = 58.dp, under = 0, beside = 0)
+        assertCounts(y = 44.dp, under = 0, beside = 0)
+        assertCounts(y = 58.dp, under = 0, beside = 1)
         assertCounts(y = 70.dp, under = 1, beside = 0)
-        assertCounts(y = 82.dp, under = 0, beside = 0)
+        assertCounts(y = 82.dp, under = 0, beside = 1)
+        assertCounts(y = 96.dp, under = 0, beside = 0)
     }
 
     private fun showPane(content: @Composable () -> Unit) {

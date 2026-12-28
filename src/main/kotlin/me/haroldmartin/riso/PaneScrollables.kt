@@ -33,25 +33,49 @@ private val nestedScrollKey: Any? =
 internal fun Modifier.paneScrollables(gesture: PaneGesture): Modifier =
     nestedScroll(gesture.listScrolls) then PaneScrollablesNode.Element(gesture)
 
-// Compose expands touch targets up to minimumTouchTargetSize based on unclipped size, so a short scrollable can receive
-// drags that started slightly outside its layout bounds, but not past an edge where something around it cuts it off.
+private fun Rect.expandedTo(minTouchTarget: Size): Rect {
+    val padX = ((minTouchTarget.width - width) / 2f).coerceAtLeast(0f)
+    val padY = ((minTouchTarget.height - height) / 2f).coerceAtLeast(0f)
+    return Rect(left = left - padX, top = top - padY, right = right + padX, bottom = bottom + padY)
+}
+
+private fun LayoutCoordinates.clips(child: LayoutCoordinates, parent: LayoutCoordinates): Boolean {
+    val before = localBoundingBoxOf(child)
+    val after = parent.localBoundingBoxOf(child)
+    val topLeft = parent.localPositionOf(sourceCoordinates = this, relativeToSource = before.topLeft)
+    val bottomRight = parent.localPositionOf(sourceCoordinates = this, relativeToSource = before.bottomRight)
+    val isClippedX = after.left > minOf(a = topLeft.x, b = bottomRight.x) + SCROLL_TOLERANCE ||
+        after.right < maxOf(a = topLeft.x, b = bottomRight.x) - SCROLL_TOLERANCE
+    val isClippedY = after.top > minOf(a = topLeft.y, b = bottomRight.y) + SCROLL_TOLERANCE ||
+        after.bottom < maxOf(a = topLeft.y, b = bottomRight.y) - SCROLL_TOLERANCE
+    return isClippedX || isClippedY
+}
+
+// Compose expands touch targets up to minimumTouchTargetSize based on unclipped size, and a clipping ancestor still
+// admits touches within its own minimum touch target before blocking them when it is at least that large.
 private fun LayoutCoordinates.touchBoundsOf(child: LayoutCoordinates, minTouchTarget: Size): Rect {
     val clipped = localBoundingBoxOf(child)
     if (clipped.isEmpty || !minTouchTarget.isSpecified) return clipped
     val unclipped = localBoundingBoxOf(sourceCoordinates = child, clipBounds = false)
-    val padX = ((minTouchTarget.width - unclipped.width) / 2f).coerceAtLeast(0f)
-    val padY = ((minTouchTarget.height - unclipped.height) / 2f).coerceAtLeast(0f)
-    return Rect(
-        left = if (clipped.left > unclipped.left) clipped.left else clipped.left - padX,
-        top = if (clipped.top > unclipped.top) clipped.top else clipped.top - padY,
-        right = if (clipped.right < unclipped.right) clipped.right else clipped.right + padX,
-        bottom = if (clipped.bottom < unclipped.bottom) clipped.bottom else clipped.bottom + padY,
-    )
+    val expanded = unclipped.expandedTo(minTouchTarget)
+    return if (clipped == unclipped) {
+        expanded
+    } else {
+        generateSequence(child) { current ->
+            current.parentCoordinates?.takeIf { current !== this }
+        }.zipWithNext()
+            .filter { (current, parent) -> current.clips(child = child, parent = parent) }
+            .fold(expanded) { bounds, (current, _) ->
+                val clipTouch = localBoundingBoxOf(sourceCoordinates = current, clipBounds = false)
+                    .expandedTo(minTouchTarget)
+                bounds.intersect(clipTouch)
+            }
+    }
 }
 
 // A finger beside a scrollable reaches it only through the scrollables around it, because those cut off what's outside
 // them, and only if no other scrollable was under the finger.
-private fun DelegatableNode.isReachable(under: List<DelegatableNode>, missed: List<DelegatableNode>): Boolean {
+private fun DelegatableNode.isReachable(under: List<DelegatableNode>, missed: Set<DelegatableNode>): Boolean {
     val around = buildSet {
         traverseAncestors(nestedScrollKey) { node ->
             add(node)
@@ -92,9 +116,10 @@ private class PaneScrollablesNode(gesture: PaneGesture) :
         val (beside, missed) = others.partition {
             position in pane.touchBoundsOf(child = it.requireLayoutCoordinates(), minTouchTarget = minTouchTarget)
         }
+        val missedSet = missed.toSet()
         return PressedScrollables(
             under = under.toSet(),
-            beside = beside.filter { it.isReachable(under = under, missed = missed) }.toSet(),
+            beside = beside.filter { it.isReachable(under = under, missed = missedSet) }.toSet(),
         )
     }
 

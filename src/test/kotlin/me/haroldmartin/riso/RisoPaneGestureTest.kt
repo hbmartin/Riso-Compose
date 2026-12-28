@@ -6,11 +6,13 @@ import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
@@ -664,6 +667,61 @@ class RisoPaneGestureTest {
         scaffold.performTouchInput { up(pointerId = 1) }
     }
 
+    // The first finger pulls the short list from above it while the second drags a control inside the list.
+    @Test
+    fun aShortListPulledFromItsExpandedTouchTargetHoldsThePaneWhileAControlInsideItIsDragged() {
+        showLists(firstHeight = 40.dp, firstTopGap = 16.dp, hasKnobInsideFirst = true)
+        val expandedTop = positionIn("first", y = (-2).dp)
+        val knob = positionIn("first-knob", y = 20.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = expandedTop)
+            down(pointerId = 2, position = knob)
+            repeat(3) {
+                updatePointerBy(pointerId = 1, delta = Offset(0f, 20f))
+                updatePointerBy(pointerId = 2, delta = Offset(-20f, 1f))
+                move(delayMillis = 100)
+            }
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        assertMoveIsRefused()
+
+        val before = positionIn("first", y = 0.dp)
+        scaffold.performTouchInput { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        composeRule.waitForIdle()
+        assertTrue("the first finger must still pull the pane", positionIn("first", y = 0.dp).y > before.y)
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        assertMoveTurnsThePage()
+    }
+
+    // A short clipping wrapper admits touches in its own 48dp touch target, so a pull below it still drags the list.
+    @Test
+    fun aShortClippedListPulledFromOutsideItsShortWrapperHoldsThePaneWhileAnotherFingerRestsInside() {
+        showLists(firstHeight = 40.dp, firstClipHeight = 20.dp, firstTopGap = 16.dp)
+        val belowWrapper = positionIn("first-clip", y = 22.dp)
+        val insideWrapper = positionIn("first-clip", y = 10.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = belowWrapper)
+            down(pointerId = 2, position = insideWrapper)
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        assertMoveIsRefused()
+
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        assertMoveIsRefused()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        assertMoveTurnsThePage()
+    }
+
     // The first finger drags the first list and the second finger the second one, and both pull the pane along.
     private fun pullBothLists(): List<Offset> {
         showLists()
@@ -819,8 +877,10 @@ class RisoPaneGestureTest {
         paging: RisoPaging = RisoPaging(overlap = 0.dp),
         firstInitial: Int = 0,
         firstHeight: Dp = 120.dp,
+        firstClipHeight: Dp? = null,
         firstTopGap: Dp = 0.dp,
         hasKnobAboveFirst: Boolean = false,
+        hasKnobInsideFirst: Boolean = false,
         firstContentHeight: Dp = 6000.dp,
         secondContentHeight: Dp = 6000.dp,
         isRisoScroll: Boolean = false,
@@ -834,8 +894,10 @@ class RisoPaneGestureTest {
                         primaryPane = {
                             Lists(
                                 firstHeight = firstHeight,
+                                firstClipHeight = firstClipHeight,
                                 firstTopGap = firstTopGap,
                                 hasKnobAboveFirst = hasKnobAboveFirst,
+                                hasKnobInsideFirst = hasKnobInsideFirst,
                                 firstContentHeight = firstContentHeight,
                                 secondContentHeight = secondContentHeight,
                                 isRisoScroll = isRisoScroll,
@@ -869,8 +931,10 @@ class RisoPaneGestureTest {
     @Composable
     private fun Lists(
         firstHeight: Dp,
+        firstClipHeight: Dp?,
         firstTopGap: Dp,
         hasKnobAboveFirst: Boolean,
+        hasKnobInsideFirst: Boolean,
         firstContentHeight: Dp,
         secondContentHeight: Dp,
         isRisoScroll: Boolean,
@@ -889,19 +953,38 @@ class RisoPaneGestureTest {
                 )
             }
             if (isFirstShown) {
-                Column(
-                    Modifier.testTag("first").fillMaxWidth().height(firstHeight)
-                        .listScroll(firstScroll, isEnabled = isFirstEnabled, isRiso = isRisoScroll),
-                ) {
-                    if (hasNestedSideways) {
-                        Row(
-                            Modifier.testTag("nested-sideways").fillMaxWidth().height(60.dp)
-                                .horizontalScroll(rememberScrollState()),
-                        ) {
-                            Spacer(Modifier.size(width = 1000.dp, height = 60.dp))
+                val firstList: @Composable (Modifier) -> Unit = { sizeModifier ->
+                    Column(
+                        sizeModifier.testTag("first").fillMaxWidth()
+                            .listScroll(firstScroll, isEnabled = isFirstEnabled, isRiso = isRisoScroll),
+                    ) {
+                        if (hasKnobInsideFirst) {
+                            Row(Modifier.fillMaxWidth().height(firstHeight)) {
+                                Spacer(Modifier.width(150.dp).height(firstHeight))
+                                Spacer(
+                                    Modifier.testTag("first-knob").width(150.dp).height(firstHeight)
+                                        .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } },
+                                )
+                            }
                         }
+                        if (hasNestedSideways) {
+                            Row(
+                                Modifier.testTag("nested-sideways").fillMaxWidth().height(60.dp)
+                                    .horizontalScroll(rememberScrollState()),
+                            ) {
+                                Spacer(Modifier.size(width = 1000.dp, height = 60.dp))
+                            }
+                        }
+                        Spacer(Modifier.width(100.dp).height(if (isFirstCleared) 0.dp else firstContentHeight))
                     }
-                    Spacer(Modifier.width(100.dp).height(if (isFirstCleared) 0.dp else firstContentHeight))
+                }
+                if (firstClipHeight != null) {
+                    Box(Modifier.testTag("first-clip").fillMaxWidth().height(firstClipHeight).clipToBounds()) {
+                        firstList(Modifier.requiredHeight(firstHeight))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                } else {
+                    firstList(Modifier.height(firstHeight))
                 }
             } else {
                 Spacer(Modifier.height(firstHeight))
