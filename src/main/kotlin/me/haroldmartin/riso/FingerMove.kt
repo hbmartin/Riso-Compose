@@ -43,21 +43,39 @@ internal fun List<FingerMove>.findBehind(
     fingers: List<Finger>,
     lastScrolled: Finger?,
 ): FingerMove? {
-    val source = scroll.source ?: return listOf(this).findBy(delta = scroll.delta, lastScrolled = lastScrolled)
+    val source = scroll.source ?: return findBy(
+        primary = listOf(this),
+        secondary = emptyList(),
+        delta = scroll.delta,
+        lastScrolled = lastScrolled,
+    )
     // Every finger is on the pane, and an effect that is drawn apart from its scrollable tells nothing about fingers.
     val isAnywhere = scroll.isDirect || fingers.all { it.pressedScrollable(source) == null }
     val (beside, on) = filter { isAnywhere || it.finger.couldBeOn(source) }
         .partition { !isAnywhere && it.finger.isOnlyBeside(source) }
     val (known, others) = on.partition { it.finger.hasScrolled(source) }
     val (unknown, elsewhere) = others.partition { it.finger.hasUnknownScrollSource }
-    return listOf(known, unknown, elsewhere, beside).findBy(delta = scroll.delta, lastScrolled = lastScrolled)
+    return findBy(
+        primary = listOf(known, unknown, elsewhere),
+        secondary = listOf(beside),
+        delta = scroll.delta,
+        lastScrolled = lastScrolled,
+    )
 }
 
-private fun List<List<FingerMove>>.findBy(delta: Offset, lastScrolled: Finger?): FingerMove? =
+private fun findBy(
+    primary: List<List<FingerMove>>,
+    secondary: List<List<FingerMove>>,
+    delta: Offset,
+    lastScrolled: Finger?,
+): FingerMove? = primary.findCoveringConsumed(delta = delta, lastScrolled = lastScrolled)
+    ?: secondary.findCoveringConsumed(delta = delta, lastScrolled = lastScrolled)
+    ?: (primary + secondary).firstNotNullOfOrNull { it.findTowardConsumed(delta = delta, isCoveringOnly = false) }
+    ?: (primary + secondary).firstNotNullOfOrNull { it.findTowardUnconsumed(delta = delta) }
+
+private fun List<List<FingerMove>>.findCoveringConsumed(delta: Offset, lastScrolled: Finger?): FingerMove? =
     firstNotNullOfOrNull { it.findExactConsumed(delta = delta, lastScrolled = lastScrolled) }
         ?: firstNotNullOfOrNull { it.findTowardConsumed(delta = delta, isCoveringOnly = true) }
-        ?: firstNotNullOfOrNull { it.findTowardConsumed(delta = delta, isCoveringOnly = false) }
-        ?: firstNotNullOfOrNull { it.findTowardUnconsumed(delta = delta) }
 
 // Moves of the same length are told apart by their order. A scrollable catches up on all of its finger's moves at
 // once, and scrollables run in the order their fingers were pressed.

@@ -789,6 +789,28 @@ class PaneFlingsAndFingersTest {
     }
 
     @Test
+    fun `a lists first scroll goes to a covering move on it before an exact match beside it`() {
+        val list = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = emptySet(), beside = setOf(list))
+        fingers.press(id = PointerId(2L), scrollables = setOf(list))
+
+        // Finger 1 moves by the post-slop scroll distance on a nearby control, while finger 2 crosses touch slop.
+        fingers.move(id = PointerId(1L), delta = Offset(20f, 12f), isConsumed = true)
+        fingers.move(id = PointerId(2L), delta = Offset(0f, 30f), isConsumed = true)
+        fingers.scroll(
+            PaneScroll(
+                delta = Offset(0f, 12f),
+                isReachingPane = true,
+                isPaneMoved = true,
+                isDirect = false,
+                source = list,
+            ),
+        )
+        assertEquals("only finger 2 holds the pane", listOf(false, true), fingers.pressed.map { it.isHolding })
+    }
+
+    @Test
     fun `a finger beside a list with an unknown scroll source still ends its drag on fling and cancel`() {
         val list = object : Modifier.Node() {}
         val flung = PaneFingers()

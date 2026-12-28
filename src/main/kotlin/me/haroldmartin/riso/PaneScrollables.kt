@@ -44,10 +44,10 @@ private fun LayoutCoordinates.clips(child: LayoutCoordinates, parent: LayoutCoor
     val after = parent.localBoundingBoxOf(child)
     val topLeft = parent.localPositionOf(sourceCoordinates = this, relativeToSource = before.topLeft)
     val bottomRight = parent.localPositionOf(sourceCoordinates = this, relativeToSource = before.bottomRight)
-    val isClippedX = after.left > minOf(topLeft.x, bottomRight.x) + SCROLL_TOLERANCE ||
-        after.right < maxOf(topLeft.x, bottomRight.x) - SCROLL_TOLERANCE
-    val isClippedY = after.top > minOf(topLeft.y, bottomRight.y) + SCROLL_TOLERANCE ||
-        after.bottom < maxOf(topLeft.y, bottomRight.y) - SCROLL_TOLERANCE
+    val isClippedX = after.left > minOf(a = topLeft.x, b = bottomRight.x) + SCROLL_TOLERANCE ||
+        after.right < maxOf(a = topLeft.x, b = bottomRight.x) - SCROLL_TOLERANCE
+    val isClippedY = after.top > minOf(a = topLeft.y, b = bottomRight.y) + SCROLL_TOLERANCE ||
+        after.bottom < maxOf(a = topLeft.y, b = bottomRight.y) - SCROLL_TOLERANCE
     return isClippedX || isClippedY
 }
 
