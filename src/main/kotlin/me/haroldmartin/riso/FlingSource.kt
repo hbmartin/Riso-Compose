@@ -17,21 +17,32 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
-// Names the scrollable behind a fling in the fling's coroutine, because Compose doesn't tell the nested scroll
-// connections around a scrollable which one a fling comes from.
-internal class FlingSource(val scrollable: DelegatableNode) : AbstractCoroutineContextElement(FlingSource) {
+// Names the scrollable behind a fling and its axis in the fling's coroutine, because Compose doesn't tell the nested
+// scroll connections around a scrollable which one a fling comes from.
+internal class FlingSource(val scrollable: DelegatableNode, val isHorizontal: Boolean? = null) :
+    AbstractCoroutineContextElement(FlingSource) {
     companion object Key : CoroutineContext.Key<FlingSource>
 }
 
-// Every scroll container passes its flings through its overscroll effect, and makes the effect's node part of its own.
-// So content that takes its effect from the theme names its flings here, and keeps the effect it would have had.
+// Tracks the outermost scrollable currently dispatching a user scroll through its overscroll effect.
+private val activeScrollSource = ThreadLocal<DelegatableNode?>()
+
+internal fun currentScrollSource(): DelegatableNode? = activeScrollSource.get()
+
+// Every overflowing scroll container passes its scrolls and flings through its overscroll effect, and makes the
+// effect's node part of its own. So content that takes its effect from the theme names its scrolls and flings here,
+// and keeps the effect it would have had.
 @Composable
 internal fun ProvideFlingSources(content: @Composable () -> Unit) {
     val factory = LocalOverscrollFactory.current
-    CompositionLocalProvider(
-        LocalOverscrollFactory provides remember(factory) { FlingSourceFactory(factory) },
-        content = content,
-    )
+    if (factory is FlingSourceFactory) {
+        content()
+    } else {
+        CompositionLocalProvider(
+            LocalOverscrollFactory provides remember(factory) { FlingSourceFactory(factory) },
+            content = content,
+        )
+    }
 }
 
 // For a scrollable without an overscroll effect. Draws nothing and changes no scroll.
@@ -43,17 +54,33 @@ private data class FlingSourceFactory(private val factory: OverscrollFactory?) :
         FlingSourceEffect(effect = factory?.createOverscrollEffect())
 }
 
-@Suppress("NoCallbacksInFunctions")
+@Suppress("AvoidVarsExceptWithDelegate", "NoCallbacksInFunctions")
 private class FlingSourceEffect(private val effect: OverscrollEffect?) : OverscrollEffect {
     override val isInProgress: Boolean get() = effect?.isInProgress == true
     override val node: DelegatableNode = effect?.node ?: object : Modifier.Node() {}
 
-    override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset =
-        if (effect == null) performScroll(delta) else effect.applyToScroll(delta, source, performScroll)
+    @Volatile
+    private var isHorizontal: Boolean? = null
+
+    override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset {
+        if (delta != Offset.Zero) isHorizontal = delta.y == 0f
+        if (source != NestedScrollSource.UserInput || activeScrollSource.get() != null) {
+            return dispatchScroll(delta = delta, source = source, performScroll = performScroll)
+        }
+        activeScrollSource.set(node)
+        return try {
+            dispatchScroll(delta = delta, source = source, performScroll = performScroll)
+        } finally {
+            activeScrollSource.remove()
+        }
+    }
 
     override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
-        withContext(FlingSource(node)) {
+        withContext(FlingSource(scrollable = node, isHorizontal = isHorizontal)) {
             if (effect == null) performFling(velocity) else effect.applyToFling(velocity, performFling)
         }
     }
+
+    private fun dispatchScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset =
+        if (effect == null) performScroll(delta) else effect.applyToScroll(delta, source, performScroll)
 }

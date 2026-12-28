@@ -10,6 +10,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -32,6 +33,7 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
     private var hasMovedPane = false
     private var offsetBeforeScroll: Int? = null
     private var scrollDelta = Offset.Zero
+    private var scrollSource: DelegatableNode? = null
 
     // What a scroll by a list in the pane left for the pane, or null if the pane scrolls by itself.
     private var listLeftover: Float? = null
@@ -107,6 +109,7 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
         if (isTouched && source == NestedScrollSource.UserInput && available.y != 0f) hasDragged = true
         offsetBeforeScroll = place().offset
         scrollDelta = available
+        scrollSource = if (source == NestedScrollSource.UserInput) currentScrollSource() else null
         listLeftover = null
         listGlide = null
         return Offset.Zero
@@ -116,7 +119,9 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
     // includes what a scrollable inside the pane took.
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val isPaneMoved = offsetBeforeScroll.let { it != null && it != place().offset }
+        val sourceNode = scrollSource
         offsetBeforeScroll = null
+        scrollSource = null
         if (isPaneMoved) flungTo = null
         if (source == NestedScrollSource.UserInput) {
             if (isPaneMoved && isTouched) hasMovedPane = true
@@ -125,6 +130,7 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
                 isReachingPane = abs(listLeftover ?: scrollDelta.y) > SCROLL_TOLERANCE,
                 isPaneMoved = isPaneMoved,
                 isDirect = listLeftover == null,
+                source = sourceNode,
             )
             tracker.onUserScroll(scroll)
             followFrames()
@@ -136,8 +142,12 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
     }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
-        val scrollable = currentCoroutineContext()[FlingSource]?.scrollable
-        val drag = tracker.onFling(velocity = available, scrollable = scrollable)
+        val flingSource = currentCoroutineContext()[FlingSource]
+        val drag = tracker.onFling(
+            velocity = available,
+            scrollable = flingSource?.scrollable,
+            sourceIsHorizontal = flingSource?.isHorizontal,
+        )
         val isHorizontal = drag?.isHorizontal ?: (available.x != 0f && available.y == 0f)
         val isPaneFling = drag?.hasMovedPane == true
         val isVertical = isPaneFling || available.y != 0f || hasDragged

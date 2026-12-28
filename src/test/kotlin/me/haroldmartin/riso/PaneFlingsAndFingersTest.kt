@@ -3,6 +3,7 @@ package me.haroldmartin.riso
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
@@ -269,8 +270,156 @@ class PaneFlingsAndFingersTest {
         assertSame("the resting finger keeps its claim", lifted, resting.inheritsFrom)
     }
 
-    private fun PaneFingers.pullPane(id: PointerId) {
+    @Test
+    fun `a source-less cancel releases a non-reporting scrollable before a reporting non-holding scroller`() {
+        val first = object : Modifier.Node() {}
+        val second = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = setOf(first))
+        fingers.pullPane(id = PointerId(1L), source = null)
+        fingers.press(id = PointerId(2L), scrollables = setOf(second))
+        fingers.move(id = PointerId(2L), delta = Offset(0f, -20f), isConsumed = true)
+        fingers.scroll(
+            PaneScroll(
+                delta = Offset(0f, -20f),
+                isReachingPane = false,
+                isPaneMoved = false,
+                isDirect = false,
+                source = second,
+            ),
+        )
+
+        val ended = fingers.endDrag(velocity = Velocity.Zero)
+        assertEquals(true, ended?.hasMovedPane)
+        assertTrue("the non-reporting holding finger must be released", fingers.pressed.none { it.isHolding })
+        assertEquals(1, fingers.pressed.count { it.isScrolling })
+    }
+
+    @Test
+    fun `a cancel on an outer scrollable releases the outer finger rather than an earlier inner-scrollable finger`() {
+        val outer = object : Modifier.Node() {}
+        val inner = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        // Finger 1 rests on inner (nested inside outer) and scrolls inner horizontally.
+        fingers.press(id = PointerId(1L), scrollables = linkedSetOf(outer, inner))
+        fingers.move(id = PointerId(1L), delta = Offset(-20f, 0f), isConsumed = true)
+        fingers.scroll(
+            PaneScroll(
+                delta = Offset(-20f, 0f),
+                isReachingPane = false,
+                isPaneMoved = false,
+                isDirect = false,
+                source = inner,
+            ),
+        )
+        // Finger 2 pulls outer vertically onto the pane.
+        fingers.press(id = PointerId(2L), scrollables = linkedSetOf(outer))
+        fingers.pullPane(id = PointerId(2L), source = outer)
+
+        val ended = fingers.endDrag(velocity = Velocity.Zero, scrollable = outer, sourceIsHorizontal = false)
+        assertEquals(true, ended?.hasMovedPane)
+        assertEquals(false, ended?.isHorizontal)
+        assertTrue("outer holding finger must be released", fingers.pressed.none { it.isHolding })
+        assertEquals(1, fingers.pressed.count { it.isScrolling && it.isHorizontal == true })
+    }
+
+    @Test
+    fun `a stray fling from an unrelated scrollable does not release another lists finger`() {
+        val first = object : Modifier.Node() {}
+        val second = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = setOf(first))
+        fingers.pullPane(id = PointerId(1L), source = first)
+
+        assertNull(fingers.endDrag(velocity = Velocity.Zero, scrollable = second, sourceIsHorizontal = false))
+        assertTrue("first finger must keep holding the pane", fingers.pressed.any { it.isHolding })
+    }
+
+    @Test
+    fun `a spare lifted heir does not steal a confirmed lifted fingers source-less fling`() {
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = null)
+        fingers.pullPane(id = PointerId(1L))
+        fingers.press(id = PointerId(2L), scrollables = null)
+        fingers.press(id = PointerId(3L), scrollables = null)
+        fingers.liftAllBut(listOf(PointerId(2L), PointerId(3L)))
+        repeat(3) { fingers.age() }
+
+        // Spare heir (3) lifts, then another confirmed scroller (4) scrolls without holding and lifts.
+        fingers.press(id = PointerId(4L), scrollables = null)
+        fingers.move(id = PointerId(4L), delta = Offset(0f, -20f), isConsumed = true)
+        fingers.scroll(
+            PaneScroll(delta = Offset(0f, -20f), isReachingPane = false, isPaneMoved = false, isDirect = false),
+        )
+        fingers.liftAllBut(listOf(PointerId(2L), PointerId(4L)))
+        fingers.liftAllBut(listOf(PointerId(2L)))
+
+        val ended = fingers.endDrag(velocity = Velocity(0f, -300f))
+        assertEquals(false, ended?.hasMovedPane)
+        assertTrue("finger 2 must keep its inherited hold", fingers.pressed.single().inheritsFrom != null)
+    }
+
+    @Test
+    fun `a spare lifted heir does not overwrite another drags inherited claim`() {
+        val first = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = setOf(first))
+        fingers.pullPane(id = PointerId(1L), source = first)
+        fingers.press(id = PointerId(2L), scrollables = setOf(first))
+        fingers.press(id = PointerId(3L), scrollables = setOf(first))
+        fingers.liftAllBut(listOf(PointerId(2L), PointerId(3L)))
+
+        // A direct pane drag hands off to finger 5 (which also rests on first).
+        fingers.press(id = PointerId(4L), scrollables = emptySet())
+        fingers.move(id = PointerId(4L), delta = Offset(0f, 30f), isConsumed = true)
+        fingers.scroll(PaneScroll(delta = Offset(0f, 30f), isReachingPane = true, isPaneMoved = true, isDirect = true))
+        fingers.press(id = PointerId(5L), scrollables = setOf(first))
+        fingers.liftAllBut(listOf(PointerId(2L), PointerId(3L), PointerId(5L)))
+        val directClaim = fingers.pressed.last().inheritsFrom
+        assertNotNull(directClaim)
+
+        // Lifting spare heir 3 must not overwrite finger 5's existing claim on the direct drag.
+        fingers.liftAllBut(listOf(PointerId(2L), PointerId(5L)))
+        assertSame(directClaim, fingers.pressed.last().inheritsFrom)
+    }
+
+    @Test
+    fun `a vertical scroll on another scrollable clears stale inheritance without dropping sibling heirs`() {
+        val list = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = emptySet())
+        fingers.move(id = PointerId(1L), delta = Offset(0f, 30f), isConsumed = true)
+        fingers.scroll(PaneScroll(delta = Offset(0f, 30f), isReachingPane = true, isPaneMoved = true, isDirect = true))
+        fingers.press(id = PointerId(2L), scrollables = setOf(list))
+        fingers.press(id = PointerId(3L), scrollables = emptySet())
+        fingers.liftAllBut(listOf(PointerId(2L), PointerId(3L)))
+
+        // Finger 2 scrolls inside the nested list rather than continuing the direct pane drag.
+        fingers.move(id = PointerId(2L), delta = Offset(0f, -20f), isConsumed = true)
+        fingers.scroll(
+            PaneScroll(
+                delta = Offset(0f, -20f),
+                isReachingPane = false,
+                isPaneMoved = false,
+                isDirect = false,
+                source = list,
+            ),
+        )
+
+        assertTrue("finger 2 must not hold the pane", fingers.pressed.none { it.isHolding })
+        assertEquals("finger 3 must keep its claim on the direct drag", 1, fingers.pressed.count { it.inheritsFrom != null })
+    }
+
+    private fun PaneFingers.pullPane(id: PointerId, source: DelegatableNode? = null) {
         move(id = id, delta = Offset(0f, 30f), isConsumed = true)
-        scroll(PaneScroll(delta = Offset(0f, 30f), isReachingPane = true, isPaneMoved = true, isDirect = false))
+        scroll(
+            PaneScroll(
+                delta = Offset(0f, 30f),
+                isReachingPane = true,
+                isPaneMoved = true,
+                isDirect = false,
+                source = source,
+            ),
+        )
     }
 }
