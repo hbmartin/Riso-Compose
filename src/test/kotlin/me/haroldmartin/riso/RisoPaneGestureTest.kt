@@ -700,6 +700,30 @@ class RisoPaneGestureTest {
         assertMoveTurnsThePage()
     }
 
+    // The control's finger drifted down before, so its travel matches the start of the first finger's pull.
+    @Test
+    fun aShortListPulledFromItsExpandedTouchTargetHoldsThePaneWhenAControlInsideItTravelledAsFar() {
+        showLists(firstHeight = 40.dp, firstTopGap = 16.dp, hasKnobInsideFirst = true)
+        val expandedTop = positionIn("first", y = (-2).dp)
+        val knob = positionIn("first-knob", x = 40.dp, y = 20.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = expandedTop)
+            down(pointerId = 2, position = knob)
+            moveBy(pointerId = 2, delta = Offset(-20f, 30f))
+        }
+        composeRule.waitForIdle()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            updatePointerBy(pointerId = 1, delta = Offset(0f, 24f))
+            updatePointerBy(pointerId = 2, delta = Offset(0f, -6f))
+            move(delayMillis = 100)
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        assertMoveIsRefused()
+        scaffold.performTouchInput { up(pointerId = 1) }
+    }
+
     // The control in the list takes only the second finger's first move, so the list's first scroll covers
     // more than one move.
     @Test

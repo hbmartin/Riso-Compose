@@ -908,6 +908,32 @@ class PaneFlingsAndFingersTest {
         assertEquals("only finger 2 holds the pane", listOf(false, true), fingers.pressed.map { it.isHolding })
     }
 
+    // The control's finger drifted earlier, so that it is now as far from its press as the one that starts the pull.
+    @Test
+    fun `a lists first scroll goes to the finger beside it that pulls it when a control in it travelled as far`() {
+        for ((drift, lastMove) in listOf(15f to -3f, 12f to 0f, 9f to 3f)) {
+            val list = object : Modifier.Node() {}
+            val fingers = PaneFingers()
+            fingers.press(id = PointerId(1L), scrollables = emptySet(), beside = setOf(list))
+            fingers.press(id = PointerId(2L), scrollables = setOf(list))
+            fingers.move(id = PointerId(2L), delta = Offset(20f, drift), isConsumed = true, touchSlop = 8f)
+            repeat(3) { fingers.age() }
+
+            fingers.move(id = PointerId(1L), delta = Offset(0f, 12f), isConsumed = true, touchSlop = 8f)
+            fingers.move(id = PointerId(2L), delta = Offset(5f, lastMove), isConsumed = true, touchSlop = 8f)
+            fingers.scroll(
+                PaneScroll(
+                    delta = Offset(0f, 4f),
+                    isReachingPane = true,
+                    isPaneMoved = true,
+                    isDirect = false,
+                    source = list,
+                ),
+            )
+            assertEquals("only finger 1 holds the pane", listOf(true, false), fingers.pressed.map { it.isHolding })
+        }
+    }
+
     @Test
     fun `a fling goes to the heir of its lists drag rather than to a finger beside the list`() {
         val outer = object : Modifier.Node() {}

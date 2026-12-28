@@ -35,20 +35,25 @@ internal class FingerMove(
     }
 
     // A scroll has only its scrollable's axis.
-    fun isBy(scroll: Offset): Boolean = when {
+    private fun isBy(scroll: Offset): Boolean = when {
         scroll.y != 0f -> abs(delta.y - scroll.y) < SCROLL_TOLERANCE
         scroll.x != 0f -> abs(delta.x - scroll.x) < SCROLL_TOLERANCE
         else -> delta.x == 0f || delta.y == 0f
     }
 
-    // A drag starts with the finger's travel less the touch slop. That can be more than its last move, if a control
-    // consumed the moves before and then let go of the finger.
-    fun isStartOf(scroll: Offset): Boolean = when {
+    // A drag starts with the finger's travel less the touch slop.
+    private fun isStartOf(scroll: Offset): Boolean = when {
         finger.isScrolling -> false
         scroll.y != 0f -> abs(travel.y - scroll.y - scroll.y.sign * touchSlop) < SCROLL_TOLERANCE
         scroll.x != 0f -> abs(travel.x - scroll.x - scroll.x.sign * touchSlop) < SCROLL_TOLERANCE
         else -> false
     }
+
+    fun isExactly(scroll: Offset): Boolean = if (isStartOf(scroll)) isCovering(scroll) else isBy(scroll)
+
+    // The start of a drag can be more than the finger's last move, if a control consumed the moves before and then let
+    // go of the finger.
+    fun isStartBeyondMove(scroll: Offset): Boolean = isStartOf(scroll) && !isCovering(scroll)
 
     fun isToward(scroll: Offset): Boolean = when {
         scroll.y != 0f -> delta.y.sign == scroll.y.sign
@@ -100,19 +105,25 @@ private fun findBy(
     secondary: List<List<FingerMove>>,
     delta: Offset,
     lastScrolled: Finger?,
-): FingerMove? = primary.findCoveringConsumed(delta = delta, lastScrolled = lastScrolled)
-    ?: secondary.findCoveringConsumed(delta = delta, lastScrolled = lastScrolled)
-    ?: (primary + secondary).firstNotNullOfOrNull { it.findTowardConsumed(delta = delta, isCoveringOnly = false) }
-    ?: (primary + secondary).firstNotNullOfOrNull { it.findTowardUnconsumed(delta = delta) }
+): FingerMove? {
+    val first = primary.findCoveringConsumed(delta = delta, lastScrolled = lastScrolled)
+    val second = secondary.findCoveringConsumed(delta = delta, lastScrolled = lastScrolled)
+    // A finger on a control can have travelled as far as the one that starts the drag, whose last move fits as well.
+    val isByChance = first?.isStartBeyondMove(delta) == true && second?.isExactly(delta) == true
+    return (if (isByChance) second else first ?: second)
+        ?: (primary + secondary).firstNotNullOfOrNull { it.findTowardConsumed(delta = delta, isCoveringOnly = false) }
+        ?: (primary + secondary).firstNotNullOfOrNull { it.findTowardUnconsumed(delta = delta) }
+}
 
 private fun List<List<FingerMove>>.findCoveringConsumed(delta: Offset, lastScrolled: Finger?): FingerMove? =
     firstNotNullOfOrNull { it.findExactConsumed(delta = delta, lastScrolled = lastScrolled) }
+        ?: firstNotNullOfOrNull { moves -> moves.firstOrNull { it.isConsumed && it.isStartBeyondMove(delta) } }
         ?: firstNotNullOfOrNull { it.findTowardConsumed(delta = delta, isCoveringOnly = true) }
 
 // Moves of the same length are told apart by their order. A scrollable catches up on all of its finger's moves at
 // once, and scrollables run in the order their fingers were pressed.
 private fun List<FingerMove>.findExactConsumed(delta: Offset, lastScrolled: Finger?): FingerMove? {
-    val exact = filter { it.isConsumed && (it.isBy(delta) || it.isStartOf(delta)) }
+    val exact = filter { it.isConsumed && it.isExactly(delta) }
     return exact.firstOrNull { it.finger === lastScrolled } ?: exact.firstOrNull()
 }
 
