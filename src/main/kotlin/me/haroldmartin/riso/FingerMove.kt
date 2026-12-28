@@ -27,7 +27,9 @@ internal class FingerMove(val finger: Finger, val delta: Offset, val isConsumed:
 }
 
 // The move that a scroll comes from. If the scroll names its scrollable, that is by a finger on it: first come those
-// known to scroll it, and last those known to scroll something else, whose drag must have ended without a fling.
+// known to scroll it, then those that may, then those known to scroll something else, whose drag must have ended
+// without a fling, and last those that were only pressed beside it. But a scrollable follows one finger, usually the
+// first that was pressed on it, and consumes its moves. So a move that nothing consumed comes after all the others.
 internal fun List<FingerMove>.findBehind(
     scroll: PaneScroll,
     fingers: List<Finger>,
@@ -35,11 +37,14 @@ internal fun List<FingerMove>.findBehind(
 ): FingerMove? {
     val source = scroll.source ?: return findBy(delta = scroll.delta, lastScrolled = lastScrolled)
     // Every finger is on the pane, and an effect that is drawn apart from its scrollable tells nothing about fingers.
-    val isAnywhere = scroll.isDirect || fingers.none { it.isPressedOn(source) }
-    val (known, others) = filter { isAnywhere || it.finger.scrollables == null || it.finger.isPressedOn(source) }
-        .partition { it.finger.hasScrolled(source) }
+    val isAnywhere = scroll.isDirect || fingers.all { it.pressedScrollable(source) == null }
+    val (beside, on) = filter { isAnywhere || it.finger.couldBeOn(source) }
+        .partition { !isAnywhere && it.finger.isOnlyBeside(source) }
+    val (known, others) = on.partition { it.finger.hasScrolled(source) }
     val (unknown, elsewhere) = others.partition { it.finger.hasUnknownScrollSource }
-    return listOf(known, unknown, elsewhere)
+    val groups = listOf(known, unknown, elsewhere, beside)
+    val consumed = groups.map { group -> group.filter { it.isConsumed } }
+    return (consumed + groups)
         .firstNotNullOfOrNull { it.findBy(delta = scroll.delta, lastScrolled = lastScrolled) }
 }
 

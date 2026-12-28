@@ -4,6 +4,7 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -567,6 +569,101 @@ class RisoPaneGestureTest {
         assertMoveWaitsForTheGlideThatMovesThePane(isPaneMovedByOlder = true)
     }
 
+    @Test
+    fun aShortListPulledFromItsExpandedTouchTargetHoldsThePaneForTheFingerThatGetsItsDrag() {
+        showLists(firstInitial = 10, firstHeight = 40.dp, firstTopGap = 16.dp)
+        val expandedTop = positionIn("first", y = (-2).dp)
+        val inside = positionIn("first", y = 20.dp)
+
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = expandedTop)
+            down(pointerId = 2, position = inside)
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        assertMoveIsRefused()
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        assertMoveTurnsThePage()
+    }
+
+    // The list follows the second finger, which was pressed on it first, and nothing follows the third.
+    @Test
+    fun aMoveIsRefusedWhileAFingerThatWasHandedThePanesDragPullsAListAndAYoungerOneMovesAlongAndLifts() {
+        showLists()
+        val below = positionIn("second", y = 140.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = below)
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        val resting = positionIn("first", y = 30.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 2, position = resting)
+            down(pointerId = 3, position = resting + Offset(60f, 0f))
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+
+        scaffold.performTouchInput {
+            repeat(2) {
+                updatePointerBy(pointerId = 2, delta = Offset(0f, 40f))
+                updatePointerBy(pointerId = 3, delta = Offset(0f, 40f))
+                move(delayMillis = 100)
+            }
+            advanceEventTime(500)
+            up(pointerId = 3)
+        }
+        assertMoveIsRefused()
+
+        val before = positionIn("first", y = 0.dp)
+        scaffold.performTouchInput { moveBy(pointerId = 2, delta = Offset(0f, 20f), delayMillis = 100) }
+        composeRule.waitForIdle()
+        assertTrue("the second finger must still pull the pane", positionIn("first", y = 0.dp).y > before.y)
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        assertMoveTurnsThePage()
+    }
+
+    // The knob takes the first finger, so the list beside it follows only the second one.
+    @Test
+    fun aFingerOnAControlBesideAShortListDoesNotHoldThePaneAfterAnotherOnePulledTheList() {
+        showLists(firstHeight = 40.dp, hasKnobAboveFirst = true)
+        val knob = positionIn("first", y = (-2).dp)
+        val list = positionIn("first", y = 20.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = knob)
+            down(pointerId = 2, position = list)
+            repeat(3) {
+                updatePointerBy(pointerId = 1, delta = Offset(20f, 1f))
+                updatePointerBy(pointerId = 2, delta = Offset(0f, 20f))
+                move(delayMillis = 100)
+            }
+        }
+        assertMoveIsRefused()
+
+        // A flick, because a fling without velocity frees any finger that seems to scroll the list.
+        scaffold.performTouchInput {
+            repeat(4) {
+                updatePointerBy(pointerId = 1, delta = Offset(10f, 1f))
+                updatePointerBy(pointerId = 2, delta = Offset(0f, 20f))
+                move(delayMillis = 10)
+            }
+            up(pointerId = 2)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { state.primary.nextPage() }
+        // The flick's own turn comes first, and then the move's.
+        composeRule.runOnIdle { assertEquals("the pane is free", listOf(2 to 1, 1 to 2), turnedPages) }
+        scaffold.performTouchInput { up(pointerId = 1) }
+    }
+
     // The first finger drags the first list and the second finger the second one, and both pull the pane along.
     private fun pullBothLists(): List<Offset> {
         showLists()
@@ -723,6 +820,7 @@ class RisoPaneGestureTest {
         firstInitial: Int = 0,
         firstHeight: Dp = 120.dp,
         firstTopGap: Dp = 0.dp,
+        hasKnobAboveFirst: Boolean = false,
         firstContentHeight: Dp = 6000.dp,
         secondContentHeight: Dp = 6000.dp,
         isRisoScroll: Boolean = false,
@@ -737,6 +835,7 @@ class RisoPaneGestureTest {
                             Lists(
                                 firstHeight = firstHeight,
                                 firstTopGap = firstTopGap,
+                                hasKnobAboveFirst = hasKnobAboveFirst,
                                 firstContentHeight = firstContentHeight,
                                 secondContentHeight = secondContentHeight,
                                 isRisoScroll = isRisoScroll,
@@ -771,6 +870,7 @@ class RisoPaneGestureTest {
     private fun Lists(
         firstHeight: Dp,
         firstTopGap: Dp,
+        hasKnobAboveFirst: Boolean,
         firstContentHeight: Dp,
         secondContentHeight: Dp,
         isRisoScroll: Boolean,
@@ -782,6 +882,12 @@ class RisoPaneGestureTest {
                 Spacer(Modifier.size(width = 1000.dp, height = 80.dp))
             }
             if (firstTopGap > 0.dp) Spacer(Modifier.height(firstTopGap))
+            if (hasKnobAboveFirst) {
+                Spacer(
+                    Modifier.fillMaxWidth().height(40.dp)
+                        .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } },
+                )
+            }
             if (isFirstShown) {
                 Column(
                     Modifier.testTag("first").fillMaxWidth().height(firstHeight)
