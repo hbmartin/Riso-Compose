@@ -5,10 +5,13 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -30,6 +33,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -300,6 +304,24 @@ class CollectionScreenTest {
     }
 
     @Test
+    fun controlsDialogOpenedOverTheKeyboardClosesWhenTheWindowGrows() {
+        var size by mutableStateOf(DpSize(width = 400.dp, height = 300.dp))
+        var windowSize by mutableStateOf(IntSize(width = 400, height = 500))
+        showScreen(size = { size }, windowSize = { windowSize })
+        searchField.performClick().assertIsFocused()
+        composeRule.onNodeWithText("Filters").performClick()
+        composeRule.runOnIdle { size = size.copy(height = 500.dp) }
+        composeRule.onNode(isDialog()).assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            windowSize = IntSize(width = 400, height = 700)
+            size = size.copy(height = 700.dp)
+        }
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        composeRule.onNode(hasText("Saved") and isSelectable()).assertIsDisplayed()
+    }
+
+    @Test
     @Config(qualifiers = "w640dp-h360dp-land")
     fun controlsDialogAndItsQuerySurviveARecreation() {
         openCollection()
@@ -364,7 +386,12 @@ class CollectionScreenTest {
         errorMessage: String? = null,
         selectedId: String? = null,
         layoutMode: () -> RisoLayoutMode = { RisoLayoutMode.Auto },
+        windowSize: () -> IntSize = { IntSize.Zero },
     ) {
+        val window = object : WindowInfo {
+            override val isWindowFocused = true
+            override val containerSize get() = windowSize()
+        }
         val state = CollectionUiState(
             articles = sampleArticles(),
             selectedId = selectedId,
@@ -374,14 +401,16 @@ class CollectionScreenTest {
         composeRule.activityRule.scenario.onActivity { activity ->
             activity.setContent {
                 RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
-                    Box(modifier = Modifier.size(size())) {
-                        CollectionScreen(
-                            state = state,
-                            searchState = rememberTextFieldState(),
-                            callbacks = noCallbacks,
-                            listPager = pager,
-                            layoutMode = layoutMode(),
-                        )
+                    CompositionLocalProvider(LocalWindowInfo provides window) {
+                        Box(modifier = Modifier.size(size())) {
+                            CollectionScreen(
+                                state = state,
+                                searchState = rememberTextFieldState(),
+                                callbacks = noCallbacks,
+                                listPager = pager,
+                                layoutMode = layoutMode(),
+                            )
+                        }
                     }
                 }
             }

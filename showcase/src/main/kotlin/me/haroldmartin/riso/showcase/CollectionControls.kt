@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import me.haroldmartin.riso.RisoButton
 import me.haroldmartin.riso.RisoPickerAction
@@ -50,9 +51,10 @@ internal fun CollectionControls(
     onClearSearch: () -> Unit,
     onFilterChange: (ArticleFilter) -> Unit,
 ) {
-    // Opening the dialog hides the keyboard. The pane can then grow under the dialog without a change of the window.
-    var isOpenedOverKeyboard by rememberSaveable { mutableStateOf(false) }
-    val isDialogNeeded = isShortWindow || isOpenedOverKeyboard
+    // Opening the dialog hides the keyboard, so the pane can grow under the dialog while the window keeps its height.
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    var heightOpenedOverKeyboard by rememberSaveable { mutableStateOf<Int?>(null) }
+    val isDialogNeeded = isShortWindow || heightOpenedOverKeyboard == windowHeight
     val isSearchVisible = !isVeryShortWindow || isEditing
     val dialogTitle = if (isSearchVisible) "Filters" else "Search and filters"
     if (isDialogOpen && !isDialogNeeded) {
@@ -63,7 +65,7 @@ internal fun CollectionControls(
             title = dialogTitle,
             isEditing = isEditing,
             onOpen = { isOverKeyboard ->
-                isOpenedOverKeyboard = isOverKeyboard
+                heightOpenedOverKeyboard = windowHeight.takeIf { isOverKeyboard }
                 onDialogOpenChange(true)
             },
         )
