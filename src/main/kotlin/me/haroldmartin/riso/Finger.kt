@@ -11,6 +11,9 @@ internal class Finger(
     val scrollables: Set<DelegatableNode>?,
     val beside: Set<DelegatableNode> = emptySet(),
 ) {
+    // All that the finger moved since it was pressed.
+    var travel = Offset.Zero
+        private set
     var isScrolling = false
         private set
 
@@ -42,6 +45,10 @@ internal class Finger(
     var framesLifted = 0
 
     val isHeir: Boolean get() = claims.isNotEmpty()
+
+    fun travelBy(delta: Offset) {
+        travel += delta
+    }
 
     fun follow(scroll: PaneScroll, isConsuming: Boolean) {
         isScrolling = true

@@ -128,6 +128,47 @@ class PaneScrollablesTest {
         assertCounts(y = 96.dp, under = 0, beside = 0)
     }
 
+    @Test
+    fun aFingerOutsideATallWrapperIsNotBesideAListThatAShortWrapperAtItsEdgeCutsOff() {
+        showPane {
+            Gap(height = 60.dp)
+            Box(Modifier.size(width = 200.dp, height = 100.dp).clipToBounds()) {
+                Box(Modifier.size(width = 200.dp, height = 20.dp).clipToBounds()) {
+                    ShortList(modifier = Modifier.requiredHeight(40.dp))
+                }
+            }
+            Gap(height = 60.dp)
+        }
+
+        assertCounts(y = 58.dp, under = 0, beside = 0)
+        assertCounts(y = 70.dp, under = 1, beside = 0)
+        assertCounts(y = 82.dp, under = 0, beside = 1)
+    }
+
+    @Test
+    fun aFingerOutsideATallWrapperIsNotBesideAShortListAtItsEdge() {
+        showPane {
+            Gap(height = 60.dp)
+            Box(Modifier.size(width = 200.dp, height = 100.dp).clipToBounds()) { ShortList() }
+            Gap(height = 60.dp)
+        }
+
+        assertCounts(y = 58.dp, under = 0, beside = 0)
+        assertCounts(y = 102.dp, under = 0, beside = 1)
+    }
+
+    @Test
+    fun aFingerOutsideATallBoxThatDoesNotClipIsBesideAShortListAtItsEdge() {
+        showPane {
+            Gap(height = 60.dp)
+            Box(Modifier.size(width = 200.dp, height = 100.dp)) { ShortList() }
+            Gap(height = 60.dp)
+        }
+
+        assertCounts(y = 58.dp, under = 0, beside = 1)
+        assertCounts(y = 102.dp, under = 0, beside = 1)
+    }
+
     private fun showPane(content: @Composable () -> Unit) {
         composeRule.setContent {
             Box { Column(Modifier.paneScrollables(gesture)) { content() } }

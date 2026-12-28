@@ -4,6 +4,8 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -672,7 +675,7 @@ class RisoPaneGestureTest {
     fun aShortListPulledFromItsExpandedTouchTargetHoldsThePaneWhileAControlInsideItIsDragged() {
         showLists(firstHeight = 40.dp, firstTopGap = 16.dp, hasKnobInsideFirst = true)
         val expandedTop = positionIn("first", y = (-2).dp)
-        val knob = positionIn("first-knob", y = 20.dp)
+        val knob = positionIn("first-knob", x = 40.dp, y = 20.dp)
         scaffold.performTouchInput {
             down(pointerId = 1, position = expandedTop)
             down(pointerId = 2, position = knob)
@@ -695,6 +698,32 @@ class RisoPaneGestureTest {
             up(pointerId = 1)
         }
         assertMoveTurnsThePage()
+    }
+
+    // The control in the list takes only the second finger's first move, so the list's first scroll covers
+    // more than one move.
+    @Test
+    fun aFingerOnAControlBesideAShortListDoesNotHoldThePaneAfterAControlInTheListLetAnotherOneGo() {
+        showLists(firstHeight = 40.dp, hasKnobAboveFirst = true, hasKnobInsideFirst = true, isKnobLettingGo = true)
+        val knobAbove = positionIn("first", y = (-2).dp)
+        val knobInside = positionIn("first-knob", x = 40.dp, y = 20.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = knobAbove)
+            down(pointerId = 2, position = knobInside)
+            repeat(4) {
+                updatePointerBy(pointerId = 1, delta = Offset(0f, 40f))
+                updatePointerBy(pointerId = 2, delta = Offset(0f, 10f))
+                move(delayMillis = 100)
+            }
+        }
+        assertMoveIsRefused()
+
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        assertMoveTurnsThePage()
+        scaffold.performTouchInput { up(pointerId = 1) }
     }
 
     // A short clipping wrapper admits touches in its own 48dp touch target, so a pull below it still drags the list.
@@ -865,11 +894,11 @@ class RisoPaneGestureTest {
         composeRule.runOnIdle { assertEquals("the pane is free", count + 1, turns.size) }
     }
 
-    private fun positionIn(tag: String, y: Dp): Offset {
+    private fun positionIn(tag: String, x: Dp = 100.dp, y: Dp): Offset {
         val pane = scaffold.getUnclippedBoundsInRoot()
         val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
         return with(composeRule.density) {
-            Offset(x = (bounds.left - pane.left + 100.dp).toPx(), y = (bounds.top - pane.top + y).toPx())
+            Offset(x = (bounds.left - pane.left + x).toPx(), y = (bounds.top - pane.top + y).toPx())
         }
     }
 
@@ -881,6 +910,7 @@ class RisoPaneGestureTest {
         firstTopGap: Dp = 0.dp,
         hasKnobAboveFirst: Boolean = false,
         hasKnobInsideFirst: Boolean = false,
+        isKnobLettingGo: Boolean = false,
         firstContentHeight: Dp = 6000.dp,
         secondContentHeight: Dp = 6000.dp,
         isRisoScroll: Boolean = false,
@@ -898,6 +928,7 @@ class RisoPaneGestureTest {
                                 firstTopGap = firstTopGap,
                                 hasKnobAboveFirst = hasKnobAboveFirst,
                                 hasKnobInsideFirst = hasKnobInsideFirst,
+                                isKnobLettingGo = isKnobLettingGo,
                                 firstContentHeight = firstContentHeight,
                                 secondContentHeight = secondContentHeight,
                                 isRisoScroll = isRisoScroll,
@@ -935,6 +966,7 @@ class RisoPaneGestureTest {
         firstTopGap: Dp,
         hasKnobAboveFirst: Boolean,
         hasKnobInsideFirst: Boolean,
+        isKnobLettingGo: Boolean,
         firstContentHeight: Dp,
         secondContentHeight: Dp,
         isRisoScroll: Boolean,
@@ -963,7 +995,13 @@ class RisoPaneGestureTest {
                                 Spacer(Modifier.width(150.dp).height(firstHeight))
                                 Spacer(
                                     Modifier.testTag("first-knob").width(150.dp).height(firstHeight)
-                                        .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } },
+                                        .pointerInput(isKnobLettingGo) {
+                                            if (isKnobLettingGo) {
+                                                consumeFirstMoves()
+                                            } else {
+                                                detectDragGestures { change, _ -> change.consume() }
+                                            }
+                                        },
                                 )
                             }
                         }
@@ -997,6 +1035,11 @@ class RisoPaneGestureTest {
             }
             Spacer(Modifier.height(2000.dp))
         }
+    }
+
+    private suspend fun PointerInputScope.consumeFirstMoves() = awaitEachGesture {
+        awaitFirstDown()
+        awaitPointerEvent().changes.forEach { it.consume() }
     }
 
     @Composable

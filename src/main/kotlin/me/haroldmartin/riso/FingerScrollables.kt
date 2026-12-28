@@ -32,12 +32,11 @@ internal fun Finger.isOn(scrollable: DelegatableNode): Boolean {
     return isPossible || hasScrolled(scrollable)
 }
 
-// True when the finger was pressed on or beside a scrollable other than the one whose drag ended.
-internal fun Finger.hasOtherScrollable(ended: Finger, scrollable: DelegatableNode?): Boolean {
+// True when the finger was pressed on or beside a scrollable other than the source of the drag that ended.
+internal fun Finger.hasOtherScrollable(source: DelegatableNode?, isDirect: Boolean): Boolean {
     val all = scrollables ?: return false
-    val source = scrollable ?: ended.scrollSource
     return when {
-        ended.isDirect -> (all + beside).isNotEmpty()
+        isDirect -> (all + beside).isNotEmpty()
         source != null -> (all + beside).any { it.node !== source.node }
         else -> false
     }
