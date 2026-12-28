@@ -10,7 +10,9 @@ private const val MAX_FRAMES = 2
 
 // Changes only the claims to that finger's drag, because another scrollable's drag may be waiting to be taken over too.
 private fun Collection<Finger>.passClaims(from: Finger, to: Finger?) {
-    filter { it.inheritsFrom === from }.forEach { it.inheritsFrom = to }
+    filter { from in it.claims }.forEach { finger ->
+        finger.claims = finger.claims.mapNotNull { if (it === from) to else it }.distinct()
+    }
 }
 
 private fun List<Finger>.preferConfirmed(): Finger? = firstOrNull { !it.isAssumed } ?: firstOrNull()
@@ -30,7 +32,7 @@ private fun List<Finger>.findLiftedMatch(scrollable: DelegatableNode?, isHorizon
         if (onSource.isNotEmpty()) {
             onSource.preferConfirmedAndInnermost(scrollable)
         } else {
-            matching.filter { it.hasUnknownScrollables }.preferConfirmed()
+            matching.filter { it.scrollables == null }.preferConfirmed()
         }
     }
 }
@@ -69,16 +71,13 @@ internal class PaneFingers {
     fun liftAllBut(ids: List<PointerId>) {
         val lifted = (pressedById.keys - ids.toSet()).mapNotNull(pressedById::remove)
         for (finger in lifted) {
-            val predecessor = finger.inheritsFrom
-            if (predecessor != null) {
-                finger.takeOver(predecessor, isAssumed = true)
-                liftedFingers -= predecessor
-                // This finger may not have had the drag, so the other heirs keep their claim, now through this one.
-                (pressed + lifted).passClaims(from = predecessor, to = finger)
+            val claims = finger.claims
+            // Every drag that this finger may have taken over ends with a fling of its own, so each needs a finger.
+            for (claim in claims.dropLast(1)) {
+                Finger(pressOrder = finger.pressOrder, scrollables = finger.scrollables)
+                    .lift(predecessor = claim, alongside = lifted)
             }
-            if (finger.isScrolling || waitingMoves.any { it.finger === finger }) liftedFingers += finger
-            // Until a fling shows that the drag ended, it may have passed to another finger.
-            if (finger.isHolding) pressed.filter { it.canTakeOver(finger) }.forEach { it.inheritsFrom = finger }
+            finger.lift(predecessor = claims.lastOrNull(), alongside = lifted)
         }
     }
 
@@ -89,22 +88,20 @@ internal class PaneFingers {
         if (isConsumed || isMoved) waitingMoves += FingerMove(finger = finger, delta = delta, isConsumed = isConsumed)
         // A scrollable consumes every move of the finger it follows, so this one has lost its finger.
         val isLost = isMoved && !isConsumed
-        if (isLost && (finger.isConsuming || finger.inheritsFrom != null)) finger.letGo()
+        if (isLost && (finger.isConsuming || finger.isHeir)) finger.letGo()
     }
 
     fun scroll(scroll: PaneScroll) {
-        val move = findMove(scroll.delta) ?: return
+        val move = waitingMoves
+            .findBehind(scroll = scroll, fingers = pressed + liftedFingers, lastScrolled = lastScrolled)
+            ?: return
         val finger = move.finger
         waitingMoves.subList(fromIndex = 0, toIndex = waitingMoves.indexOf(move) + 1)
             .removeAll { it.finger === finger }
         lastScrolled = finger
         finger.follow(scroll = scroll, isConsuming = move.isConsumed)
-        val predecessor = finger.inheritsFrom
-        when {
-            predecessor == null -> Unit
-            finger.isHorizontal == true || !finger.canConfirm(predecessor) -> finger.inheritsFrom = null
-            else -> finger.claimDragOf(predecessor)
-        }
+        val predecessor = if (finger.isHorizontal == true) null else finger.confirmedClaim()
+        if (predecessor == null) finger.claims = emptyList() else finger.claimDragOf(predecessor)
     }
 
     // Returns the drag that ended with a fling. One without a finger that just lifted ends a drag that was cancelled
@@ -123,12 +120,16 @@ internal class PaneFingers {
         val finger = liftedFingers.findLiftedMatch(scrollable = scrollable, isHorizontal = isHorizontal)
             ?: cancelledFinger(source = scrollable, isHorizontal = isHorizontal).takeIf { isZeroVelocity }
             ?: return null
-        finger.inheritsFrom?.let { finger.claimDragOf(it) }
-        val ended = EndedDrag(hasMovedPane = finger.hasMovedPane, isHorizontal = finger.isHorizontal ?: isHorizontal)
-        if (finger.isHolding) pressed.passClaims(from = finger, to = null)
-        liftedFingers -= finger
+        // An heir keeps its claims to the drags of other scrollables.
+        val dragging = finger.endingClaim(scrollable) ?: finger
+        val ended = EndedDrag(
+            hasMovedPane = dragging.hasMovedPane,
+            isHorizontal = dragging.isHorizontal ?: isHorizontal,
+        )
+        pressed.passClaims(from = dragging, to = null)
+        liftedFingers -= dragging
         waitingMoves.removeAll { it.finger === finger }
-        finger.letGo()
+        dragging.letGo()
         return ended
     }
 
@@ -146,10 +147,11 @@ internal class PaneFingers {
         lastScrolled = null
     }
 
-    // If the source is unknown, prefer scrollables that don't report a fling source, and guess that a finger that
-    // holds the pane still does before falling back to holding fingers and then unconfirmed heirs.
+    // If the source is unknown, the scrollable never reported one, because FlingSourceEffect names the end of every
+    // drag whose scrolls it named. Guesses that a finger that holds the pane still does before falling back to holding
+    // fingers and then unconfirmed heirs.
     private fun cancelledFinger(source: DelegatableNode?, isHorizontal: Boolean?): Finger? {
-        val active = pressed.filter { (it.isScrolling || it.inheritsFrom != null) && it.canFling(isHorizontal) }
+        val active = pressed.filter { (it.isScrolling || it.isHeir) && it.canFling(isHorizontal) }
         return if (source == null) {
             val withoutSource = active.filter { !it.hasReportedFlingSource }
             withoutSource.ifEmpty { active }.pickSourceLessCancelled()
@@ -158,7 +160,7 @@ internal class PaneFingers {
             if (onSource.isNotEmpty()) {
                 onSource.firstOrNull { it.isInnermostOn(source) } ?: onSource.firstOrNull()
             } else {
-                active.filter { it.hasUnknownScrollables }.pickSourceLessCancelled()
+                active.filter { it.scrollables == null }.pickSourceLessCancelled()
             }
         }
     }
@@ -170,21 +172,16 @@ internal class PaneFingers {
         pressed.passClaims(from = predecessor, to = null)
     }
 
-    private fun findMove(delta: Offset): FingerMove? {
-        val consumed = waitingMoves.filter { it.isConsumed }
-        // Moves of the same length are told apart by their order. A scrollable catches up on all of its finger's moves
-        // at once, and scrollables run in the order their fingers were pressed.
-        val exact = consumed.filter { it.isBy(delta) }
-        val match = exact.firstOrNull { it.finger === lastScrolled } ?: exact.firstOrNull()
-        if (match != null) return match
-        // The move that starts a drag scrolls by less, because part of it went into passing the touch slop.
-        val toward = consumed.filter { it.isToward(delta) }
-        return toward.firstOrNull { !it.finger.isScrolling }
-            ?: toward.firstOrNull()
-            // A scrollable of the caller's own may not consume moves.
-            ?: waitingMoves
-                .filter { !it.isConsumed && it.isToward(delta) }
-                .maxByOrNull { it.delta.getDistanceSquared() }
+    private fun Finger.lift(predecessor: Finger?, alongside: List<Finger>) {
+        if (predecessor != null) {
+            takeOver(predecessor, isAssumed = true)
+            liftedFingers -= predecessor
+            // This finger may not have had the drag, so the other heirs keep their claim, now through this one.
+            (pressed + alongside).passClaims(from = predecessor, to = this)
+        }
+        if (isScrolling || waitingMoves.any { it.finger === this }) liftedFingers += this
+        // Until a fling shows that the drag ended, it may have passed to another finger.
+        if (isHolding) pressed.filter { it.canTakeOver(this) && this !in it.claims }.forEach { it.claims += this }
     }
 
     data class EndedDrag(val hasMovedPane: Boolean, val isHorizontal: Boolean?)

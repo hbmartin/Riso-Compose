@@ -4,6 +4,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
@@ -138,7 +139,7 @@ class PaneFlingsAndFingersTest {
         fingers.move(id = second, delta = Offset(25f, 0f), isConsumed = true)
         fingers.scroll(PaneScroll(delta = Offset(25f, 0f), isReachingPane = false, isPaneMoved = false, isDirect = false))
 
-        assertTrue("second finger must not remain an heir after horizontal scroll", fingers.pressed.none { it.inheritsFrom != null })
+        assertTrue("second finger must not remain an heir after horizontal scroll", fingers.pressed.none { it.isHeir })
         assertTrue("second finger must not hold the pane", fingers.pressed.none { it.isHolding })
     }
 
@@ -172,15 +173,15 @@ class PaneFlingsAndFingersTest {
         repeat(3) { fingers.age() }
 
         fingers.liftAllBut(listOf(PointerId(2L)))
-        assertTrue("the second finger may have the drag", fingers.pressed.single().inheritsFrom != null)
+        assertTrue("the second finger may have the drag", fingers.pressed.single().isHeir)
         repeat(3) { fingers.age() }
-        assertTrue("and keeps it without a fling", fingers.pressed.single().inheritsFrom != null)
+        assertTrue("and keeps it without a fling", fingers.pressed.single().isHeir)
 
         fingers.press(id = PointerId(4L), scrollables = null)
         fingers.liftAllBut(listOf(PointerId(4L)))
-        assertEquals("the fourth finger is next", 1, fingers.pressed.count { it.inheritsFrom != null })
+        assertEquals("the fourth finger is next", 1, fingers.pressed.count { it.isHeir })
         assertEquals(true, fingers.endDrag(Velocity(0f, 400f))?.hasMovedPane)
-        assertTrue("the fling ends every claim", fingers.pressed.none { it.isHolding || it.inheritsFrom != null })
+        assertTrue("the fling ends every claim", fingers.pressed.none { it.isHolding || it.isHeir })
     }
 
     @Test
@@ -209,7 +210,7 @@ class PaneFlingsAndFingersTest {
         repeat(3) { fingers.age() }
 
         assertEquals("the lifted finger moved the pane", true, fingers.endDrag(Velocity.Zero)?.hasMovedPane)
-        assertTrue(fingers.pressed.none { it.isHolding || it.inheritsFrom != null })
+        assertTrue(fingers.pressed.none { it.isHolding || it.isHeir })
     }
 
     @Test
@@ -260,14 +261,14 @@ class PaneFlingsAndFingersTest {
         fingers.liftAllBut(listOf(PointerId(2L)))
         repeat(3) { fingers.age() }
         val resting = fingers.pressed.single()
-        val lifted = resting.inheritsFrom
-        assertNotNull(lifted)
+        val claims = resting.claims
+        assertEquals(1, claims.size)
         fingers.press(id = PointerId(3L), scrollables = null)
         fingers.pullPane(id = PointerId(3L))
 
         assertNotNull(fingers.endDrag(Velocity.Zero))
         assertTrue(fingers.pressed.none { it.isHolding })
-        assertSame("the resting finger keeps its claim", lifted, resting.inheritsFrom)
+        assertEquals("the resting finger keeps its claim", claims, resting.claims)
     }
 
     @Test
@@ -356,7 +357,7 @@ class PaneFlingsAndFingersTest {
 
         val ended = fingers.endDrag(velocity = Velocity(0f, -300f))
         assertEquals(false, ended?.hasMovedPane)
-        assertTrue("finger 2 must keep its inherited hold", fingers.pressed.single().inheritsFrom != null)
+        assertTrue("finger 2 must keep its inherited hold", fingers.pressed.single().isHeir)
     }
 
     @Test
@@ -375,12 +376,11 @@ class PaneFlingsAndFingersTest {
         fingers.scroll(PaneScroll(delta = Offset(0f, 30f), isReachingPane = true, isPaneMoved = true, isDirect = true))
         fingers.press(id = PointerId(5L), scrollables = setOf(first))
         fingers.liftAllBut(listOf(PointerId(2L), PointerId(3L), PointerId(5L)))
-        val directClaim = fingers.pressed.last().inheritsFrom
-        assertNotNull(directClaim)
+        val directClaim = fingers.pressed.last().claims.single()
 
         // Lifting spare heir 3 must not overwrite finger 5's existing claim on the direct drag.
         fingers.liftAllBut(listOf(PointerId(2L), PointerId(5L)))
-        assertSame(directClaim, fingers.pressed.last().inheritsFrom)
+        assertTrue(directClaim in fingers.pressed.last().claims)
     }
 
     @Test
@@ -407,19 +407,180 @@ class PaneFlingsAndFingersTest {
         )
 
         assertTrue("finger 2 must not hold the pane", fingers.pressed.none { it.isHolding })
-        assertEquals("finger 3 must keep its claim on the direct drag", 1, fingers.pressed.count { it.inheritsFrom != null })
+        assertEquals("finger 3 must keep its claim on the direct drag", 1, fingers.pressed.count { it.isHeir })
     }
 
-    private fun PaneFingers.pullPane(id: PointerId, source: DelegatableNode? = null) {
-        move(id = id, delta = Offset(0f, 30f), isConsumed = true)
+    // The first finger's scrollable takes its moves without scrolling. The first scroll of a drag is shorter than its
+    // move, so the distance fits both fingers.
+    @Test
+    fun `the first scroll of a list goes to the finger on it rather than to an earlier one`() {
+        val other = object : Modifier.Node() {}
+        val list = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = setOf(other))
+        fingers.press(id = PointerId(2L), scrollables = setOf(list))
+        for (id in listOf(PointerId(1L), PointerId(2L))) {
+            fingers.move(id = id, delta = Offset(0f, 30f), isConsumed = true)
+        }
+        fingers.scrollInside(delta = Offset(0f, 12f), source = list)
+        assertEquals("only the finger on the list scrolls", listOf(false, true), fingers.pressed.map { it.isScrolling })
+        fingers.pullPane(id = PointerId(2L), source = list)
+
+        assertEquals(true, fingers.endDrag(velocity = Velocity.Zero, scrollable = list)?.hasMovedPane)
+        assertTrue("the cancelled list's finger must let go", fingers.pressed.none { it.isHolding })
+    }
+
+    @Test
+    fun `a nested rows scroll does not go to a finger that moves as far sideways on the outer list`() {
+        val outer = object : Modifier.Node() {}
+        val row = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = linkedSetOf(outer))
+        fingers.press(id = PointerId(2L), scrollables = linkedSetOf(outer, row))
+        fingers.move(id = PointerId(1L), delta = Offset(-20f, 30f), isConsumed = true)
+        fingers.move(id = PointerId(2L), delta = Offset(-20f, 0f), isConsumed = true)
+        fingers.scrollInside(delta = Offset(-20f, 0f), source = row)
+        fingers.scrollPane(source = outer)
+
+        assertEquals(listOf(true, false), fingers.pressed.map { it.isHolding })
+        assertEquals(true, fingers.endDrag(velocity = Velocity.Zero, scrollable = outer)?.hasMovedPane)
+        assertTrue("the cancelled list's finger must let go", fingers.pressed.none { it.isHolding })
+    }
+
+    @Test
+    fun `a scroll of a list that no moving finger is on goes to none of them`() {
+        val first = object : Modifier.Node() {}
+        val second = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = setOf(first))
+        fingers.press(id = PointerId(2L), scrollables = setOf(second))
+        fingers.move(id = PointerId(1L), delta = Offset(0f, 30f), isConsumed = true)
+        fingers.scrollPane(source = second)
+
+        assertTrue(fingers.pressed.none { it.isScrolling || it.isHolding })
+    }
+
+    // An overscroll effect that is drawn apart from its scrollable has a node that no finger was pressed on.
+    @Test
+    fun `a cancelled fling frees the finger of a scrollable whose effect is drawn elsewhere`() {
+        val list = object : Modifier.Node() {}
+        val effect = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = setOf(list))
+        fingers.pullPane(id = PointerId(1L), source = effect)
+
+        assertEquals(true, fingers.endDrag(velocity = Velocity.Zero, scrollable = effect)?.hasMovedPane)
+        assertTrue(fingers.pressed.none { it.isHolding })
+    }
+
+    @Test
+    fun `a cancelled fling frees the finger of a list that got another overscroll effect during the drag`() {
+        val list = ListNode()
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = setOf(list.nestedScroll))
+        fingers.pullPane(id = PointerId(1L), source = list.effect)
+        list.replaceEffect()
+
+        assertEquals(true, fingers.endDrag(velocity = Velocity.Zero, scrollable = list.effect)?.hasMovedPane)
+        assertTrue(fingers.pressed.none { it.isHolding })
+    }
+
+    @Test
+    fun `a finger that is handed two drags keeps the pane when it scrolls on with the second`() {
+        val pane = object : Modifier.Node() {}
+        val list = object : Modifier.Node() {}
+        val fingers = fingersWithTwoClaims(pane = pane, list = list)
+
+        fingers.move(id = PointerId(3L), delta = Offset(0f, -20f), isConsumed = true)
+        fingers.scrollInside(delta = Offset(0f, -20f), source = list)
+        val finger = fingers.pressed.single()
+        assertTrue("the list's drag had moved the pane", finger.isHolding && finger.hasMovedPane)
+        assertFalse("a finger drags one scrollable", finger.isHeir)
+
+        assertEquals(true, fingers.endDrag(velocity = Velocity.Zero, scrollable = list)?.hasMovedPane)
+        assertFalse(finger.isHolding)
+    }
+
+    @Test
+    fun `a cancelled fling ends one of two drags handed to a finger`() {
+        val pane = object : Modifier.Node() {}
+        val list = object : Modifier.Node() {}
+        for (cancelled in listOf(listOf(pane, list), listOf(list, pane))) {
+            val fingers = fingersWithTwoClaims(pane = pane, list = list)
+            val finger = fingers.pressed.single()
+
+            assertEquals(true, fingers.endDrag(velocity = Velocity.Zero, scrollable = cancelled.first())?.hasMovedPane)
+            assertEquals("the other drag is still to end", 1, finger.claims.size)
+            assertEquals(true, fingers.endDrag(velocity = Velocity.Zero, scrollable = cancelled.last())?.hasMovedPane)
+            assertFalse(finger.isHeir)
+        }
+    }
+
+    @Test
+    fun `a finger that lifts with two drags handed to it leaves a fling of each to come`() {
+        val pane = object : Modifier.Node() {}
+        val list = object : Modifier.Node() {}
+        val fingers = fingersWithTwoClaims(pane = pane, list = list)
+        fingers.press(id = PointerId(4L), scrollables = null)
+        fingers.liftAllBut(listOf(PointerId(4L)))
+
+        assertEquals(2, fingers.lifted.size)
+        assertEquals("the fourth finger may have both by now", 2, fingers.pressed.single().claims.size)
+        assertEquals(true, fingers.endDrag(velocity = Velocity(0f, 400f), scrollable = pane)?.hasMovedPane)
+        assertEquals(true, fingers.endDrag(velocity = Velocity(0f, 400f), scrollable = list)?.hasMovedPane)
+        assertTrue(fingers.lifted.isEmpty())
+        assertFalse(fingers.pressed.single().isHeir)
+    }
+
+    // The first finger pulls the pane with the list, the second one drags the pane itself, and both lift while the third
+    // one rests on the list.
+    private fun fingersWithTwoClaims(pane: DelegatableNode, list: DelegatableNode): PaneFingers {
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = null)
+        fingers.pullPane(id = PointerId(1L), source = list)
+        fingers.press(id = PointerId(2L), scrollables = null)
+        fingers.move(id = PointerId(2L), delta = Offset(0f, 30f), isConsumed = true)
+        fingers.scrollPane(source = pane, isDirect = true)
+        fingers.press(id = PointerId(3L), scrollables = null)
+        fingers.liftAllBut(listOf(PointerId(1L), PointerId(3L)))
+        fingers.liftAllBut(listOf(PointerId(3L)))
+        repeat(3) { fingers.age() }
+        assertEquals(2, fingers.pressed.single().claims.size)
+        return fingers
+    }
+
+    private fun PaneFingers.scrollInside(delta: Offset, source: DelegatableNode) {
+        scroll(
+            PaneScroll(delta = delta, isReachingPane = false, isPaneMoved = false, isDirect = false, source = source),
+        )
+    }
+
+    private fun PaneFingers.scrollPane(source: DelegatableNode?, isDirect: Boolean = false) {
         scroll(
             PaneScroll(
                 delta = Offset(0f, 30f),
                 isReachingPane = true,
                 isPaneMoved = true,
-                isDirect = false,
+                isDirect = isDirect,
                 source = source,
             ),
         )
+    }
+
+    private fun PaneFingers.pullPane(id: PointerId, source: DelegatableNode? = null) {
+        move(id = id, delta = Offset(0f, 30f), isConsumed = true)
+        scrollPane(source = source)
+    }
+
+    // Compose makes a list's nested scroll node and its overscroll effect's node part of one node.
+    private class ListNode : DelegatingNode() {
+        val nestedScroll = delegate(object : Modifier.Node() {})
+        var effect = delegate(object : Modifier.Node() {})
+            private set
+
+        fun replaceEffect() {
+            undelegate(effect)
+            effect = delegate(object : Modifier.Node() {})
+        }
     }
 }

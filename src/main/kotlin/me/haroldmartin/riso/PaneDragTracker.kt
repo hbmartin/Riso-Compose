@@ -22,7 +22,7 @@ internal class PaneDragTracker {
     private var isWheelEvent = false
 
     // Whether a finger holds the pane, or may have been handed a drag that does.
-    val isPaneHeld: Boolean get() = fingers.pressed.any { it.isHolding || it.inheritsFrom != null }
+    val isPaneHeld: Boolean get() = fingers.pressed.any { it.isHolding || it.isHeir }
 
     // Whether a finger is dragging anything vertically, so that a fling is still to come.
     val isDraggingVertically: Boolean get() = fingers.pressed.any { it.isScrolling && it.isHorizontal != true }

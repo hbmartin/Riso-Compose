@@ -13,6 +13,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -31,18 +34,13 @@ internal fun currentScrollSource(): DelegatableNode? = activeScrollSource.get()
 
 // Every overflowing scroll container passes its scrolls and flings through its overscroll effect, and makes the
 // effect's node part of its own. So content that takes its effect from the theme names its scrolls and flings here,
-// and keeps the effect it would have had.
+// and keeps the effect it would have had. The content has one call site whatever the factory is, because Compose starts
+// content over when another call takes its place.
 @Composable
 internal fun ProvideFlingSources(content: @Composable () -> Unit) {
     val factory = LocalOverscrollFactory.current
-    if (factory is FlingSourceFactory) {
-        content()
-    } else {
-        CompositionLocalProvider(
-            LocalOverscrollFactory provides remember(factory) { FlingSourceFactory(factory) },
-            content = content,
-        )
-    }
+    val named = remember(factory) { factory as? FlingSourceFactory ?: FlingSourceFactory(factory) }
+    CompositionLocalProvider(LocalOverscrollFactory provides named, content = content)
 }
 
 // For a scrollable without an overscroll effect. Draws nothing and changes no scroll.
@@ -56,14 +54,23 @@ private data class FlingSourceFactory(private val factory: OverscrollFactory?) :
 
 @Suppress("AvoidVarsExceptWithDelegate", "NoCallbacksInFunctions")
 private class FlingSourceEffect(private val effect: OverscrollEffect?) : OverscrollEffect {
-    override val isInProgress: Boolean get() = effect?.isInProgress == true
     override val node: DelegatableNode = effect?.node ?: object : Modifier.Node() {}
+
+    // The scope of the scrollable while a drag scrolls it. Leaving the composition cancels it, and then no fling comes.
+    private var dragScope: CoroutineScope? = null
+
+    // Compose passes over the effect of a scrollable that can't scroll any more, unless the effect is in progress. A
+    // drag that named its scrollable has to name it when it ends too, even if the content has got shorter by then.
+    override val isInProgress: Boolean get() = dragScope?.isActive == true || effect?.isInProgress == true
 
     @Volatile
     private var isHorizontal: Boolean? = null
 
     override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset {
         if (delta != Offset.Zero) isHorizontal = delta.y == 0f
+        if (source == NestedScrollSource.UserInput) {
+            dragScope = node.node.takeIf { it.isAttached }?.coroutineScope
+        }
         if (source != NestedScrollSource.UserInput || activeScrollSource.get() != null) {
             return dispatchScroll(delta = delta, source = source, performScroll = performScroll)
         }
@@ -75,8 +82,12 @@ private class FlingSourceEffect(private val effect: OverscrollEffect?) : Overscr
         }
     }
 
+    // When one of these effects wraps another, the outer one names the scrolls, so it has to name the fling too.
     override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
-        withContext(FlingSource(scrollable = node, isHorizontal = isHorizontal)) {
+        dragScope = null
+        val source = currentCoroutineContext()[FlingSource]
+            ?: FlingSource(scrollable = node, isHorizontal = isHorizontal)
+        withContext(source) {
             if (effect == null) performFling(velocity) else effect.applyToFling(velocity, performFling)
         }
     }
