@@ -24,6 +24,7 @@ private fun List<Finger>.preferConfirmed(): Finger? = firstOrNull { !it.isAssume
 
 private fun List<Finger>.preferOn(scrollable: DelegatableNode): Finger? = firstOrNull { it.hasScrolled(scrollable) }
     ?: firstOrNull { it.isInnermostOn(scrollable) }
+    ?: firstOrNull { it.isPressedOn(scrollable) }
     ?: firstOrNull()
 
 private fun List<Finger>.preferConfirmedAndInnermost(scrollable: DelegatableNode): Finger? =
@@ -139,9 +140,11 @@ internal class PaneFingers {
         val heirs = (if (finger === dragging) liftedFingers else pressed + liftedFingers)
             .filter { dragging in it.claims }
         (pressed + liftedFingers).passClaims(from = dragging, to = null)
-        liftedFingers -= dragging
-        // The moves of an heir to another drag can still scroll that one, but the others have nothing left to scroll.
-        val spent = heirs.filterNot { it.isHeir } + dragging
+        // The moves of an heir to another drag or on another scrollable can still scroll that one.
+        val spentHeirs = heirs
+            .filterNot { it.isHeir || it.hasOtherScrollable(ended = dragging, scrollable = scrollable) }
+        val spent = spentHeirs.toSet() + dragging
+        liftedFingers -= spent
         waitingMoves.removeAll { it.finger in spent }
         dragging.letGo()
         return ended
