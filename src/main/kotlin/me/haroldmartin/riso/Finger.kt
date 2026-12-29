@@ -47,6 +47,10 @@ internal class Finger(
     var endedSources: Set<DelegatableNode> = emptySet()
         private set
 
+    // True when a drag of an unknown scrollable on this finger has ended.
+    var hasEndedUnknownSource = false
+        private set
+
     // The fingers that were pressed before this one and have lifted since, the latest last.
     var handovers: List<Handover> = emptyList()
         private set
@@ -58,13 +62,20 @@ internal class Finger(
         travel += delta
     }
 
-    fun outlast(other: Finger) {
-        if (pressOrder > other.pressOrder) handovers += Handover(from = other, headStart = other.travel - travel)
+    fun outlast(other: Finger, pendingDelta: Offset = Offset.Zero) {
+        if (pressOrder > other.pressOrder) {
+            val baseline = travel + pendingDelta
+            handovers += Handover(from = other, headStart = other.travel - baseline)
+        }
     }
 
     // A lifted finger is still referred to by those that outlasted it, so it mustn't refer to earlier ones in turn.
     fun forgetHandovers() {
         handovers = emptyList()
+    }
+
+    fun endSource(source: DelegatableNode?) {
+        if (source == null) hasEndedUnknownSource = true else endedSources += source
     }
 
     fun follow(scroll: PaneScroll, isConsuming: Boolean) {
@@ -97,8 +108,15 @@ internal class Finger(
         if (other.hasMovedPane) hasMovedPane = true
     }
 
-    fun letGo() {
-        scrollSource?.let { endedSources += it }
+    fun letGo(endedSource: DelegatableNode? = null) {
+        val sources = buildSet {
+            endedSource?.let(::add)
+            scrollSource?.let(::add)
+            claims.mapNotNullTo(this, Finger::scrollSource)
+        }
+        endedSources += sources
+        val endedOwnUnknown = isScrolling && scrollSource == null && endedSource == null
+        if (endedOwnUnknown || claims.any { it.scrollSource == null }) hasEndedUnknownSource = true
         claims = emptyList()
         isScrolling = false
         isAssumed = false

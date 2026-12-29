@@ -27,12 +27,13 @@ private fun List<Finger>.preferOn(scrollable: DelegatableNode): Finger? = firstO
     ?: firstOrNull { it.isPressedOn(scrollable) }
     ?: firstOrNull()
 
-// A finger known to drag the scrollable comes first, even if it inherited the drag; one only pressed beside it comes
-// last because something else may have taken it.
+// A finger known to drag the scrollable comes first, even if it inherited the drag; assumed heirs only pressed beside
+// it come after those on it, and non-heirs only pressed beside it come last because something else may have taken them.
 private fun List<Finger>.preferConfirmedAndInnermost(scrollable: DelegatableNode): Finger? {
-    val (known, others) = partition { it.hasScrolled(scrollable) }
+    val (scrolled, others) = partition { it.hasScrolled(scrollable) }
+    val (besideAssumed, known) = scrolled.partition { it.isAssumed && it.isBeside(scrollable) }
     val (beside, on) = others.partition { it.isOnlyBeside(scrollable) }
-    return listOf(known, on, beside).firstNotNullOfOrNull { group ->
+    return listOf(known, besideAssumed, on, beside).firstNotNullOfOrNull { group ->
         group.filter { !it.isAssumed }.preferOn(scrollable) ?: group.preferOn(scrollable)
     }
 }
@@ -82,10 +83,12 @@ internal class PaneFingers {
         pressedById[id] = Finger(pressOrder = pressCount, scrollables = scrollables, beside = beside)
     }
 
-    fun liftAllBut(ids: List<PointerId>) {
+    fun liftAllBut(ids: List<PointerId>, deltas: Map<PointerId, Offset> = emptyMap()) {
         val lifted = (pressedById.keys - ids.toSet()).mapNotNull(pressedById::remove)
         for (finger in lifted) {
-            pressed.forEach { it.outlast(finger) }
+            pressedById.forEach { (id, remaining) ->
+                remaining.outlast(other = finger, pendingDelta = deltas[id] ?: Offset.Zero)
+            }
             finger.forgetHandovers()
             val claims = finger.claims
             val hasPendingMove = waitingMoves.any { it.finger === finger }
@@ -170,7 +173,8 @@ internal class PaneFingers {
         val spent = spentHeirs.toSet() + dragging
         liftedFingers -= spent
         waitingMoves.removeAll { it.finger in spent }
-        dragging.letGo()
+        if (finger !== dragging) heirs.forEach { it.endSource(source) }
+        dragging.letGo(endedSource = source)
         return ended
     }
 

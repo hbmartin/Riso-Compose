@@ -26,9 +26,9 @@ internal fun Finger.canFling(isHorizontal: Boolean?): Boolean = drags.any { it.m
 // True when the finger's own scroll, or a drag that it may have taken over, came from the scrollable.
 internal fun Finger.hasScrolled(scrollable: DelegatableNode): Boolean = drags.any { it.isFrom(scrollable) }
 
-// True when the scrollable drags the finger, or did until that drag ended.
+// True when the scrollable drags the finger, may have passed its drag to it, or dragged it until that drag ended.
 internal fun Finger.hasBeenDraggedBy(scrollable: DelegatableNode): Boolean =
-    isFrom(scrollable) || endedSources.any { it.node === scrollable.node }
+    hasScrolled(scrollable) || endedSources.any { it.node === scrollable.node }
 
 // A drag of an unknown scrollable can be of any that both this finger and its predecessor were pressed on or beside.
 internal fun Finger.isOn(scrollable: DelegatableNode): Boolean {

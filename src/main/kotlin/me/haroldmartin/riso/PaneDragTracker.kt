@@ -44,7 +44,8 @@ internal class PaneDragTracker {
             val scrollables = lookup?.scrollablesAt(change.position)
             fingers.press(id = change.id, scrollables = scrollables?.under, beside = scrollables?.beside.orEmpty())
         }
-        fingers.liftAllBut(down.map { it.id })
+        val deltas = down.associate { it.id to it.positionChangeIgnoreConsumed() }
+        fingers.liftAllBut(ids = down.map { it.id }, deltas = deltas)
     }
 
     fun onFinalPointers(event: PointerEvent, touchSlop: Float) {
