@@ -1,3 +1,5 @@
+@file:Suppress("OneTopLevelClassOrObjectPerFile")
+
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -23,37 +25,55 @@ private const val HALF_PAGE = 0.5f
 // How many times touch slop a finger has to come back after a pull that had no page, before it turns one the other way.
 private const val TURNAROUND_SLOPS = 2f
 
+// What a vertical page swipe checks and moves: either a RisoPagedColumn or a ScrollState container.
+internal interface SwipeTarget {
+    fun canSwipe(delta: Float): Boolean
+
+    fun onDragOffset(offset: Float) {}
+
+    fun turnPage(isForward: Boolean)
+}
+
 // Waits for a vertical drag, so a row's own horizontal swipe keeps working: whichever direction passes the touch slop
 // first takes the gesture.
 internal fun Modifier.pageSwipe(mode: RisoPageSwipeMode, state: RisoPagedListState): Modifier {
     if (mode == RisoPageSwipeMode.PassThrough) return this
     return pointerInput(mode, state) {
+        val target = ListSwipeTarget(state)
         val flingThreshold = PAGE_FLING_VELOCITY.toPx()
-        awaitEachGesture { handlePageSwipe(mode = mode, state = state, flingThreshold = flingThreshold) }
+        awaitEachGesture { handlePageSwipe(mode = mode, target = target, flingThreshold = flingThreshold) }
+    }
+}
+
+// Keeps the page still during a vertical swipe and turns one page on release.
+internal fun Modifier.onReleaseSwipe(target: SwipeTarget): Modifier = pointerInput(target) {
+    val flingThreshold = PAGE_FLING_VELOCITY.toPx()
+    awaitEachGesture {
+        handlePageSwipe(mode = RisoPageSwipeMode.OnRelease, target = target, flingThreshold = flingThreshold)
     }
 }
 
 private suspend fun AwaitPointerEventScope.handlePageSwipe(
     mode: RisoPageSwipeMode,
-    state: RisoPagedListState,
+    target: SwipeTarget,
     flingThreshold: Float,
 ) {
     val down = awaitFirstDown(requireUnconsumed = false)
     val drag = PageDrag(downTimeMillis = down.uptimeMillis, viewport = size.height)
-    val start = awaitSwipeStart(down = down, state = state, drag = drag) ?: return
+    val start = awaitSwipeStart(down = down, target = target, drag = drag) ?: return
     val isFollowing = mode == RisoPageSwipeMode.FollowFinger
     try {
-        if (isFollowing) state.dragOffset = drag.offset
+        if (isFollowing) target.onDragOffset(drag.offset)
         val isComplete = verticalDrag(start.id) { change ->
             drag.consume(change = change, delta = change.positionChange().y)
-            if (isFollowing) state.dragOffset = if (state.canSwipe(drag.offset)) drag.offset else 0f
+            if (isFollowing) target.onDragOffset(if (target.canSwipe(drag.offset)) drag.offset else 0f)
         }
         // Moving the finger back to where it set off or turned around takes the swipe back.
         val swipeDelta = if (isFollowing) drag.offset else drag.travel
         val isTurn = drag.isSwipe(viewConfiguration.touchSlop) && (!isFollowing || drag.crossedPage(flingThreshold))
-        if (isComplete && isTurn && state.canSwipe(swipeDelta)) state.turnPage(isForward = swipeDelta < 0f)
+        if (isComplete && isTurn && target.canSwipe(swipeDelta)) target.turnPage(isForward = swipeDelta < 0f)
     } finally {
-        state.dragOffset = 0f
+        if (isFollowing) target.onDragOffset(0f)
     }
 }
 
@@ -63,7 +83,7 @@ private suspend fun AwaitPointerEventScope.handlePageSwipe(
 @Suppress("AvoidVarsExceptWithDelegate")
 private suspend fun AwaitPointerEventScope.awaitSwipeStart(
     down: PointerInputChange,
-    state: RisoPagedListState,
+    target: SwipeTarget,
     drag: PageDrag,
 ): PointerInputChange? {
     val touchSlop = viewConfiguration.touchSlop
@@ -74,7 +94,7 @@ private suspend fun AwaitPointerEventScope.awaitSwipeStart(
         val change = event.changes.firstOrNull { it.id == pointer }
         pointer = nextSwipePointer(event = event, change = change, drag = drag)
         if (change != null && pointer == change.id) {
-            started = checkSwipeMove(change = change, touchSlop = touchSlop, state = state, drag = drag)
+            started = checkSwipeMove(change = change, touchSlop = touchSlop, target = target, drag = drag)
             if (started == null && change.isConsumed) pointer = null
         }
     }
@@ -96,12 +116,28 @@ private fun handoffPointer(event: PointerEvent, change: PointerInputChange, drag
 private suspend fun AwaitPointerEventScope.checkSwipeMove(
     change: PointerInputChange,
     touchSlop: Float,
-    state: RisoPagedListState,
+    target: SwipeTarget,
     drag: PageDrag,
 ): PointerInputChange? {
-    if (drag.advanceSlop(change = change, touchSlop = touchSlop, state = state)) return change
+    if (drag.advanceSlop(change = change, touchSlop = touchSlop, target = target)) return change
     awaitPointerEvent(PointerEventPass.Final)
     return null
+}
+
+private class ListSwipeTarget(private val state: RisoPagedListState) : SwipeTarget {
+    override fun canSwipe(delta: Float): Boolean = when {
+        delta < 0f -> state.hasNext
+        delta > 0f -> state.hasPrevious
+        else -> false
+    }
+
+    override fun onDragOffset(offset: Float) {
+        state.dragOffset = offset
+    }
+
+    override fun turnPage(isForward: Boolean) {
+        state.turnPage(isForward = isForward)
+    }
 }
 
 // Adds up movement instead of comparing positions: when the finger that started the drag lifts while another is down,
@@ -144,12 +180,12 @@ private class PageDrag(downTimeMillis: Long, viewport: Int) {
         if (preSlop == 0f) resetVelocity(timeMillis)
     }
 
-    fun advanceSlop(change: PointerInputChange, touchSlop: Float, state: RisoPagedListState): Boolean {
+    fun advanceSlop(change: PointerInputChange, touchSlop: Float, target: SwipeTarget): Boolean {
         val delta = change.positionChangeIgnoreConsumed().y
         if (delta == 0f) return false
         preSlop += delta
         val isPastSlop = abs(preSlop) >= touchSlop
-        val isBlocked = preSlop != 0f && !state.canSwipe(preSlop)
+        val isBlocked = preSlop != 0f && !target.canSwipe(preSlop)
         return when {
             isBlocked && (isPastSlop || hasPulled) -> {
                 hasPulled = true
@@ -191,10 +227,4 @@ private class PageDrag(downTimeMillis: Long, viewport: Int) {
         velocity.resetTracking()
         velocity.addPosition(timeMillis, Offset.Zero)
     }
-}
-
-private fun RisoPagedListState.canSwipe(delta: Float): Boolean = when {
-    delta < 0f -> hasNext
-    delta > 0f -> hasPrevious
-    else -> false
 }

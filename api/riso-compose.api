@@ -358,17 +358,19 @@ public final class me/haroldmartin/riso/RisoPaging {
 	public static final field $stable I
 	public static final field Companion Lme/haroldmartin/riso/RisoPaging$Companion;
 	public fun <init> ()V
-	public synthetic fun <init> (ZZFILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (ZZFLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ZZFLme/haroldmartin/riso/RisoPageSwipeMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ZZFLme/haroldmartin/riso/RisoPageSwipeMode;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Z
 	public final fun component2 ()Z
 	public final fun component3-D9Ej5fM ()F
-	public final fun copy-wH6b6FI (ZZF)Lme/haroldmartin/riso/RisoPaging;
-	public static synthetic fun copy-wH6b6FI$default (Lme/haroldmartin/riso/RisoPaging;ZZFILjava/lang/Object;)Lme/haroldmartin/riso/RisoPaging;
+	public final fun component4 ()Lme/haroldmartin/riso/RisoPageSwipeMode;
+	public final fun copy-d8LSEHM (ZZFLme/haroldmartin/riso/RisoPageSwipeMode;)Lme/haroldmartin/riso/RisoPaging;
+	public static synthetic fun copy-d8LSEHM$default (Lme/haroldmartin/riso/RisoPaging;ZZFLme/haroldmartin/riso/RisoPageSwipeMode;ILjava/lang/Object;)Lme/haroldmartin/riso/RisoPaging;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getKeys ()Z
 	public final fun getOverlap-D9Ej5fM ()F
 	public final fun getSnap ()Z
+	public final fun getSwipeMode ()Lme/haroldmartin/riso/RisoPageSwipeMode;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

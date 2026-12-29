@@ -384,7 +384,10 @@ a `paging` parameter. For a list, see [Lists](#lists).
 
 - Page Up and Page Down, and the volume keys, move one page while focus is inside. A volume key goes to the system as
   usual when the content can't move that way.
-- A fling or drag settles on the nearest page, or on the next page in the direction of a fast fling, without animating.
+- By default (`RisoPageSwipeMode.OnRelease`), a vertical swipe keeps the page still and turns one page on release,
+  avoiding mid-drag redraws. Pass `RisoPaging(swipeMode = RisoPageSwipeMode.FollowFinger)` to follow the finger and
+  settle instantly on the nearest page (or the next page on a fast fling), or `RisoPageSwipeMode.PassThrough` to leave
+  vertical swipes to the surrounding UI.
 - A page is the visible height less an overlap, one body line by default, so the last line of one page is the first
   of the next.
 - The scaffold shows previous and next page buttons at the bottom end of a pane when the pane is tall enough to keep at

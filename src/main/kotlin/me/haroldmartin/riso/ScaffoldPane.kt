@@ -93,8 +93,9 @@ private fun PagedPane(
                 .fillMaxSize()
                 .paneGesture(observation.gesture)
                 .pagedVerticalScroll(state = scrollState, paging = paging, keyHandler = keyHandler)
-                .paneScrollables(observation.gesture),
-        ) { ProvideFlingSources(content) }
+                .nestedScroll(observation.gesture.listScrolls),
+            content = content,
+        )
     }
 }
 
