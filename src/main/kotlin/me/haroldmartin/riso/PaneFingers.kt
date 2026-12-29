@@ -27,8 +27,13 @@ private fun List<Finger>.preferOn(scrollable: DelegatableNode): Finger? = firstO
     ?: firstOrNull { it.isPressedOn(scrollable) }
     ?: firstOrNull()
 
-private fun List<Finger>.preferConfirmedAndInnermost(scrollable: DelegatableNode): Finger? =
-    filter { !it.isAssumed }.preferOn(scrollable) ?: preferOn(scrollable)
+// A finger that was only pressed beside the scrollable may have dragged something else, so all the others come first.
+private fun List<Finger>.preferConfirmedAndInnermost(scrollable: DelegatableNode): Finger? {
+    val (beside, on) = partition { it.isOnlyBeside(scrollable) }
+    return listOf(on, beside).firstNotNullOfOrNull { group ->
+        group.filter { !it.isAssumed }.preferOn(scrollable) ?: group.preferOn(scrollable)
+    }
+}
 
 private fun List<Finger>.findLiftedMatch(scrollable: DelegatableNode?, isHorizontal: Boolean?): Finger? {
     val matching = filter { it.isScrolling && it.canFling(isHorizontal) }
@@ -91,11 +96,20 @@ internal class PaneFingers {
         }
     }
 
-    fun move(id: PointerId, delta: Offset, isConsumed: Boolean) {
+    fun move(id: PointerId, delta: Offset, isConsumed: Boolean, touchSlop: Float = 0f) {
         lastScrolled = null
         val finger = pressedById[id] ?: return
+        finger.travelBy(delta)
         val isMoved = delta != Offset.Zero
-        if (isConsumed || isMoved) waitingMoves += FingerMove(finger = finger, delta = delta, isConsumed = isConsumed)
+        if (isConsumed || isMoved) {
+            waitingMoves += FingerMove(
+                finger = finger,
+                delta = delta,
+                isConsumed = isConsumed,
+                travel = finger.travel,
+                touchSlop = touchSlop,
+            )
+        }
         // A scrollable consumes every move of the finger it follows, so this one has lost its finger.
         val isLost = isMoved && !isConsumed
         if (isLost && (finger.isConsuming || finger.isHeir)) finger.letGo()
@@ -141,8 +155,10 @@ internal class PaneFingers {
             .filter { dragging in it.claims }
         (pressed + liftedFingers).passClaims(from = dragging, to = null)
         // The moves of an heir to another drag or on another scrollable can still scroll that one.
-        val spentHeirs = heirs
-            .filterNot { it.isHeir || it.hasOtherScrollable(ended = dragging, scrollable = scrollable) }
+        val source = scrollable ?: dragging.scrollSource
+        val (outliving, spentHeirs) = heirs.filterNot { it.isHeir }
+            .partition { it.hasOtherScrollable(source = source, isDirect = dragging.isDirect) }
+        waitingMoves.filter { it.finger in outliving }.forEach { it.outliveDrag(source) }
         val spent = spentHeirs.toSet() + dragging
         liftedFingers -= spent
         waitingMoves.removeAll { it.finger in spent }

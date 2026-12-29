@@ -175,7 +175,10 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
                 while (true) {
                     tracker.onInitialPointers(awaitPointerEvent(PointerEventPass.Initial), lookup = scrollables)
                     release = updateTouchRelease(release)
-                    tracker.onFinalPointers(awaitPointerEvent(PointerEventPass.Final))
+                    tracker.onFinalPointers(
+                        event = awaitPointerEvent(PointerEventPass.Final),
+                        touchSlop = viewConfiguration.touchSlop,
+                    )
                     followFrames()
                 }
             }

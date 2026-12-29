@@ -39,38 +39,37 @@ private fun Rect.expandedTo(minTouchTarget: Size): Rect {
     return Rect(left = left - padX, top = top - padY, right = right + padX, bottom = bottom + padY)
 }
 
-private fun LayoutCoordinates.clips(child: LayoutCoordinates, parent: LayoutCoordinates): Boolean {
-    val before = localBoundingBoxOf(child)
-    val after = parent.localBoundingBoxOf(child)
-    val topLeft = parent.localPositionOf(sourceCoordinates = this, relativeToSource = before.topLeft)
-    val bottomRight = parent.localPositionOf(sourceCoordinates = this, relativeToSource = before.bottomRight)
-    val isClippedX = after.left > minOf(a = topLeft.x, b = bottomRight.x) + SCROLL_TOLERANCE ||
+// True when the bounds of the source get smaller from these coordinates to the next ones, inside or around them.
+private fun LayoutCoordinates.cutsOff(source: LayoutCoordinates, next: LayoutCoordinates): Boolean {
+    val before = localBoundingBoxOf(source)
+    val after = next.localBoundingBoxOf(source)
+    val topLeft = next.localPositionOf(sourceCoordinates = this, relativeToSource = before.topLeft)
+    val bottomRight = next.localPositionOf(sourceCoordinates = this, relativeToSource = before.bottomRight)
+    val isCutX = after.left > minOf(a = topLeft.x, b = bottomRight.x) + SCROLL_TOLERANCE ||
         after.right < maxOf(a = topLeft.x, b = bottomRight.x) - SCROLL_TOLERANCE
-    val isClippedY = after.top > minOf(a = topLeft.y, b = bottomRight.y) + SCROLL_TOLERANCE ||
+    val isCutY = after.top > minOf(a = topLeft.y, b = bottomRight.y) + SCROLL_TOLERANCE ||
         after.bottom < maxOf(a = topLeft.y, b = bottomRight.y) - SCROLL_TOLERANCE
-    return isClippedX || isClippedY
+    return isCutX || isCutY
 }
 
-// Compose expands touch targets up to minimumTouchTargetSize based on unclipped size, and a clipping ancestor still
-// admits touches within its own minimum touch target before blocking them when it is at least that large.
-private fun LayoutCoordinates.touchBoundsOf(child: LayoutCoordinates, minTouchTarget: Size): Rect {
-    val clipped = localBoundingBoxOf(child)
-    if (clipped.isEmpty || !minTouchTarget.isSpecified) return clipped
-    val unclipped = localBoundingBoxOf(sourceCoordinates = child, clipBounds = false)
-    val expanded = unclipped.expandedTo(minTouchTarget)
-    return if (clipped == unclipped) {
-        expanded
-    } else {
-        generateSequence(child) { current ->
-            current.parentCoordinates?.takeIf { current !== this }
-        }.zipWithNext()
-            .filter { (current, parent) -> current.clips(child = child, parent = parent) }
-            .fold(expanded) { bounds, (current, _) ->
-                val clipTouch = localBoundingBoxOf(sourceCoordinates = current, clipBounds = false)
-                    .expandedTo(minTouchTarget)
-                bounds.intersect(clipTouch)
-            }
-    }
+private fun LayoutCoordinates.isNear(position: Offset, source: LayoutCoordinates, minTouchTarget: Size): Boolean =
+    position in localBoundingBoxOf(sourceCoordinates = source, clipBounds = false).expandedTo(minTouchTarget)
+
+// Compose expands touch targets up to minimumTouchTargetSize based on unclipped size. It does the same for everything
+// that clips, and a touch outside that reaches nothing inside. Coordinates don't say whether they clip, but if they do,
+// they cut off the child on the way out, or the pane on the way in when something inside already cut the child there.
+private fun LayoutCoordinates.isInTouchTarget(
+    position: Offset,
+    child: LayoutCoordinates,
+    minTouchTarget: Size,
+): Boolean {
+    if (!minTouchTarget.isSpecified || localBoundingBoxOf(child).isEmpty) return false
+    val around = generateSequence(child) { current -> current.parentCoordinates?.takeIf { current !== this } }
+    return isNear(position = position, source = child, minTouchTarget = minTouchTarget) &&
+        around.zipWithNext().all { (current, parent) ->
+            isNear(position = position, source = current, minTouchTarget = minTouchTarget) ||
+                !(current.cutsOff(source = child, next = parent) || parent.cutsOff(source = this, next = current))
+        }
 }
 
 // A finger beside a scrollable reaches it only through the scrollables around it, because those cut off what's outside
@@ -113,8 +112,12 @@ private class PaneScrollablesNode(gesture: PaneGesture) :
             }
         }
         val (under, others) = attached.partition { position in pane.localBoundingBoxOf(it.requireLayoutCoordinates()) }
-        val (beside, missed) = others.partition {
-            position in pane.touchBoundsOf(child = it.requireLayoutCoordinates(), minTouchTarget = minTouchTarget)
+        val (beside, missed) = others.partition { node ->
+            pane.isInTouchTarget(
+                position = position,
+                child = node.requireLayoutCoordinates(),
+                minTouchTarget = minTouchTarget,
+            )
         }
         val missedSet = missed.toSet()
         return PressedScrollables(

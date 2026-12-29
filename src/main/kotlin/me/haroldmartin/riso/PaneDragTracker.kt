@@ -47,12 +47,17 @@ internal class PaneDragTracker {
         fingers.liftAllBut(down.map { it.id })
     }
 
-    fun onFinalPointers(event: PointerEvent) {
+    fun onFinalPointers(event: PointerEvent, touchSlop: Float) {
         isEventUnderWay = false
         if (!isWheelEvent) {
             for (change in event.changes) {
                 val delta = change.positionChangeIgnoreConsumed()
-                fingers.move(id = change.id, delta = delta, isConsumed = change.isConsumed)
+                fingers.move(
+                    id = change.id,
+                    delta = delta,
+                    isConsumed = change.isConsumed,
+                    touchSlop = touchSlop,
+                )
             }
             earlyScrolls.forEach(fingers::scroll)
         }
