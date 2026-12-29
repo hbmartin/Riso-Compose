@@ -85,6 +85,7 @@ internal class PaneFingers {
     fun liftAllBut(ids: List<PointerId>) {
         val lifted = (pressedById.keys - ids.toSet()).mapNotNull(pressedById::remove)
         for (finger in lifted) {
+            pressed.forEach { it.outlast(finger) }
             val claims = finger.claims
             val hasPendingMove = waitingMoves.any { it.finger === finger }
             val promoted = if (hasPendingMove) claims else claims.dropLast(1)
