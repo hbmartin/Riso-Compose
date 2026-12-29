@@ -7,11 +7,13 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -23,10 +25,16 @@ import kotlin.math.sign
 private const val HALF_PAGE = 0.5f
 
 // How many times touch slop a finger has to come back after a pull that had no page, before it turns one the other way.
-private const val TURNAROUND_SLOPS = 2f
+internal const val TURNAROUND_SLOPS = 2f
 
 // What a vertical page swipe checks and moves: either a RisoPagedColumn or a ScrollState container.
 internal interface SwipeTarget {
+    // The nested scroll parents that get a pull with no page, or null to leave it to other gestures.
+    val parents: NestedScrollDispatcher? get() = null
+
+    // Whether dragging with a mouse button down swipes, like a finger does.
+    val isMouseSwiping: Boolean get() = true
+
     fun canSwipe(delta: Float): Boolean
 
     fun onDragOffset(offset: Float) {}
@@ -59,12 +67,28 @@ private suspend fun AwaitPointerEventScope.handlePageSwipe(
     flingThreshold: Float,
 ) {
     val down = awaitFirstDown(requireUnconsumed = false)
-    val drag = PageDrag(downTimeMillis = down.uptimeMillis, viewport = size.height)
+    if (down.type == PointerType.Mouse && !target.isMouseSwiping) return
+    val parents = target.parents?.let { ParentDrag(target = target, parents = it) }
+    val drag = PageDrag(downTimeMillis = down.uptimeMillis, viewport = size.height, parents = parents)
     val start = awaitSwipeStart(down = down, target = target, drag = drag) ?: return
+    if (parents != null && drag.isParentDrag) {
+        dragParents(start = start.id, target = target, drag = drag, parents = parents)
+    } else {
+        dragPage(start = start.id, mode = mode, target = target, drag = drag, flingThreshold = flingThreshold)
+    }
+}
+
+private suspend fun AwaitPointerEventScope.dragPage(
+    start: PointerId,
+    mode: RisoPageSwipeMode,
+    target: SwipeTarget,
+    drag: PageDrag,
+    flingThreshold: Float,
+) {
     val isFollowing = mode == RisoPageSwipeMode.FollowFinger
     try {
         if (isFollowing) target.onDragOffset(drag.offset)
-        val isComplete = verticalDrag(start.id) { change ->
+        val isComplete = verticalDrag(start) { change ->
             drag.consume(change = change, delta = change.positionChange().y)
             if (isFollowing) target.onDragOffset(if (target.canSwipe(drag.offset)) drag.offset else 0f)
         }
@@ -77,9 +101,35 @@ private suspend fun AwaitPointerEventScope.handlePageSwipe(
     }
 }
 
-// Waits for vertical travel in a direction that has a page. Once a pull the other way passes touch slop, it resets at
-// the farthest blocked position, so turning around starts from there without losing sub-slop travel or distorting
-// velocity. A shorter pull may be a tap that wobbles, so it counts against the travel.
+// A parent that takes a pull gets the rest of the gesture too, except for travel toward a page after a turnaround.
+@Suppress("AvoidVarsExceptWithDelegate")
+private suspend fun AwaitPointerEventScope.dragParents(
+    start: PointerId,
+    target: SwipeTarget,
+    drag: PageDrag,
+    parents: ParentDrag,
+) {
+    var velocity = 0f
+    try {
+        val isComplete = verticalDrag(start) { change ->
+            val delta = change.positionChange().y
+            drag.consume(change = change, delta = delta)
+            parents.drag(delta)
+        }
+        val isPastSlop = abs(parents.travel) >= viewConfiguration.touchSlop * TURNAROUND_SLOPS
+        val isTurn = isPastSlop && target.canSwipe(parents.travel)
+        when {
+            isComplete && isTurn -> target.turnPage(isForward = parents.travel < 0f)
+            isComplete -> velocity = drag.velocity(maximum = viewConfiguration.maximumFlingVelocity)
+        }
+    } finally {
+        parents.release(velocity)
+    }
+}
+
+// Waits for vertical travel in a direction that has a page, or that a parent takes. Once any other pull passes touch
+// slop, it resets at the farthest blocked position, so turning around starts from there without losing sub-slop travel
+// or distorting velocity. A shorter pull may be a tap that wobbles, so it counts against the travel.
 @Suppress("AvoidVarsExceptWithDelegate")
 private suspend fun AwaitPointerEventScope.awaitSwipeStart(
     down: PointerInputChange,
@@ -142,9 +192,9 @@ private class ListSwipeTarget(private val state: RisoPagedListState) : SwipeTarg
 
 // Adds up movement instead of comparing positions: when the finger that started the drag lifts while another is down,
 // the drag goes on with that one, from wherever it is.
-private class PageDrag(downTimeMillis: Long, viewport: Int) {
+private class PageDrag(downTimeMillis: Long, viewport: Int, private val parents: ParentDrag?) {
     private val limit = viewport.toFloat()
-    private val velocity = VelocityTracker().apply { addPosition(downTimeMillis, Offset.Zero) }
+    private val tracker = VelocityTracker().apply { addPosition(downTimeMillis, Offset.Zero) }
 
     // Vertical travel accumulated since the finger touched down or last turned around from a blocked direction.
     @Suppress("AvoidVarsExceptWithDelegate")
@@ -161,6 +211,11 @@ private class PageDrag(downTimeMillis: Long, viewport: Int) {
     // Touch slop, in the direction that started the drag.
     @Suppress("AvoidVarsExceptWithDelegate")
     private var startSlop = 0f
+
+    // Whether a nested scroll parent took the pull.
+    @Suppress("AvoidVarsExceptWithDelegate")
+    var isParentDrag = false
+        private set
 
     val travel: Float get() = startSlop + deltaTotal
 
@@ -188,10 +243,7 @@ private class PageDrag(downTimeMillis: Long, viewport: Int) {
         val isBlocked = preSlop != 0f && !target.canSwipe(preSlop)
         return when {
             isBlocked && (isPastSlop || hasPulled) -> {
-                hasPulled = true
-                preSlop = 0f
-                resetVelocity(change.uptimeMillis)
-                false
+                pull(change = change, touchSlop = touchSlop)
             }
 
             isPastSlop && !isBlocked -> {
@@ -201,15 +253,31 @@ private class PageDrag(downTimeMillis: Long, viewport: Int) {
             }
 
             else -> {
-                velocity.addPosition(change.uptimeMillis, Offset(x = 0f, y = preSlop))
+                tracker.addPosition(change.uptimeMillis, Offset(x = 0f, y = preSlop))
                 false
             }
         }
     }
 
+    // Offers a pull that has no page to the parents, and starts over from here if none takes it.
+    private fun pull(change: PointerInputChange, touchSlop: Float): Boolean {
+        val slop = if (hasPulled) 0f else sign(preSlop) * touchSlop
+        val delta = preSlop - slop
+        hasPulled = true
+        isParentDrag = parents?.drag(delta) == true
+        if (isParentDrag) {
+            startSlop = slop
+            consume(change = change, delta = delta)
+        } else {
+            preSlop = 0f
+            resetVelocity(change.uptimeMillis)
+        }
+        return isParentDrag
+    }
+
     fun consume(change: PointerInputChange, delta: Float) {
         deltaTotal += delta
-        velocity.addPosition(change.uptimeMillis, Offset(x = 0f, y = travel))
+        tracker.addPosition(change.uptimeMillis, Offset(x = 0f, y = travel))
         change.consume()
     }
 
@@ -217,14 +285,19 @@ private class PageDrag(downTimeMillis: Long, viewport: Int) {
     // touch slop counts against the swipe in full, and a longer one counts as touch slop.
     fun isSwipe(touchSlop: Float): Boolean = abs(travel) >= if (hasPulled) touchSlop * TURNAROUND_SLOPS else touchSlop
 
+    fun velocity(maximum: Float): Float {
+        val fling = tracker.calculateVelocity().y
+        return fling.coerceIn(minimumValue = -maximum, maximumValue = maximum)
+    }
+
     fun crossedPage(flingThreshold: Float): Boolean {
-        val fling = velocity.calculateVelocity().y
+        val fling = tracker.calculateVelocity().y
         val isFling = abs(fling) >= flingThreshold && fling * offset > 0f
         return abs(offset) >= limit * HALF_PAGE || isFling
     }
 
     private fun resetVelocity(timeMillis: Long) {
-        velocity.resetTracking()
-        velocity.addPosition(timeMillis, Offset.Zero)
+        tracker.resetTracking()
+        tracker.addPosition(timeMillis, Offset.Zero)
     }
 }

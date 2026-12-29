@@ -388,6 +388,8 @@ a `paging` parameter. For a list, see [Lists](#lists).
   avoiding mid-drag redraws. Pass `RisoPaging(swipeMode = RisoPageSwipeMode.FollowFinger)` to follow the finger and
   settle instantly on the nearest page (or the next page on a fast fling), or `RisoPageSwipeMode.PassThrough` to leave
   vertical swipes to the surrounding UI.
+- With `OnRelease`, nested scroll parents only get a pull that has no page to turn to. That's enough for pull to
+  refresh, but a top bar that collapses as the content scrolls needs `FollowFinger`.
 - A page is the visible height less an overlap, one body line by default, so the last line of one page is the first
   of the next.
 - The scaffold shows previous and next page buttons at the bottom end of a pane when the pane is tall enough to keep at
