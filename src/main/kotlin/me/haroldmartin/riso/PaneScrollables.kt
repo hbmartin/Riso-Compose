@@ -66,7 +66,7 @@ private fun LayoutCoordinates.isInTouchTarget(
     if (!minTouchTarget.isSpecified || localBoundingBoxOf(child).isEmpty) return false
     val around = generateSequence(child) { current -> current.parentCoordinates?.takeIf { current !== this } }
     return isNear(position = position, source = child, minTouchTarget = minTouchTarget) &&
-        around.zipWithNext().all { (current, parent) ->
+        around.drop(1).zipWithNext().all { (current, parent) ->
             isNear(position = position, source = current, minTouchTarget = minTouchTarget) ||
                 !(current.cutsOff(source = child, next = parent) || parent.cutsOff(source = this, next = current))
         }

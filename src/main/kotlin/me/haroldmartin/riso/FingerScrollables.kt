@@ -15,7 +15,8 @@ internal val Finger.hasUnknownScrollSource: Boolean get() = drags.any { it.scrol
 private fun Finger.isFrom(scrollable: DelegatableNode): Boolean = scrollSource?.node === scrollable.node
 
 // True when the finger was pressed beside the scrollable and hasn't scrolled it, so something else may have the finger.
-internal fun Finger.isOnlyBeside(scrollable: DelegatableNode): Boolean = isBeside(scrollable) && !isFrom(scrollable)
+internal fun Finger.isOnlyBeside(scrollable: DelegatableNode): Boolean =
+    isBeside(scrollable) && !hasScrolled(scrollable)
 
 private fun Finger.matchesAxis(isHorizontal: Boolean?): Boolean =
     isHorizontal == null || this.isHorizontal == null || this.isHorizontal == isHorizontal

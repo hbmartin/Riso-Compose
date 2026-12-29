@@ -1016,9 +1016,9 @@ class RisoPaneGestureTest {
                     ) {
                         if (hasKnobInsideFirst) {
                             Row(Modifier.fillMaxWidth().height(firstHeight)) {
-                                Spacer(Modifier.width(150.dp).height(firstHeight))
+                                Spacer(Modifier.weight(1f).height(firstHeight))
                                 Spacer(
-                                    Modifier.testTag("first-knob").width(150.dp).height(firstHeight)
+                                    Modifier.testTag("first-knob").weight(1f).height(firstHeight)
                                         .pointerInput(isKnobLettingGo) {
                                             if (isKnobLettingGo) {
                                                 consumeFirstMoves()

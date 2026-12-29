@@ -81,6 +81,7 @@ internal class Finger(
     }
 
     fun letGo() {
+        if (isScrolling) travel = Offset.Zero
         claims = emptyList()
         isScrolling = false
         isAssumed = false
