@@ -17,3 +17,7 @@ internal fun Finger.pressedScrollable(scrollable: DelegatableNode): DelegatableN
 
 internal fun Finger.couldBeOn(scrollable: DelegatableNode): Boolean =
     scrollables == null || pressedScrollable(scrollable) != null
+
+// True when some scrollable could have both fingers.
+internal fun Finger.couldShareScrollable(other: Finger): Boolean =
+    scrollables == null || (scrollables + beside).any(other::couldBeOn)

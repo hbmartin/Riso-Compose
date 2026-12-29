@@ -26,9 +26,17 @@ internal fun Finger.canFling(isHorizontal: Boolean?): Boolean = drags.any { it.m
 // True when the finger's own scroll, or a drag that it may have taken over, came from the scrollable.
 internal fun Finger.hasScrolled(scrollable: DelegatableNode): Boolean = drags.any { it.isFrom(scrollable) }
 
+// True when an unknown scrollable may have passed its drag to the finger, or may have dragged it until that drag ended.
+private val Finger.hasPossibleUnknownDrag: Boolean
+    get() = hasEndedUnknownSource || claims.any { it.scrollSource == null }
+
 // True when the scrollable drags the finger, may have passed its drag to it, or dragged it until that drag ended.
-internal fun Finger.hasBeenDraggedBy(scrollable: DelegatableNode): Boolean =
-    hasScrolled(scrollable) || endedSources.any { it.node === scrollable.node }
+// Unknown scrollables can't be told apart, so the caller says whether it's enough that this may be one of those.
+internal fun Finger.hasBeenDraggedBy(scrollable: DelegatableNode?, isPossibleEnough: Boolean): Boolean = when {
+    scrollable != null -> hasScrolled(scrollable) || endedSources.any { it.node === scrollable.node }
+    isPossibleEnough && hasPossibleUnknownDrag -> true
+    else -> isScrolling
+}
 
 // A drag of an unknown scrollable can be of any that both this finger and its predecessor were pressed on or beside.
 internal fun Finger.isOn(scrollable: DelegatableNode): Boolean {
