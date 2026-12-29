@@ -42,12 +42,24 @@ internal class Finger(
     // The lifted fingers whose drags this one may have taken over, the latest last. It can have one from each
     // scrollable under it, and keeps them until it scrolls.
     var claims: List<Finger> = emptyList()
+
+    // The scrollables whose drags of this finger have ended. They don't start another one with it.
+    var endedSources: Set<DelegatableNode> = emptySet()
+        private set
+
+    // The fingers that were pressed before this one and have lifted since, the latest last.
+    var handovers: List<Handover> = emptyList()
+        private set
     var framesLifted = 0
 
     val isHeir: Boolean get() = claims.isNotEmpty()
 
     fun travelBy(delta: Offset) {
         travel += delta
+    }
+
+    fun outlast(other: Finger) {
+        if (pressOrder > other.pressOrder) handovers += Handover(from = other, travel = travel)
     }
 
     fun follow(scroll: PaneScroll, isConsuming: Boolean) {
@@ -81,7 +93,7 @@ internal class Finger(
     }
 
     fun letGo() {
-        if (isScrolling) travel = Offset.Zero
+        scrollSource?.let { endedSources += it }
         claims = emptyList()
         isScrolling = false
         isAssumed = false
@@ -110,4 +122,7 @@ internal class Finger(
             else -> (scrollables + beside).any { it.node.isAttached && other.pressedScrollable(it) != null }
         }
     }
+
+    // A finger that lifted while a later one stayed down, and how far the later one had moved by then.
+    data class Handover(val from: Finger, val travel: Offset)
 }

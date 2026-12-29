@@ -670,6 +670,51 @@ class RisoPaneGestureTest {
         scaffold.performTouchInput { up(pointerId = 1) }
     }
 
+    // The knob takes the second finger, so the list goes on with the third one when the first lifts.
+    @Test
+    fun aFingerOnAControlBesideAShortListDoesNotHoldThePaneAfterAnotherOneWasHandedTheListsDrag() {
+        showLists(firstHeight = 40.dp, hasKnobAboveFirst = true)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = positionIn("first", y = 20.dp))
+            repeat(3) { moveBy(pointerId = 1, delta = Offset(0f, 20f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        val knob = positionIn("first", y = (-2).dp)
+        val list = positionIn("first", y = 20.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 2, position = knob)
+            down(pointerId = 3, position = list)
+            advanceEventTime(500)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+
+        flickTogether(knobPointer = 2, listPointer = 3, distance = 20f)
+        assertMoveTurnsThePageAfterAFlick()
+        scaffold.performTouchInput { up(pointerId = 2) }
+    }
+
+    // The list measures the third finger's drag from the first one's lift, so it leaves out the drift before that.
+    @Test
+    fun aFingerOnAControlBesideAShortListDoesNotHoldThePaneAfterTheListWentOnWithItsNextFinger() {
+        showLists(firstHeight = 40.dp, hasKnobAboveFirst = true)
+        val knob = positionIn("first", y = (-2).dp)
+        val list = positionIn("first", y = 20.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = list)
+            down(pointerId = 2, position = knob)
+            down(pointerId = 3, position = list + Offset(40f, 0f))
+            moveBy(pointerId = 3, delta = Offset(0f, 6f), delayMillis = 100)
+            advanceEventTime(100)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+
+        flickTogether(knobPointer = 2, listPointer = 3, distance = 24f)
+        assertMoveTurnsThePageAfterAFlick()
+        scaffold.performTouchInput { up(pointerId = 2) }
+    }
+
     // The first finger pulls the short list from above it while the second drags a control inside the list.
     @Test
     fun aShortListPulledFromItsExpandedTouchTargetHoldsThePaneWhileAControlInsideItIsDragged() {
@@ -895,6 +940,26 @@ class RisoPaneGestureTest {
             assertEquals(listOf(2 to 3), turnedPages)
             assertEquals(3, state.primary.page?.number)
         }
+    }
+
+    // Lifts only the finger on the list, and fast, because a fling without velocity frees any finger that seems to
+    // scroll the list.
+    private fun flickTogether(knobPointer: Int, listPointer: Int, distance: Float) {
+        scaffold.performTouchInput {
+            repeat(4) {
+                updatePointerBy(pointerId = knobPointer, delta = Offset(0f, distance))
+                updatePointerBy(pointerId = listPointer, delta = Offset(0f, distance))
+                move(delayMillis = 10)
+            }
+            up(pointerId = listPointer)
+        }
+        composeRule.waitForIdle()
+    }
+
+    // The flick's own turn comes first, and then the move's.
+    private fun assertMoveTurnsThePageAfterAFlick() {
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.runOnIdle { assertEquals("the pane is free", listOf(2 to 1, 1 to 2), turnedPages) }
     }
 
     // A move from between two pages can end on the page that the pane was on, so the pane mustn't move at all.
