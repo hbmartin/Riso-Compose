@@ -27,10 +27,12 @@ private fun List<Finger>.preferOn(scrollable: DelegatableNode): Finger? = firstO
     ?: firstOrNull { it.isPressedOn(scrollable) }
     ?: firstOrNull()
 
-// A finger that was only pressed beside the scrollable may have dragged something else, so all the others come first.
+// A finger known to drag the scrollable comes first, even if it inherited the drag; one only pressed beside it comes
+// last because something else may have taken it.
 private fun List<Finger>.preferConfirmedAndInnermost(scrollable: DelegatableNode): Finger? {
-    val (beside, on) = partition { it.isOnlyBeside(scrollable) }
-    return listOf(on, beside).firstNotNullOfOrNull { group ->
+    val (known, others) = partition { it.hasScrolled(scrollable) }
+    val (beside, on) = others.partition { it.isOnlyBeside(scrollable) }
+    return listOf(known, on, beside).firstNotNullOfOrNull { group ->
         group.filter { !it.isAssumed }.preferOn(scrollable) ?: group.preferOn(scrollable)
     }
 }
@@ -156,9 +158,13 @@ internal class PaneFingers {
         (pressed + liftedFingers).passClaims(from = dragging, to = null)
         // The moves of an heir to another drag or on another scrollable can still scroll that one.
         val source = scrollable ?: dragging.scrollSource
-        val (outliving, spentHeirs) = heirs.filterNot { it.isHeir }
+        val (stillHeirs, exHeirs) = heirs.partition { it.isHeir }
+        val (outliving, spentHeirs) = exHeirs
             .partition { it.hasOtherScrollable(source = source, isDirect = dragging.isDirect) }
-        waitingMoves.filter { it.finger in outliving }.forEach { it.outliveDrag(source) }
+        val kept = (stillHeirs + outliving).toSet()
+        waitingMoves.filter { it.finger in kept }.forEach { move ->
+            move.outliveDrag(source = source, isDirectBlocked = move.finger.claims.none { it.isDirect })
+        }
         val spent = spentHeirs.toSet() + dragging
         liftedFingers -= spent
         waitingMoves.removeAll { it.finger in spent }
