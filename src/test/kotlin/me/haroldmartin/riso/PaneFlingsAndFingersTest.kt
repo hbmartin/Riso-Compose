@@ -1542,6 +1542,25 @@ class PaneFlingsAndFingersTest {
         assertEquals("only finger 3 holds the pane", listOf(false, true), fingers.pressed.map { it.isHolding })
     }
 
+    // A control took the third finger's first moves, so its list starts with more than its last move.
+    @Test
+    fun `an heir that may start a source-less drag leaves it to a finger that starts one for certain`() {
+        val fingers = PaneFingers()
+        fingers.press(id = PointerId(1L), scrollables = null)
+        fingers.pullPane(id = PointerId(1L))
+        fingers.press(id = PointerId(2L), scrollables = null)
+        fingers.liftAllBut(listOf(PointerId(2L)))
+        fingers.press(id = PointerId(3L), scrollables = null)
+        fingers.moveDown(id = 3L, distance = 20f)
+        repeat(3) { fingers.age() }
+        assertEquals("only finger 2 is an heir", listOf(true, false), fingers.pressed.map { it.isHeir })
+
+        fingers.moveDown(id = 2L, distance = 26f)
+        fingers.moveDown(id = 3L, distance = 6f)
+        fingers.scrollList(distance = 18f, source = null)
+        assertEquals("only finger 3 holds the pane", listOf(false, true), fingers.pressed.map { it.isHolding })
+    }
+
     @Test
     fun `a source-less outer drag that picks a finger up after its inner one was cancelled starts with its travel`() {
         val fingers = PaneFingers()
