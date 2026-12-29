@@ -6,13 +6,12 @@ Riso is a Jetpack Compose design system for e-ink displays. It is vendor-neutral
 
 ```kotlin
 dependencies {
-    implementation("me.haroldmartin:riso-compose:0.4.0")
+    implementation("me.haroldmartin:riso-compose:0.5.0")
 }
 ```
 
-That's the latest release. The rest of this page describes the next one, 0.5.0, which isn't published yet.
-For the version you use, pick its tag from the [releases](https://github.com/hbmartin/Riso-Compose/releases) and read
-the README there.
+That's the latest release, and this page describes it. For another version, pick its tag from the
+[releases](https://github.com/hbmartin/Riso-Compose/releases) and read the README there.
 
 Riso exposes Compose BOM 2026.12.00 (Compose 1.13.1) along with Compose UI, Foundation and Material 3 as API
 dependencies. Gradle resolves an older BOM in your app up to those versions, so use that BOM or a later one.
@@ -36,7 +35,7 @@ Consumers need JDK 21 or later, and the Compose compiler plugin of their Kotlin 
 
 | Riso | `minSdk` | `compileSdk` | Compose BOM | AGP | Kotlin |
 |---|---|---|---|---|---|
-| 0.5.0 (next) | 26 | 37.1 | 2026.12.00 | 9.1.0 or later | 2.4.0 or later |
+| 0.5.0 | 26 | 37.1 | 2026.12.00 | 9.1.0 or later | 2.4.0 or later |
 | 0.2.0 to 0.4.0 | 24 | 37.1 | 2026.12.00 | 9.1.0 or later | 2.4.0 or later |
 
 Riso is built with AGP 9.5.3 and Kotlin 2.5.0. The table's AGP and Kotlin versions are the oldest that built a small app
@@ -85,14 +84,17 @@ two-pane collection and reader with `RisoSearchField`, `RisoSegmentedControl`, `
 `RisoConfirmationDialog`, `RisoUndoBar`, `RisoBanner`, and single-owner hardware page-key routing. The showcase app
 runs both examples, and its tests check them.
 
-### Compatibility and 0.5.0 migration notes
+### Upgrading from 0.4.0
 
-- **0.4.0 vs 0.5.0**: The install snippet above stays on `0.4.0` until `0.5.0` is published to Maven Central.
-  `RisoPagedColumn`, `RisoPageKeys`, `RisoTopBar`, `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`,
-  `RisoListItem`, `RisoSegmentedControl`, `RisoDatePicker`, `RisoTimePicker`, `RisoSearchField`, and
-  `RisoConfirmationDialog` are introduced on the `0.5.0` development branch (`minSdk` raised from 24 to 26).
-- **Fallbacks before 0.5.0**: Consumers waiting on `RisoSearchField` or `RisoConfirmationDialog` can compose
-  `RisoTextField` with a trailing `RisoIconButton` and `RisoPickerDialog` with `dismiss` and `confirm` actions.
+- Raise `minSdk` to 26. The date and time pickers use `java.time`.
+- Recompile everything that uses Riso. `RisoTypography`, `RisoSpacing` and several composables have new parameters with
+  defaults. Pass arguments by name, because some of the new parameters come before existing ones.
+- `RisoDialog` now fits the height of its content. Pass `height = RisoDialogHeight.Fill` to keep the fixed height.
+- Add `ArrowBack` and `ArrowForward` to any exhaustive `when` over `RisoGlyphs`.
+- Inside `RisoTheme`, Material 3's `headlineMedium` and `titleMedium` now use Riso's `heading` and `subheading`.
+- The cursor in text fields no longer blinks.
+
+The [0.5.0 release notes](https://github.com/hbmartin/Riso-Compose/releases/tag/0.5.0) list what's new.
 
 ## Try the component showcase
 
