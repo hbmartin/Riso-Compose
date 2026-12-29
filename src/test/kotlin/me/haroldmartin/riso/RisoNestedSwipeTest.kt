@@ -1,0 +1,308 @@
+package me.haroldmartin.riso
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTrackpadInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val LIST_END = 600
+
+// A standard Compose list and a sideways row inside a container that turns its page when a swipe ends.
+@RunWith(AndroidJUnit4::class)
+class RisoNestedSwipeTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val outer = ScrollState(initial = 0)
+    private val row = ScrollState(initial = 0)
+    private lateinit var list: ScrollState
+    private lateinit var input: InputModeManager
+
+    private val step: Int
+        get() = pageStep(viewport = outer.viewportSize, overlap = 0)
+
+    // Compose animates one accessibility scroll over many frames.
+    @Test
+    fun anAccessibilityScrollStopsAtTheListsEndAndTurnsOnePageFromThere() {
+        show(listAt = LIST_END - 50)
+
+        repeat(2) { index ->
+            composeRule.onNodeWithTag("list")
+                .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 200f) }
+            composeRule.waitForIdle()
+            assertEquals(LIST_END, list.value)
+            assertEquals(step * index, outer.value)
+        }
+    }
+
+    @Test
+    fun aWheelNotchStopsAtTheListsEndAndTurnsOnePageFromThere() {
+        show(listAt = LIST_END - 10)
+
+        repeat(2) { index ->
+            composeRule.onNodeWithTag("list").performMouseInput {
+                moveTo(center)
+                scroll(delta = 1f)
+            }
+            composeRule.waitForIdle()
+            assertEquals(LIST_END, list.value)
+            assertEquals(step * index, outer.value)
+        }
+    }
+
+    // Compose's own Page Down keeps the key even when the list can't scroll any further.
+    @Test
+    fun pageDownInAListAtItsEndTurnsOnePage() {
+        show(listAt = LIST_END - 50)
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithTag("item").requestFocus()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { list.dispatchRawDelta(LIST_END - 50f - list.value) }
+
+        repeat(3) { index ->
+            composeRule.onNodeWithTag("item").performKeyInput { pressKey(Key.PageDown) }
+            composeRule.waitForIdle()
+            assertEquals(LIST_END, list.value)
+            assertEquals(step * index, outer.value)
+        }
+    }
+
+    // A screen reports a finger's last move together with its lift, and Compose handles that move after the lift.
+    @Test
+    fun aSwipeThatLiftsWhileMovingTurnsOnePage() {
+        show()
+
+        swipeList {
+            repeat(6) { moveBy(Offset(0f, -25f)) }
+            up()
+        }
+
+        assertEquals(step, outer.value)
+    }
+
+    @Test
+    fun aCancelledSwipeTurnsNoPage() {
+        show()
+
+        swipeList {
+            repeat(6) { moveBy(Offset(0f, -25f)) }
+            cancel()
+        }
+
+        assertEquals(0, outer.value)
+    }
+
+    @Test
+    fun aFastSwipeTurnsThePageRightAwayAndLeavesTheListAtRest() {
+        show()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("list").performTouchInput {
+                down(Offset(centerX, 180f))
+                repeat(6) { moveBy(Offset(0f, -25f), delayMillis = 10) }
+                up()
+            }
+            repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+            assertEquals(step, outer.value)
+            assertTrue("the list must not glide on unseen", !list.isScrollInProgress)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
+    // The list keeps the first touch slop of the drag, so little of a short flick is left over.
+    @Test
+    fun aShortFlickAtTheListsEndTurnsThePageAndASlowNudgeDoesNot() {
+        show()
+
+        swipeList {
+            repeat(3) { moveBy(Offset(0f, -10f), delayMillis = 200) }
+            advanceEventTime(500)
+            up()
+        }
+        assertEquals(0, outer.value)
+
+        swipeList {
+            repeat(3) { moveBy(Offset(0f, -10f), delayMillis = 8) }
+            // Lets the list handle the last move before the lift.
+            advanceEventTime(16)
+            up()
+        }
+        assertEquals(step, outer.value)
+    }
+
+    @Test
+    fun aRowThatStillGlidesDoesNotDropTheSwipe() {
+        show()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("row").performTouchInput { flickSideways() }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("the row must glide", row.isScrollInProgress)
+            composeRule.onNodeWithTag("list").performTouchInput {
+                down(Offset(centerX, 180f))
+                repeat(6) { moveBy(Offset(0f, -25f)) }
+            }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("the row must still glide", row.isScrollInProgress)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        assertTrue("the row must have stopped", !row.isScrollInProgress)
+        assertEquals(0, outer.value)
+
+        composeRule.onNodeWithTag("list").performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
+    // Lets the row go once with speed and once without.
+    @Test
+    fun aSecondFingerOnTheRowDoesNotReleaseTheSwipe() {
+        show()
+
+        composeRule.onNodeWithTag("outer").performTouchInput {
+            down(pointerId = 1, position = Offset(150f, 240f))
+            repeat(6) {
+                updatePointerBy(pointerId = 1, delta = Offset(0f, -25f))
+                move()
+            }
+        }
+        listOf(0L, 500L).forEach { pause ->
+            composeRule.onNodeWithTag("outer").performTouchInput {
+                down(pointerId = 2, position = Offset(280f, 30f))
+                repeat(4) {
+                    updatePointerBy(pointerId = 2, delta = Offset(-50f, 0f))
+                    move(delayMillis = 10)
+                }
+                advanceEventTime(pause)
+                up(pointerId = 2)
+            }
+            composeRule.waitForIdle()
+            assertEquals("the first finger still holds the page", 0, outer.value)
+        }
+        assertTrue("the row must have scrolled", row.value > 0)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 1) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
+    @Test
+    fun aRestingFingerDoesNotHoldTheSwipeBack() {
+        show()
+
+        composeRule.onNodeWithTag("outer").performTouchInput {
+            down(pointerId = 2, position = Offset(20f, 290f))
+            down(pointerId = 1, position = Offset(150f, 240f))
+            repeat(6) {
+                updatePointerBy(pointerId = 1, delta = Offset(0f, -25f))
+                move()
+            }
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 2) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
+    @Test
+    fun aTrackpadPanStopsAtTheListsEndAndTurnsOnePageFromThere() {
+        show(listAt = LIST_END - 40)
+
+        repeat(2) { index ->
+            composeRule.onNodeWithTag("list").performTrackpadInput {
+                moveTo(center)
+                panStart()
+                repeat(6) { panMoveBy(Offset(0f, -60f)) }
+                panEnd()
+            }
+            composeRule.waitForIdle()
+            assertEquals(LIST_END, list.value)
+            assertEquals(step * index, outer.value)
+        }
+    }
+
+    private fun show(listAt: Int = LIST_END) {
+        list = ScrollState(initial = listAt)
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                Column(
+                    modifier = Modifier
+                        .size(width = 300.dp, height = 300.dp)
+                        .testTag("outer")
+                        .risoVerticalScroll(state = outer, paging = RisoPaging(overlap = 0.dp)),
+                ) {
+                    Row(modifier = Modifier.testTag("row").fillMaxWidth().height(60.dp).horizontalScroll(row)) {
+                        Spacer(modifier = Modifier.width(6000.dp).height(60.dp))
+                    }
+                    Column(
+                        modifier = Modifier.testTag("list").fillMaxWidth().height(200.dp).verticalScroll(list),
+                    ) {
+                        Spacer(modifier = Modifier.height(700.dp))
+                        Box(modifier = Modifier.size(20.dp).testTag("item").focusable())
+                        Spacer(modifier = Modifier.height(80.dp))
+                    }
+                    Spacer(modifier = Modifier.height(2000.dp))
+                }
+            }
+        }
+        composeRule.runOnIdle { assertEquals("the end of the list", LIST_END, list.maxValue) }
+    }
+
+    private fun swipeList(moves: TouchInjectionScope.() -> Unit) {
+        composeRule.onNodeWithTag("list").performTouchInput {
+            down(Offset(centerX, 180f))
+            moves()
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun TouchInjectionScope.flickSideways() {
+        down(Offset(280f, centerY))
+        repeat(4) { moveBy(Offset(-60f, 0f), delayMillis = 10) }
+        up()
+    }
+}

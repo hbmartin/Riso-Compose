@@ -51,7 +51,9 @@ import kotlin.math.roundToInt
  * @property overlap How much of the previous page stays visible after moving one page. [Dp.Unspecified] keeps one line
  * of [RisoTypography.body]. The overlap never exceeds half the visible height.
  * @property swipeMode How vertical swipes move the content when [snap] is `true`. [RisoPageSwipeMode.OnRelease] keeps
- * the page still and turns one page when the swipe ends, avoiding mid-drag redraws on e-ink displays.
+ * the page still and turns one page when the swipe ends, avoiding mid-drag redraws on e-ink displays. Nested scroll
+ * parents then only get a pull that has no page to turn to, which is enough for pull to refresh, but a top bar that
+ * collapses as the content scrolls needs [RisoPageSwipeMode.FollowFinger].
  * [RisoPageSwipeMode.FollowFinger] follows the finger and settles instantly on a page at release.
  * [RisoPageSwipeMode.PassThrough] leaves vertical swipes to the surrounding UI even when [snap] is `false`.
  * @throws IllegalArgumentException If [overlap] is negative or infinite.

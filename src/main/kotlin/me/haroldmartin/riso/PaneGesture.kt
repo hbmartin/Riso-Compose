@@ -37,20 +37,19 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
 
     val isActive: Boolean get() = isTouched || activeFlingCount > 0
 
+    private val isRestingOnPage: Boolean get() = activeFlingCount == 0 && place().isSnapped
+
     // Whether a drag that moved the pane has settled enough to report its turn before an explicit page move runs.
-    // A non-snapping pane stops wherever a move interrupts a glide, so its glide's turn settles first.
+    // A non-snapping pane stops wherever a move interrupts a glide, so its glide's turn settles first. A snapping one
+    // has settled once the drag's own fling ends, even while a row or another list still glides.
     val hasCompletedDrag: Boolean
-        get() = if (isSnapping()) {
-            hasMovedPane && activeFlingCount == 0 && (flungTo != null || place().isSnapped)
-        } else {
-            hasMovedPane
-        }
+        get() = hasMovedPane && (!isSnapping() || flungTo != null || isRestingOnPage)
 
     // Sits inside the pane's scroll so an explicit page move can keep a running nested glide from moving the pane.
     val listScrolls = object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            val isCutOff = source != NestedScrollSource.UserInput && isGlideCutOff()
-            return if (isCutOff) available else Offset.Zero
+            val isCutOff = source != NestedScrollSource.UserInput && isGlideCutOff(available.y)
+            return if (isCutOff) Offset(x = 0f, y = available.y) else Offset.Zero
         }
 
         override suspend fun onPreFling(available: Velocity): Velocity {
@@ -108,7 +107,7 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
         val job = currentCoroutineContext().job
         val previous = synchronized(flings) { flings.firstOrNull { it.job === job } }
         if (previous != null) finish(previous)
-        val fling = Fling(job = job)
+        val fling = Fling(job = job, velocity = available)
         synchronized(flings) {
             flings += fling
             activeFlingCount = flings.count { !it.isCutOff }
@@ -151,9 +150,10 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
         }
     }
 
-    private fun isGlideCutOff(): Boolean = synchronized(flings) {
-        val listFlings = flings.filter { it.isFromList }
-        listFlings.isNotEmpty() && listFlings.all { it.isCutOff }
+    // A scroll doesn't say which fling it belongs to. A cut-off one can only move the way it was flung, so whatever
+    // comes that way while it runs gets swallowed, also from a list flung since then.
+    private fun isGlideCutOff(deltaY: Float): Boolean = synchronized(flings) {
+        deltaY != 0f && flings.any { it.isFromList && it.isCutOff && it.canGlide(deltaY) }
     }
 
     private fun finish(fling: Fling) {
@@ -167,7 +167,7 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
     // Where the pane was when the last fling ended. A drag whose scrollable left the composition never flings.
     data class Drag(val flungTo: PanePlace?)
 
-    private class Fling(val job: Job) {
+    private class Fling(val job: Job, private val velocity: Velocity) {
         @Volatile
         var isFromList = false
 
@@ -176,6 +176,11 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
 
         @Volatile
         var completion: DisposableHandle? = null
+
+        fun canGlide(deltaY: Float): Boolean {
+            val isSideways = velocity.x != 0f && velocity.y == 0f
+            return !isSideways && velocity.y * deltaY >= 0f
+        }
 
         fun dispose() {
             completion?.dispose()
