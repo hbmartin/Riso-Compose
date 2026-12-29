@@ -715,6 +715,39 @@ class RisoPaneGestureTest {
         scaffold.performTouchInput { up(pointerId = 2) }
     }
 
+    // Rotating three stationary pointers many times before dragging must keep handover checks bounded.
+    @Test
+    fun rotatingThreeTouchesOnAListDoesNotFreezeThePaneBeforeDragging() {
+        showLists()
+        val list = positionIn("first", y = 60.dp)
+        val before = positionIn("first", y = 0.dp)
+        var oldest = 1
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = list)
+            down(pointerId = 2, position = list + Offset(20f, 0f))
+            down(pointerId = 3, position = list + Offset(40f, 0f))
+            var nextId = 4
+            repeat(38) {
+                up(pointerId = oldest)
+                down(pointerId = nextId, position = list + Offset((nextId % 3) * 20f, 0f))
+                oldest++
+                nextId++
+            }
+            repeat(4) { moveBy(pointerId = oldest, delta = Offset(0f, 24f), delayMillis = 100) }
+        }
+        composeRule.waitForIdle()
+        assertTrue("the drag must pull the pane", positionIn("first", y = 0.dp).y > before.y)
+        assertMoveIsRefused()
+
+        scaffold.performTouchInput {
+            advanceEventTime(500)
+            up(pointerId = oldest)
+            up(pointerId = oldest + 1)
+            up(pointerId = oldest + 2)
+        }
+        assertMoveTurnsThePage()
+    }
+
     // The first finger pulls the short list from above it while the second drags a control inside the list.
     @Test
     fun aShortListPulledFromItsExpandedTouchTargetHoldsThePaneWhileAControlInsideItIsDragged() {
