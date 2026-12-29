@@ -1061,7 +1061,7 @@ class PaneFlingsAndFingersTest {
         val list = object : Modifier.Node() {}
         val fingers = PaneFingers()
         fingers.press(id = PointerId(1L), scrollables = setOf(list))
-        fingers.press(id = PointerId(2L), scrollables = setOf(list))
+        fingers.press(id = PointerId(2L), scrollables = null)
         fingers.pullPane(id = PointerId(2L), source = list)
         fingers.press(id = PointerId(3L), scrollables = emptySet(), beside = setOf(list))
         fingers.liftAllBut(listOf(PointerId(1L), PointerId(3L)))
