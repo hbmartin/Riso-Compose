@@ -1233,6 +1233,25 @@ class PaneFlingsAndFingersTest {
         assertEquals("only finger 3 holds the pane", listOf(false, true), fingers.pressed.map { it.isHolding })
     }
 
+    // One of three fingers always stays down, so none of them starts from scratch.
+    @Test(timeout = 10_000L)
+    fun `fingers that kept replacing each other on a list leave the next drag quick to match`() {
+        val list = object : Modifier.Node() {}
+        val fingers = PaneFingers()
+        val lastId = 60L
+        for (id in 1L..lastId) {
+            fingers.press(id = PointerId(id), scrollables = setOf(list))
+            fingers.moveDown(id = id, distance = 1f, isConsumed = false)
+            fingers.liftAllBut(((id - 1).coerceAtLeast(1L)..id).map(::PointerId))
+            repeat(3) { fingers.age() }
+        }
+        assertTrue("only direct handovers are kept", fingers.pressed.all { it.handovers.size <= 2 })
+
+        fingers.moveDown(id = lastId, distance = 20f)
+        fingers.scrollList(distance = 13f, source = list)
+        assertEquals("only the last finger pulls", listOf(false, true), fingers.pressed.map { it.isHolding })
+    }
+
     // Something around the pane, such as a collapsing toolbar, takes the rest of the second finger's move.
     @Test
     fun `a finger that drags a list keeps its shortened scroll from one beside it that seems to start a drag`() {

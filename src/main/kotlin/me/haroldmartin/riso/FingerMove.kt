@@ -47,8 +47,17 @@ internal class FingerMove(
     // the finger before doesn't start again.
     private fun isStartOf(scroll: PaneScroll): Boolean {
         val isDragged = finger.isScrolling || scroll.source?.let(finger::hasBeenDraggedBy) == true
-        return !isDragged && touchSlop > 0f && travel.distancesSeen(handovers = handovers, scroll = scroll)
-            .any { it.isStartOf(delta = scroll.delta, touchSlop = touchSlop) }
+        return !isDragged && touchSlop > 0f &&
+            distancesSeen(scroll).any { it.isStartOf(delta = scroll.delta, touchSlop = touchSlop) }
+    }
+
+    // A scrollable follows the finger that was pressed on it first. If that one lifts before a drag starts, it goes on
+    // with the next one and keeps the distance so far.
+    private fun distancesSeen(scroll: PaneScroll): List<Offset> {
+        val source = scroll.source ?: return listOf(travel)
+        return listOf(travel) + handovers
+            .filter { (scroll.isDirect || it.from.couldBeOn(source)) && !it.from.hasBeenDraggedBy(source) }
+            .map { travel + it.headStart }
     }
 
     // The start of a drag whose last move also covers the scroll.
@@ -78,18 +87,6 @@ private fun Offset.isStartOf(delta: Offset, touchSlop: Float): Boolean = when {
     delta.y != 0f -> abs(y - delta.y - delta.y.sign * touchSlop) < SCROLL_TOLERANCE
     delta.x != 0f -> abs(x - delta.x - delta.x.sign * touchSlop) < SCROLL_TOLERANCE
     else -> false
-}
-
-// How far a scrollable may have seen a finger with this travel move. It follows the finger that was pressed on it
-// first, and if that one lifts before a drag starts, it goes on with the next one and keeps the distance so far.
-private fun Offset.distancesSeen(handovers: List<Finger.Handover>, scroll: PaneScroll): List<Offset> {
-    val source = scroll.source
-    val eligible = handovers.filter { (from) ->
-        source != null && (scroll.isDirect || from.couldBeOn(source)) && !from.hasBeenDraggedBy(source)
-    }
-    return listOf(this) + eligible.flatMap { (from, travel) ->
-        from.travel.distancesSeen(handovers = from.handovers, scroll = scroll).map { it + this - travel }
-    }
 }
 
 // The move that a scroll comes from. If the scroll names its scrollable, that is by a finger on it: first come those

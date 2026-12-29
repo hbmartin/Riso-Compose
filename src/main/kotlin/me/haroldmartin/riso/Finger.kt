@@ -59,7 +59,12 @@ internal class Finger(
     }
 
     fun outlast(other: Finger) {
-        if (pressOrder > other.pressOrder) handovers += Handover(from = other, travel = travel)
+        if (pressOrder > other.pressOrder) handovers += Handover(from = other, headStart = other.travel - travel)
+    }
+
+    // A lifted finger is still referred to by those that outlasted it, so it mustn't refer to earlier ones in turn.
+    fun forgetHandovers() {
+        handovers = emptyList()
     }
 
     fun follow(scroll: PaneScroll, isConsuming: Boolean) {
@@ -123,6 +128,6 @@ internal class Finger(
         }
     }
 
-    // A finger that lifted while a later one stayed down, and how far the later one had moved by then.
-    data class Handover(val from: Finger, val travel: Offset)
+    // A finger that lifted while a later one stayed down, and how much further than the later one it had moved by then.
+    data class Handover(val from: Finger, val headStart: Offset)
 }
