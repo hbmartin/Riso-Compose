@@ -60,6 +60,15 @@ class RisoSwipeInputTest {
     }
 
     @Test
+    fun whatGoesPastANotchCountsTowardTheNext() {
+        show()
+        scrollWheel(times = 5, delta = 0.4f)
+        assertEquals(step * 2, state.value)
+        scrollWheel(times = 1, delta = 3f)
+        assertEquals("one event turns one page", step * 3, state.value)
+    }
+
+    @Test
     fun aWheelThatTurnsAroundOrPausesStartsANewNotch() {
         show()
         scrollWheel(times = 1, delta = 1f)
@@ -116,6 +125,21 @@ class RisoSwipeInputTest {
         }
         composeRule.waitForIdle()
         assertEquals(0, state.value)
+    }
+
+    @Test
+    fun aTrackpadPanThatTurnsAroundTurnsOnlyOneOfTwoNestedContainers() {
+        showInside(outerMode = RisoPageSwipeMode.OnRelease)
+        composeRule.onNodeWithTag("scroll").performTrackpadInput {
+            moveTo(center)
+            panStart()
+            panMoveBy(Offset(0f, 60f))
+            panMoveBy(Offset(0f, -120f))
+            panEnd()
+        }
+        composeRule.waitForIdle()
+        assertEquals("the inner page", step, state.value)
+        assertEquals("the page around it", 300, outer.value)
     }
 
     @Test

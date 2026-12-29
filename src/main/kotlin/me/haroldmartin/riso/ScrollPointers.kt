@@ -9,6 +9,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.abs
+import kotlin.math.sign
 
 // One notch of an ordinary wheel, less a little for rounding. A high-resolution wheel reports it in fractions.
 private const val WHEEL_NOTCH = 0.99f
@@ -52,7 +53,8 @@ private class WheelTravel(private val target: SwipeTarget) {
         notches = if (isContinued) notches + delta else delta
         lastMillis = millis
         if (abs(notches) >= WHEEL_NOTCH) {
-            notches = 0f
+            // What goes past the notch counts toward the next one, but a single event never turns more than one page.
+            notches = sign(delta) * ((abs(notches) - 1f).coerceAtLeast(0f) % 1f)
             target.turnPage(isForward = delta > 0f)
         }
         event.changes.forEach { it.consume() }
@@ -68,7 +70,10 @@ private class PanTravel(private val target: SwipeTarget, private val touchSlop: 
     private val isVertical: Boolean get() = abs(travel.y) > abs(travel.x)
 
     fun onMove(event: PointerEvent) {
-        if (event.type == PointerEventType.PanStart) reset()
+        // Something inside can still take the pan after it turns around, and then this container mustn't turn too. The
+        // end doesn't show that: a Compose scrollable consumes it even at its edge.
+        val isTakenInside = event.type == PointerEventType.PanMove && event.changes.any { it.isConsumed }
+        if (event.type == PointerEventType.PanStart || isTakenInside) reset()
         travel = event.changes.filterNot { it.isConsumed }.fold(travel) { sum, change -> sum + change.totalPan() }
         if (isVertical && target.canSwipe(-travel.y)) isTaken = true
         if (isTaken) event.changes.forEach { it.consume() }
