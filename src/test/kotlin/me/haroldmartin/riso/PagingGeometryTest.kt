@@ -12,6 +12,12 @@ private const val MAX = 2500
 
 class PagingGeometryTest {
     @Test
+    fun `RisoPaging defaults to OnRelease and Disabled uses FollowFinger`() {
+        assertEquals(RisoPageSwipeMode.OnRelease, RisoPaging().swipeMode)
+        assertEquals(RisoPageSwipeMode.FollowFinger, RisoPaging.Disabled.swipeMode)
+    }
+
+    @Test
     fun `RisoPaging rejects negative and infinite overlaps`() {
         assertEquals(0.dp, RisoPaging(overlap = 0.dp).overlap)
         assertEquals(24.dp, RisoPaging(overlap = 24.dp).overlap)

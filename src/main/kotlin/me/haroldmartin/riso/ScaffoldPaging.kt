@@ -121,12 +121,11 @@ internal class ScaffoldPageObservation(
     }
 
     suspend fun move(isForward: Boolean, snap: Boolean) {
-        if (gesture.isDragging) return
         if (!scroll.isScrollInProgress && gesture.hasCompletedDrag) settle(place())
         val current = place()
         val before = (settled?.takeIf { it.size == current.size } ?: current).page?.number
         scroll.scrollTo(scroll.pageTarget(overlap = overlap(), snap = snap, isForward = isForward))
-        // Only now, because a drag that holds the pane cancels the scroll, and still has its own turn to report.
+        // Only now, because an active direct drag on scroll cancels scrollTo and keeps its own turn to report.
         gesture.consume()
         val moved = place()
         if (moved.offset != current.offset) gesture.endGlides()

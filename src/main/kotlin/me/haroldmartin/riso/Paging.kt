@@ -42,18 +42,28 @@ import kotlin.math.roundToInt
  * @property keys Whether Page Up and Page Down, and Volume Up and Volume Down, move one page while focus is inside the
  * component. A volume key that can't move the content any further passes through, so it still changes the volume. Ctrl
  * with any of these keys, and Shift, Alt or Meta with a volume key, pass through as shortcuts; Shift, Alt or Meta with
- * Page Up or Page Down still move one page. When false, Page Up and Page Down keep Compose's default scrolling and
- * volume keys always pass through.
- * @property snap Whether drags, flings, page keys and scaffold page buttons settle on page boundaries instead of moving
- * by raw offsets or stopping anywhere. Settling is instant, and a fling that cannot move the content any further passes
- * its velocity to an enclosing scroll.
+ * Page Up or Page Down still move one page. When false, volume keys always pass through, and Page Up and Page Down
+ * keep Compose's default scrolling when continuous touch scrolling is enabled.
+ * @property snap Whether swipes, flings, page keys and scaffold page buttons move by page boundaries instead of moving
+ * by raw offsets or stopping anywhere. When `true`, vertical swipes follow [swipeMode] and settle without animating.
+ * When `false`, touch drags follow the finger and stop anywhere (unless [swipeMode] is
+ * [RisoPageSwipeMode.PassThrough]), and page keys and scaffold page buttons move one step without snapping.
  * @property overlap How much of the previous page stays visible after moving one page. [Dp.Unspecified] keeps one line
  * of [RisoTypography.body]. The overlap never exceeds half the visible height.
+ * @property swipeMode How vertical swipes move the content when [snap] is `true`. [RisoPageSwipeMode.OnRelease] keeps
+ * the page still and turns one page when the swipe ends, avoiding mid-drag redraws on e-ink displays.
+ * [RisoPageSwipeMode.FollowFinger] follows the finger and settles instantly on a page at release.
+ * [RisoPageSwipeMode.PassThrough] leaves vertical swipes to the surrounding UI even when [snap] is `false`.
  * @throws IllegalArgumentException If [overlap] is negative or infinite.
  */
 @Immutable
 @Suppress("BooleanPropertyNaming")
-public data class RisoPaging(val keys: Boolean = true, val snap: Boolean = true, val overlap: Dp = Dp.Unspecified) {
+public data class RisoPaging(
+    val keys: Boolean = true,
+    val snap: Boolean = true,
+    val overlap: Dp = Dp.Unspecified,
+    val swipeMode: RisoPageSwipeMode = RisoPageSwipeMode.OnRelease,
+) {
     init {
         val isNonNegativeFinite = overlap.value.isFinite() && overlap >= 0.dp
         require(overlap == Dp.Unspecified || isNonNegativeFinite) {
@@ -64,7 +74,8 @@ public data class RisoPaging(val keys: Boolean = true, val snap: Boolean = true,
     /** Common paging configurations. */
     public companion object {
         /** No paging: keys keep their default behavior and scrolling stops anywhere. */
-        public val Disabled: RisoPaging = RisoPaging(keys = false, snap = false)
+        public val Disabled: RisoPaging =
+            RisoPaging(keys = false, snap = false, swipeMode = RisoPageSwipeMode.FollowFinger)
     }
 }
 
@@ -72,10 +83,10 @@ public data class RisoPaging(val keys: Boolean = true, val snap: Boolean = true,
 internal val PAGE_FLING_VELOCITY = 400.dp
 private const val PAGE_KEYS_TRAVERSAL_KEY = "me.haroldmartin.riso.PageKeys"
 
-// Scrolls vertically without overscroll (e-ink displays cannot animate a stretch) and applies paging. The effect it
-// has instead only tells a pane around it where a fling comes from. The key handler sits inside the scroll so it runs
-// before the scrollable's own Page Up and Page Down handling, but after any focused child, such as a text field moving
-// its cursor.
+// Scrolls vertically without overscroll (e-ink displays cannot animate a stretch) and applies paging. In OnRelease
+// mode, vertical touch swipes keep the page still and turn one page on release; in FollowFinger or non-snapping mode,
+// Compose's verticalScroll handles touch drags directly. The key handler sits inside the scroll so it runs before the
+// scrollable's own Page Up and Page Down handling, but after any focused child, such as a text field moving its cursor.
 @Composable
 internal fun Modifier.pagedVerticalScroll(
     state: ScrollState,
@@ -85,16 +96,29 @@ internal fun Modifier.pagedVerticalScroll(
 ): Modifier {
     val overlap = paging.overlapPx()
     val step = { pageStep(viewport = state.viewportSize, overlap = overlap) }
-    val fling = if (paging.snap) rememberPageFling(state = state, step = step) else null
+    val isOnRelease = enabled && paging.snap && paging.swipeMode == RisoPageSwipeMode.OnRelease
+    val isContinuous = enabled && paging.swipeMode != RisoPageSwipeMode.PassThrough && !isOnRelease
+    val fling = if (isContinuous && paging.snap) rememberPageFling(state = state, step = step) else null
     val scope = rememberCoroutineScope()
     val isHandlerOwned = keyHandler == null
     val resolved = remember(state, scope, keyHandler) { keyHandler ?: PageKeyHandler(state = state, scope = scope) }
+    val swipeModifier = if (enabled && !isContinuous) {
+        Modifier.scrollPageSwipe(
+            state = state,
+            isOnRelease = isOnRelease,
+            handler = resolved,
+            overlap = overlap,
+            isSnapping = paging.snap,
+        )
+    } else {
+        Modifier
+    }
     return verticalScroll(
         state = state,
-        enabled = enabled,
-        overscrollEffect = rememberFlingSourceEffect(),
+        enabled = isContinuous,
+        overscrollEffect = null,
         flingBehavior = fling,
-    ) then PageKeysElement(
+    ) then swipeModifier then PageKeysElement(
         state = state,
         handler = resolved,
         overlap = overlap,
@@ -254,17 +278,19 @@ internal class PageKeyHandler(
     fun onKey(event: KeyEvent, overlap: Int, snap: Boolean): Boolean = keys.onKey(
         event = event,
         canTurn = { isForward -> if (isForward) state.canScrollForward else state.canScrollBackward },
-        turn = { isForward ->
-            // Read the position when the move runs, so presses queued before it each move a page.
-            scope.launch {
-                if (observation != null) {
-                    observation.move(isForward = isForward, snap = snap)
-                } else {
-                    state.scrollTo(state.pageTarget(overlap = overlap, snap = snap, isForward = isForward))
-                }
-            }
-        },
+        turn = { isForward -> turn(isForward = isForward, overlap = overlap, snap = snap) },
     )
+
+    fun turn(isForward: Boolean, overlap: Int, snap: Boolean) {
+        // Read the position when the move runs, so presses queued before it each move a page.
+        scope.launch {
+            if (observation != null) {
+                observation.move(isForward = isForward, snap = snap)
+            } else {
+                state.scrollTo(state.pageTarget(overlap = overlap, snap = snap, isForward = isForward))
+            }
+        }
+    }
 
     fun clearMovingKeys() {
         keys.clear()

@@ -16,10 +16,12 @@ import androidx.compose.ui.unit.Constraints
  * `@Composable` modifier factory, so it reads the theme and density at its call site. For read-only content with no
  * focusable children, apply `.focusable()` after `risoVerticalScroll` so paging keys reach it.
  *
- * [paging] decides how keys, drags and flings move the content. There is no overscroll effect, since an e-ink display
- * can't animate one. Inside another paged scroll—such as the picker body, or a scrolling scaffold pane when this
- * content has a bounded height—a paging key that can't move this content moves the enclosing one, and a fling that
- * cannot move this content any further passes its velocity on.
+ * [paging] decides how keys, swipes and flings move the content. By default vertical swipes keep the page still and
+ * turn one page on release; pass [RisoPageSwipeMode.FollowFinger] in [paging] to follow the finger and snap on release,
+ * or [RisoPageSwipeMode.PassThrough] to leave vertical swipes to the surrounding UI. There is no overscroll effect,
+ * since an e-ink display can't animate one. Inside another paged scroll—such as the picker body, or a scrolling
+ * scaffold pane when this content has a bounded height—a paging key, swipe, or fling that can't move this content any
+ * further passes on to the enclosing one.
  *
  * Lazy lists don't page: a `LazyColumn` keeps Compose's standard scrolling. This modifier handles paging keys only
  * while focus is inside its subtree and does not expose a [RisoPager] for [RisoPageKeys]. When a screen needs

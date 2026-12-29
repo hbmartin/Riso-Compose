@@ -25,7 +25,7 @@ _Avoid_: hit area
 
 **Page**:
 The visible height of a scrolling container less an overlap of one body line, the distance that page keys, page
-buttons and flings move its content. A page of a **Paged column** is the whole rows that fit instead.
+buttons and swipes move its content. A page of a **Paged column** is the whole rows that fit instead.
 _Avoid_: screen, viewport
 
 **Page turn**:
