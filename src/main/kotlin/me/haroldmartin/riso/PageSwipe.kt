@@ -27,6 +27,9 @@ private const val HALF_PAGE = 0.5f
 // How many times touch slop a finger has to come back after a pull that had no page, before it turns one the other way.
 internal const val TURNAROUND_SLOPS = 2f
 
+// How long a finger rests before it lifts without speed, as in Compose's own drags.
+private const val REST_MILLIS = 40L
+
 // What a vertical page swipe checks and moves: either a RisoPagedColumn or a ScrollState container.
 internal interface SwipeTarget {
     // The nested scroll parents that get a pull with no page, or null to leave it to other gestures.
@@ -120,7 +123,11 @@ private suspend fun AwaitPointerEventScope.dragParents(
         val isTurn = isPastSlop && target.canSwipe(parents.travel)
         when {
             isComplete && isTurn -> target.turnPage(isForward = parents.travel < 0f)
-            isComplete -> velocity = drag.velocity(maximum = viewConfiguration.maximumFlingVelocity)
+
+            isComplete -> velocity = drag.velocity(
+                upMillis = currentEvent.changes.maxOf { it.uptimeMillis },
+                maximum = viewConfiguration.maximumFlingVelocity,
+            )
         }
     } finally {
         parents.release(velocity)
@@ -217,6 +224,9 @@ private class PageDrag(downTimeMillis: Long, viewport: Int, private val parents:
     var isParentDrag = false
         private set
 
+    @Suppress("AvoidVarsExceptWithDelegate")
+    private var lastMoveMillis = downTimeMillis
+
     val travel: Float get() = startSlop + deltaTotal
 
     // Travel past touch slop, clamped to one page, from where the finger set off or last turned around before the drag.
@@ -277,6 +287,7 @@ private class PageDrag(downTimeMillis: Long, viewport: Int, private val parents:
 
     fun consume(change: PointerInputChange, delta: Float) {
         deltaTotal += delta
+        lastMoveMillis = change.uptimeMillis
         tracker.addPosition(change.uptimeMillis, Offset(x = 0f, y = travel))
         change.consume()
     }
@@ -285,8 +296,8 @@ private class PageDrag(downTimeMillis: Long, viewport: Int, private val parents:
     // touch slop counts against the swipe in full, and a longer one counts as touch slop.
     fun isSwipe(touchSlop: Float): Boolean = abs(travel) >= if (hasPulled) touchSlop * TURNAROUND_SLOPS else touchSlop
 
-    fun velocity(maximum: Float): Float {
-        val fling = tracker.calculateVelocity().y
+    fun velocity(upMillis: Long, maximum: Float): Float {
+        val fling = if (upMillis - lastMoveMillis > REST_MILLIS) 0f else tracker.calculateVelocity().y
         return fling.coerceIn(minimumValue = -maximum, maximumValue = maximum)
     }
 

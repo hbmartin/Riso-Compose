@@ -203,8 +203,14 @@ class RisoSwipeInputTest {
         assertEquals("everything past touch slop", 160f - composeRule.touchSlop(), parent.scrolled, 0.5f)
         assertTrue("the speed of the pull", parent.velocities.single() > 0f)
 
+        swipe {
+            repeat(4) { moveBy(Offset(0f, 40f), delayMillis = 10) }
+            advanceEventTime(100)
+        }
+        assertEquals("a pull that rests has no speed", 0f, parent.velocities.last(), 0f)
+
         swipe { moveSlowly(Offset(0f, -120f)) }
-        assertEquals("a swipe with a page stays here", 1, parent.velocities.size)
+        assertEquals("a swipe with a page stays here", 2, parent.velocities.size)
         assertEquals(step, state.value)
     }
 
