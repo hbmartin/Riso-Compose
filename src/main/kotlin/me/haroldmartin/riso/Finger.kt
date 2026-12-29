@@ -47,7 +47,7 @@ internal class Finger(
     var endedSources: Set<DelegatableNode> = emptySet()
         private set
 
-    // True when a drag of an unknown scrollable on this finger has ended.
+    // True when a drag of an unknown scrollable that this finger had, or may have taken over, has ended.
     var hasEndedUnknownSource = false
         private set
 
@@ -115,8 +115,8 @@ internal class Finger(
             claims.mapNotNullTo(this, Finger::scrollSource)
         }
         endedSources += sources
-        val endedOwnUnknown = isScrolling && scrollSource == null && endedSource == null
-        if (endedOwnUnknown || claims.any { it.scrollSource == null }) hasEndedUnknownSource = true
+        val hasEndedOwnUnknown = isScrolling && scrollSource == null && endedSource == null
+        if (hasEndedOwnUnknown || claims.any { it.scrollSource == null }) hasEndedUnknownSource = true
         claims = emptyList()
         isScrolling = false
         isAssumed = false

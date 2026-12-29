@@ -715,6 +715,37 @@ class RisoPaneGestureTest {
         scaffold.performTouchInput { up(pointerId = 2) }
     }
 
+    // Lists that don't overflow don't name their scrolls. The first finger's drift on the second list isn't part of what
+    // the knob's finger did, even though the two add up to the start of the first list's drag.
+    @Test
+    fun aFingerOnAControlDoesNotHoldThePaneAfterAnotherOnePulledAShortListAndAnEarlierOneDriftedOnTheNext() {
+        showLists(hasKnobAboveFirst = true, firstContentHeight = 40.dp, secondContentHeight = 40.dp)
+        val knob = positionIn("first", y = (-30).dp)
+        val first = positionIn("first", y = 60.dp)
+        val second = positionIn("second", y = 60.dp)
+        scaffold.performTouchInput {
+            down(pointerId = 1, position = second)
+            down(pointerId = 2, position = knob)
+            down(pointerId = 3, position = first)
+            moveBy(pointerId = 1, delta = Offset(0f, 4f), delayMillis = 100)
+            advanceEventTime(100)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+
+        scaffold.performTouchInput {
+            repeat(4) {
+                updatePointerBy(pointerId = 2, delta = Offset(0f, 20f))
+                updatePointerBy(pointerId = 3, delta = Offset(0f, 24f))
+                move(delayMillis = 10)
+            }
+            up(pointerId = 3)
+        }
+        composeRule.waitForIdle()
+        assertMoveTurnsThePageAfterAFlick()
+        scaffold.performTouchInput { up(pointerId = 2) }
+    }
+
     // Rotating three stationary pointers many times before dragging must keep handover checks bounded.
     @Test
     fun rotatingThreeTouchesOnAListDoesNotFreezeThePaneBeforeDragging() {
