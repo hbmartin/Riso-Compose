@@ -436,6 +436,18 @@ class RisoSwipeInputTest {
         assertTrue("horizontal parent must have scrolled: ${row.value}", row.value > 0)
     }
 
+    // The lead of the sideways travel stays small here, however far the pan goes.
+    @Test
+    fun aDiagonalTrackpadPanThatStaysSidewaysScrollsAHorizontalParent() {
+        val row = ScrollState(initial = 0)
+        showInsideHorizontalRow(row)
+
+        panByFrame(listOf(Offset(0f, -10f), Offset(-30f, -12f)) + List(6) { Offset(-21f, -20f) })
+
+        assertTrue("horizontal parent must have scrolled: ${row.value}", row.value > 0)
+        assertEquals(0, state.value)
+    }
+
     // A real pan spreads its moves over frames, so a parent that takes one of them keeps the rest.
     private fun panByFrame(moves: List<Offset>) {
         composeRule.mainClock.autoAdvance = false
