@@ -71,21 +71,8 @@ public fun RisoMonthGrid(
     val weekStart = firstDayOfWeek ?: text.firstDayOfWeek
     val firstShown = remember(month, weekStart) { firstDayShown(month = month, firstDayOfWeek = weekStart) }
     val column = RisoTheme.layout.minimumTouchTarget
-    // A month's days are in the first weeks shown: the first week has the first day.
-    val weeksWithDays = if (showAdjacentDays) {
-        WEEKS_SHOWN
-    } else {
-        (0 until WEEKS_SHOWN).count { week ->
-            hasDayOf(month = month, weekFrom = firstShown.plusDays(week.toLong() * DAYS_IN_WEEK))
-        }
-    }
-    val policy = remember(showWeekdayNames, showWeekNumbers, column, weeksWithDays) {
-        MonthGridMeasurePolicy(
-            hasNames = showWeekdayNames,
-            hasWeekNumbers = showWeekNumbers,
-            unboundedColumn = column,
-            weeksWithDays = weeksWithDays,
-        )
+    val policy = remember(key1 = showWeekdayNames, key2 = showWeekNumbers, key3 = column) {
+        MonthGridMeasurePolicy(hasNames = showWeekdayNames, hasWeekNumbers = showWeekNumbers, unboundedColumn = column)
     }
     Layout(
         content = {
@@ -94,7 +81,9 @@ public fun RisoMonthGrid(
                 WeekNumbers(
                     // A week with no day to draw has no number either.
                     firstDays = List(WEEKS_SHOWN) { week ->
-                        firstShown.plusDays(week.toLong() * DAYS_IN_WEEK).takeIf { week < weeksWithDays }
+                        firstShown.plusDays(week.toLong() * DAYS_IN_WEEK).takeIf { first ->
+                            showAdjacentDays || hasDayOf(month = month, weekFrom = first)
+                        }
                     },
                     firstDayOfWeek = weekStart,
                     text = text,
@@ -104,9 +93,10 @@ public fun RisoMonthGrid(
                 val day = firstShown.plusDays(index.toLong())
                 key(day) {
                     // One place for the policy to measure, whatever the caller draws in it.
-                    Box(propagateMinConstraints = true) {
-                        if (showAdjacentDays || YearMonth.from(day) == month) dayContent(day)
-                    }
+                    Layout(
+                        content = { if (showAdjacentDays || YearMonth.from(day) == month) dayContent(day) },
+                        measurePolicy = dayPlaceMeasurePolicy,
+                    )
                 }
             }
         },

@@ -119,7 +119,9 @@ showcase app. Use the terms in `GLOSSARY.md`.
 - `RisoMonthGrid` splits its width the way a `Row` of equal weights does, so `RisoDatePicker`, which is built on it,
   keeps its reference images. With a fixed height its weeks share it, and a Compose test's root fixes the height: a
   test that wants the grid's own height puts it in a scrolling parent. A week with nothing drawn takes the height of
-  the shortest week that has something, so every month takes six weeks' room. `RisoDayCell` places its content with a
+  the shortest week that has something, so every month takes six weeks' room. A day's place with nothing in it
+  reports no height, and the grid finds such weeks by `measuredHeight`: `height` is held to the week's share of a
+  least height, so it can't tell an empty place from a day. `RisoDayCell` places its content with a
   layout of its own: a `Column` whose height is unbounded gives a weighted child only what its least height leaves.
 - A selected `RisoListItem` draws its outline on the row's edge, where the body keeps room for its focus ring, so
   selecting moves nothing. The ring would lie on that outline, so it moves inside it above and below and stays on the
