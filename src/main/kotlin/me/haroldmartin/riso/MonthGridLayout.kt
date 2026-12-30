@@ -19,8 +19,7 @@ internal const val DAYS_IN_WEEK = 7
 internal const val WEEKS_SHOWN = 6
 
 // Places a month: the weekday names along the top, the week numbers down the start, and six weeks of seven days. It
-// expects the names first when it has them, then a number for each week when it has those, then the days. The first
-// weeksWithDays weeks have a day to draw, and the places of the rest are empty.
+// expects the names first when it has them, then a number for each week when it has those, then a place for each day.
 //
 // The width decides the columns and nothing a day draws does, so every month lines up with the one before. Every day
 // is measured once, at its column's width. With a fixed height the weeks share it equally. Without one, each week is
@@ -32,7 +31,6 @@ internal class MonthGridMeasurePolicy(
     private val hasNames: Boolean,
     private val hasWeekNumbers: Boolean,
     private val unboundedColumn: Dp,
-    private val weeksWithDays: Int,
 ) : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val names = measurables.take(if (hasNames) DAYS_IN_WEEK else 0)
@@ -72,7 +70,8 @@ internal class MonthGridMeasurePolicy(
         val heights = if (isShared) {
             shares
         } else {
-            weekHeights(drawn = rows.map { cells -> cells.maxOfOrNull { it.height } ?: 0 }, shares = shares)
+            // What a place reported, not the height it is held to: an empty place reports none.
+            weekHeights(drawn = rows.map { cells -> cells.maxOfOrNull { it.measuredHeight } ?: 0 }, shares = shares)
         }
         val tops = heights.runningFold(initial = headerHeight) { top, height -> top + height }
         // A number is no taller than its week, and stays inside it wherever the days' line is. Weeks that share a
@@ -104,13 +103,11 @@ internal class MonthGridMeasurePolicy(
 
     // A week is as tall as its tallest day, and at least its share of the least height. A week that draws nothing,
     // such as a sixth week with none of the month's days, is as tall as the shortest week that draws something, so a
-    // month of five weeks takes the room of one with six. The height of a week without days doesn't say that it is
-    // empty: its places are as tall as its share.
+    // month of five weeks takes the room of one with six.
     private fun weekHeights(drawn: List<Int>, shares: List<Int>): List<Int> {
-        val drawnWeeks = drawn.mapIndexed { row, height -> row < weeksWithDays && height > 0 }
-        val empty = drawn.filterIndexed { row, _ -> drawnWeeks[row] }.minOrNull() ?: 0
+        val empty = drawn.filter { it > 0 }.minOrNull() ?: 0
         return drawn.mapIndexed { row, height ->
-            maxOf(a = shares.getOrElse(row) { 0 }, b = if (drawnWeeks[row]) height else empty)
+            maxOf(a = shares.getOrElse(row) { 0 }, b = if (height > 0) height else empty)
         }
     }
 
@@ -123,6 +120,18 @@ internal class MonthGridMeasurePolicy(
         val own = this[FirstBaseline]
         return if (line == null || own == AlignmentLine.Unspecified) (height - this.height) / 2 else line - own
     }
+}
+
+// One day's place in the grid. Its content gets the place's constraints, as in a Box that passes its least size on.
+// A place with nothing in it reports no height, whatever its least height is: the grid still holds it to its week's
+// height, and tells from what it reported that the place is empty. A week's share of a least height would otherwise
+// make an empty place look like a day that draws something.
+internal val dayPlaceMeasurePolicy: MeasurePolicy = MeasurePolicy { measurables, constraints ->
+    val content = measurables.map { it.measure(constraints) }
+    layout(
+        width = content.maxOfOrNull { it.width } ?: constraints.minWidth,
+        height = content.maxOfOrNull { it.height } ?: 0,
+    ) { content.forEach { it.placeRelative(x = 0, y = 0) } }
 }
 
 // Splits a length the way a Row splits its width among equal weights: each part is rounded, and the first parts take

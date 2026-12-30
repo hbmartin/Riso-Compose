@@ -151,6 +151,31 @@ class RisoMonthGridTest {
         }
     }
 
+    // A week whose days draw nothing has only empty places. It takes the room of the shortest week that draws
+    // something, and a least height, which gives every place a share of it, doesn't change that.
+    @Test
+    fun aWeekThatDrawsNothingTakesAWeeksRoomWithOrWithoutALeastHeight() {
+        var least by mutableStateOf(0.dp)
+        composeRule.setContent {
+            RisoTheme {
+                Unbounded {
+                    RisoMonthGrid(
+                        month = december,
+                        modifier = wide.heightIn(min = least),
+                        showWeekdayNames = false,
+                    ) { day -> if (day.dayOfMonth !in 6..12) RisoDayCell(date = day) }
+                }
+            }
+        }
+
+        for (height in listOf(0.dp, 120.dp)) {
+            least = height
+            composeRule.waitForIdle()
+            assertEquals("least height $height", 48.dp * 2, day(13).getUnclippedBoundsInRoot().top)
+            assertEquals("least height $height", 48.dp * 6, gridBounds().height)
+        }
+    }
+
     // Three pixels for six weeks: three weeks get one each. No week grows past its share, so the last one ends
     // where the grid does.
     @Test
