@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextRange
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -154,6 +155,75 @@ class RisoTextFieldValueTest {
         }
         composeRule.runOnIdle { assertEquals(listOf("abc", "", "abc"), reports) }
         assertEquals("", shownText())
+        // The steps that lead to the refused text go, or each undo would bring it up to be refused again.
+        composeRule.runOnIdle {
+            assertFalse(controlled.field.undoState.canUndo)
+            assertFalse(controlled.field.undoState.canRedo)
+        }
+    }
+
+    // Each letter is rewritten, so each edit's own step shows text the caller never took.
+    @Test
+    fun undoStepsThroughTheTextsTheCallerTookAfterItRewroteEachEdit() {
+        var text by mutableStateOf("")
+        lateinit var controlled: ControlledText
+        composeRule.setContent {
+            RisoTheme {
+                controlled = rememberControlledText(value = text, onValueChange = { text = it.uppercase() })
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
+            }
+        }
+        field.performTextInput("a")
+        field.performTextInput("b")
+        assertEquals("AB", shownText())
+        assertEquals(TextRange(2), selection())
+
+        composeRule.runOnIdle { controlled.field.undoState.undo() }
+        assertEquals("A", shownText())
+        composeRule.runOnIdle {
+            assertEquals("A", text)
+            controlled.field.undoState.undo()
+        }
+        assertEquals("", shownText())
+        composeRule.runOnIdle {
+            assertEquals("", text)
+            assertFalse(controlled.field.undoState.canUndo)
+            controlled.field.undoState.redo()
+        }
+        assertEquals("A", shownText())
+        composeRule.runOnIdle { controlled.field.undoState.redo() }
+        assertEquals("AB", shownText())
+        composeRule.runOnIdle { assertEquals("AB", text) }
+    }
+
+    // Typing joins one undo step, so the refused letter shares a step with the digits before it.
+    @Test
+    fun undoAfterARefusedEditGoesBackPastTheTextBeforeIt() {
+        var text by mutableStateOf("")
+        lateinit var controlled: ControlledText
+        composeRule.setContent {
+            RisoTheme {
+                controlled = rememberControlledText(
+                    value = text,
+                    onValueChange = { proposed -> if (proposed.all(Char::isDigit)) text = proposed },
+                )
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
+            }
+        }
+        field.performTextInput("1")
+        field.performTextInput("2")
+        field.performTextInput("x")
+        assertEquals("12", shownText())
+        assertEquals(TextRange(2), selection())
+
+        composeRule.runOnIdle { controlled.field.undoState.undo() }
+        assertEquals("", shownText())
+        composeRule.runOnIdle {
+            assertEquals("", text)
+            controlled.field.undoState.redo()
+        }
+        assertEquals("12", shownText())
+        composeRule.runOnIdle { assertEquals("12", text) }
     }
 
     @Test

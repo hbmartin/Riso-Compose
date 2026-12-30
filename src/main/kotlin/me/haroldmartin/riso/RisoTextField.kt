@@ -117,6 +117,9 @@ public fun RisoTextField(
  * The cursor and the selection stay with the field. A value set from outside leaves them where they were, as far as
  * the new text reaches.
  *
+ * Undo and redo step through the texts you passed, and [onValueChange] hears of each step as it does of an edit. One
+ * it refuses ends the history.
+ *
  * @param value The text to show.
  * @param onValueChange Called with the new text when the user edits it. Pass that text, or the one to show in its
  * place, as [value].
