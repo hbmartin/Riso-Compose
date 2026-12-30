@@ -17,11 +17,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +48,8 @@ public enum class RisoPane {
  * Shows one or two panes depending on [layoutMode] and the available size. The caller owns [activePane] and all
  * navigation state.
  *
- * A pane keeps all of its state while it stays on screen, including when the layout switches between one and two
- * panes. A pane hidden in single-pane mode leaves the composition: when it returns, state it kept with
+ * A pane keeps all of its state, focus included, while it stays on screen, even when the layout switches between one
+ * and two panes. A pane hidden in single-pane mode leaves the composition: when it returns, state it kept with
  * `rememberSaveable` is restored, but state it kept with `remember` starts over. Hoist anything else a hidden pane
  * must keep. Passing `null` for [secondaryPane] removes the pane and discards its saved state, so the next secondary
  * pane starts fresh.
@@ -74,76 +69,46 @@ public fun RisoAdaptivePaneLayout(
     secondaryPane: (@Composable () -> Unit)? = null,
 ) {
     val paneStates = rememberSaveableStateHolder()
-    val primaryContent = rememberMovablePaneContent(RisoPane.Primary, paneStates, primaryPane)
-    val secondaryContent = rememberOptionalPaneContent(RisoPane.Secondary, paneStates, secondaryPane)
     if (secondaryPane == null) {
         // A removed slot isn't merely hidden: forget its state so the next secondary pane can't inherit it.
         SideEffect { paneStates.removeState(RisoPane.Secondary.name) }
     }
     BoxWithConstraints(modifier = modifier) {
-        val resolvedMode = when {
-            secondaryContent == null -> RisoLayoutMode.SinglePane
+        val isTwoPane = secondaryPane != null && when (layoutMode) {
+            RisoLayoutMode.Auto ->
+                maxWidth >= RisoTheme.layout.twoPaneBreakpoint && maxHeight >= RisoTheme.layout.twoPaneMinimumHeight
 
-            layoutMode != RisoLayoutMode.Auto -> layoutMode
+            RisoLayoutMode.SinglePane -> false
 
-            maxWidth >= RisoTheme.layout.twoPaneBreakpoint &&
-                maxHeight >= RisoTheme.layout.twoPaneMinimumHeight -> RisoLayoutMode.TwoPane
-
-            else -> RisoLayoutMode.SinglePane
+            RisoLayoutMode.TwoPane -> true
         }
-        if (resolvedMode == RisoLayoutMode.TwoPane && secondaryContent != null) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(RisoTheme.layout.paneGap),
-            ) {
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) { primaryContent() }
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) { secondaryContent() }
-            }
-        } else {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.TopCenter,
-            ) {
+        val isSecondaryActive = secondaryPane != null && activePane == RisoPane.Secondary
+        // Each pane has one place in the tree, and only its size and position depend on the arrangement, so it keeps its
+        // state and focus when the arrangement changes. Don't move the panes with movable content instead: Compose
+        // crashes when a pane that moves gains movable content, such as a text field's, while the other pane appears.
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = if (isTwoPane) {
+                Arrangement.spacedBy(RisoTheme.layout.paneGap)
+            } else {
+                Arrangement.Center
+            },
+        ) {
+            val paneModifier = if (isTwoPane) {
+                Modifier.weight(1f).fillMaxHeight()
+            } else {
                 // Cap the width before filling it; filling first would fix the width and ignore the cap.
-                Box(modifier = Modifier.widthIn(max = RisoTheme.layout.singlePaneMaxWidth).fillMaxWidth()) {
-                    if (activePane == RisoPane.Primary || secondaryContent == null) {
-                        primaryContent()
-                    } else {
-                        secondaryContent()
-                    }
+                Modifier.widthIn(max = RisoTheme.layout.singlePaneMaxWidth).fillMaxWidth()
+            }
+            if (isTwoPane || !isSecondaryActive) {
+                Box(modifier = paneModifier) {
+                    paneStates.SaveableStateProvider(key = RisoPane.Primary.name, content = primaryPane)
                 }
             }
-        }
-    }
-}
-
-// Movable content keeps a pane's state while it moves between the one- and two-pane arrangements. The saveable state
-// provider keeps its rememberSaveable state while it is hidden.
-@Composable
-private fun rememberMovablePaneContent(
-    pane: RisoPane,
-    paneStates: SaveableStateHolder,
-    content: @Composable () -> Unit,
-): @Composable () -> Unit {
-    val contentState = rememberUpdatedState(content)
-    return remember(paneStates) {
-        movableContentOf {
-            paneStates.SaveableStateProvider(pane.name) { contentState.value() }
-        }
-    }
-}
-
-@Composable
-private fun rememberOptionalPaneContent(
-    pane: RisoPane,
-    paneStates: SaveableStateHolder,
-    content: (@Composable () -> Unit)?,
-): (@Composable () -> Unit)? {
-    val contentState = rememberUpdatedState(content)
-    return remember(paneStates, content != null) {
-        content?.let {
-            movableContentOf {
-                paneStates.SaveableStateProvider(pane.name) { contentState.value?.invoke() }
+            if (secondaryPane != null && (isTwoPane || isSecondaryActive)) {
+                Box(modifier = paneModifier) {
+                    paneStates.SaveableStateProvider(key = RisoPane.Secondary.name, content = secondaryPane)
+                }
             }
         }
     }

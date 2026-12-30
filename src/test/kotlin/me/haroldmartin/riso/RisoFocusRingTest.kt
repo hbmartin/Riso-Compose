@@ -24,7 +24,9 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -855,20 +857,14 @@ class RisoFocusRingTest {
     @Test
     fun ringFollowsAShapeThatReadsState() {
         val insetPx = mutableStateOf(0f)
-        val layoutMode = mutableStateOf(RisoLayoutMode.SinglePane)
+        val isMoved = mutableStateOf(false)
         val shape = object : Shape {
             override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
                 Outline.Rounded(RoundRect(rect = size.toRect().deflate(insetPx.value), cornerRadius = CornerRadius(8f)))
         }
         val focus = showFocusable(host = Color.White) { modifier ->
-            Box(modifier = Modifier.size(width = 200.dp, height = 96.dp)) {
-                RisoAdaptivePaneLayout(
-                    layoutMode = layoutMode.value,
-                    primaryPane = {
-                        Box(modifier = modifier.size(80.dp).risoClickable(outline = shape, onClick = {}))
-                    },
-                    secondaryPane = { Text("Details") },
-                )
+            Movable(isMoved = isMoved.value) {
+                Box(modifier = modifier.size(80.dp).risoClickable(outline = shape, onClick = {}))
             }
         }
         val control = composeRule.onNodeWithTag("control")
@@ -883,8 +879,8 @@ class RisoFocusRingTest {
             assertTrue("old ring still visible on $side side: $pixel", contrastRatio(pixel, Color.White) < BAND_COLOR_TOLERANCE)
         }
 
-        // Move the control to another pane and verify stateful shape updates still redraw the ring afterwards.
-        composeRule.runOnIdle { layoutMode.value = RisoLayoutMode.TwoPane }
+        // Move the control and verify stateful shape updates still redraw the ring afterwards.
+        composeRule.runOnIdle { isMoved.value = true }
         focus.focusControl()
         assertBands(focused = control.pixels(), ring = Ring(inset = 13.dp))
         composeRule.runOnIdle { insetPx.value = with(composeRule.density) { 16.dp.toPx() } }
@@ -1055,20 +1051,16 @@ class RisoFocusRingTest {
     }
 
     @Test
-    fun buttonGainsItsRingAfterItsPaneMoves() = checkButtonRingAfterItsPaneMoves(isFocusedFirst = false)
+    fun buttonGainsItsRingAfterItMoves() = checkButtonRingAfterItMoves(isFocusedFirst = false)
 
     @Test
-    fun buttonLosesItsRingAfterItsPaneMoves() = checkButtonRingAfterItsPaneMoves(isFocusedFirst = true)
+    fun buttonLosesItsRingAfterItMoves() = checkButtonRingAfterItMoves(isFocusedFirst = true)
 
-    private fun checkButtonRingAfterItsPaneMoves(isFocusedFirst: Boolean) {
-        val layoutMode = mutableStateOf(RisoLayoutMode.SinglePane)
+    private fun checkButtonRingAfterItMoves(isFocusedFirst: Boolean) {
+        val isMoved = mutableStateOf(false)
         val focus = showFocusable(host = Color.White) { focusModifier ->
-            Box(modifier = Modifier.size(width = 200.dp, height = 96.dp)) {
-                RisoAdaptivePaneLayout(
-                    layoutMode = layoutMode.value,
-                    primaryPane = { RisoButton(onClick = {}, modifier = focusModifier.width(80.dp)) { Text("Go") } },
-                    secondaryPane = { Text("Details") },
-                )
+            Movable(isMoved = isMoved.value) {
+                RisoButton(onClick = {}, modifier = focusModifier.width(80.dp)) { Text("Go") }
             }
         }
         val control = composeRule.onNodeWithTag("control")
@@ -1078,9 +1070,9 @@ class RisoFocusRingTest {
             assertBands(focused = control.pixels(), ring = INSET_RING)
         }
 
-        composeRule.runOnIdle { layoutMode.value = RisoLayoutMode.TwoPane }
+        composeRule.runOnIdle { isMoved.value = true }
 
-        // The button moves with its pane, which takes its focus away.
+        // Moving in the tree takes the button's focus away.
         control.assertIsNotFocused()
         assertTrue("ring drawn without focus", unfocused.buffer.contentEquals(control.pixels().buffer))
         focus.focusControl()
@@ -1328,6 +1320,17 @@ class RisoFocusRingTest {
             }
         }
         return focus
+    }
+
+    // Moves the content to another parent, the way an app's own movable content does, keeping its state and its nodes.
+    @Composable
+    private fun Movable(isMoved: Boolean, content: @Composable () -> Unit) {
+        val movable = remember { movableContentOf { content() } }
+        if (isMoved) {
+            Row { movable() }
+        } else {
+            Box { movable() }
+        }
     }
 
     private fun Focus.focusControl() {
