@@ -414,6 +414,7 @@ public final class me/haroldmartin/riso/RisoPaletteColor : java/lang/Enum {
 	public static final field White Lme/haroldmartin/riso/RisoPaletteColor;
 	public static final field Yellow Lme/haroldmartin/riso/RisoPaletteColor;
 	public final fun getColor-0d7_KjU ()J
+	public final fun getContentColor-0d7_KjU ()J
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lme/haroldmartin/riso/RisoPaletteColor;
 	public static fun values ()[Lme/haroldmartin/riso/RisoPaletteColor;

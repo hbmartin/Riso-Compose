@@ -1,5 +1,6 @@
 package me.haroldmartin.riso
 
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -7,6 +8,18 @@ import kotlin.random.Random
 import kotlin.test.assertFailsWith
 
 class RisoPaletteColorTest {
+    @Test
+    fun `content color is black or white and readable on every palette color`() {
+        RisoPaletteColor.entries.forEach { paletteColor ->
+            val content = paletteColor.contentColor
+            assertTrue(paletteColor.name, content == Color.Black || content == Color.White)
+            val contrast = contrastRatio(first = content, second = paletteColor.color)
+            assertTrue("${paletteColor.name} contrast $contrast", contrast >= READABLE_CONTRAST)
+        }
+        assertEquals(Color.Black, RisoPaletteColor.Yellow.contentColor)
+        assertEquals(Color.White, RisoPaletteColor.Purple.contentColor)
+    }
+
     @Test
     fun `random never returns an excluded color`() {
         val except = RisoPaletteColor.entries.toSet() - RisoPaletteColor.Green - RisoPaletteColor.Cyan
@@ -53,3 +66,6 @@ class RisoPaletteColorTest {
 private const val REPEATS = 500
 
 private const val SEED = 42
+
+// The contrast WCAG asks of body text.
+private const val READABLE_CONTRAST = 4.5f

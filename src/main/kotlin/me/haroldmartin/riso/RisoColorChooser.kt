@@ -70,6 +70,12 @@ public enum class RisoPaletteColor(public val color: Color, @StringRes internal 
     White(Color(0xFFFFFFFF), R.string.riso_color_white),
     ;
 
+    /**
+     * Black or white, whichever is easier to read on [color]: use it for text and marks an app draws on the color.
+     * One of the two always reaches a contrast of 4.5 to 1. [RisoColorChooser] draws its check in it.
+     */
+    public val contentColor: Color get() = checkColorFor(swatch = color)
+
     /** Operations over the whole palette. */
     public companion object {
         /**
