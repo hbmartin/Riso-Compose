@@ -1,19 +1,29 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
 
 /**
  * A [RisoButton] that represents one exclusive choice. When selected it shows a strong outline, a bold label and a
@@ -49,6 +59,66 @@ public fun RisoChoiceButton(
             )
         }
         content()
+    }
+}
+
+/**
+ * A [RisoButton] that is on or off, for choices that can each be on at once: the days an alarm repeats, or the kinds
+ * of entry a list shows. When checked it shows a strong outline, a bold label and a check, like the selected
+ * [RisoChoiceButton]. For one setting with its label beside it, use [RisoCheckboxRow] or [RisoSwitchRow].
+ *
+ * The button is always as large as its checked form, so checking it never moves the buttons around it. To measure
+ * both forms, [content] is composed twice and one of them is drawn, so keep state and effects out of it.
+ *
+ * @param checked Whether the button is on.
+ * @param onCheckedChange Called with the new value when the button is clicked.
+ * @param modifier The modifier applied to the button.
+ * @param enabled Whether the button can be clicked.
+ * @param content The button's label.
+ */
+@Composable
+public fun RisoToggleButton(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    RisoButton(
+        onClick = { onCheckedChange(!checked) },
+        modifier = modifier.semantics { toggleableState = ToggleableState(checked) },
+        enabled = enabled,
+        role = Role.Checkbox,
+        emphasis = if (checked) RisoButtonEmphasis.Strong else RisoButtonEmphasis.Standard,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            ToggleForm(isChecked = true, isShown = checked, content = content)
+            ToggleForm(isChecked = false, isShown = !checked, content = content)
+        }
+    }
+}
+
+// One of a toggle button's two looks. The one that isn't shown still takes its room, and nothing else.
+@Composable
+private fun ToggleForm(isChecked: Boolean, isShown: Boolean, content: @Composable RowScope.() -> Unit) {
+    val label = RisoTheme.typography.label
+    Row(
+        modifier = if (isShown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isChecked) {
+            RisoGlyph(
+                glyph = RisoGlyphKind.Check,
+                modifier = Modifier
+                    .padding(end = RisoTheme.spacing.extraSmall)
+                    .size(RisoTheme.layout.checkMarkSize),
+            )
+        }
+        CompositionLocalProvider(
+            LocalTextStyle provides if (isChecked) label.copy(fontWeight = FontWeight.Bold) else label,
+        ) {
+            content()
+        }
     }
 }
 
