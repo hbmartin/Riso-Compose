@@ -84,6 +84,21 @@ two-pane collection and reader with `RisoSearchField`, `RisoSegmentedControl`, `
 `RisoConfirmationDialog`, `RisoUndoBar`, `RisoBanner`, and single-owner hardware page-key routing. The showcase app
 runs both examples, and its tests check them.
 
+### Upgrading from 0.5.0
+
+- Rename `RisoGlyphs` to `RisoGlyphKind`. The composable is still `RisoGlyph`.
+- Add `Plus`, `Search`, `Settings`, `Calendar`, `Edit`, `Delete` and `Refresh` to any exhaustive `when` over
+  `RisoGlyphKind`, and `Stacked` to any over `RisoLayoutMode`.
+- `RisoLayoutMode.Auto` now stacks the panes, the primary one above the secondary, in an area that is taller than wide,
+  at least 840dp high and at least 480dp wide. It showed one pane there before. To keep one pane, set
+  `stackedPaneBreakpoint = Dp.Infinity` in `RisoLayoutTokens`.
+- `RisoScaffold` chooses its arrangement from all the room it has, before its bars take theirs, so a bar that appears
+  can't change the arrangement. Its bars and docked action are as wide as its panes in every arrangement.
+- Recompile everything that uses Riso. `RisoLayoutTokens` has two new properties, and `RisoAdaptivePaneLayout`,
+  `RisoScaffold`, `RisoPickerDialog` and `Modifier.risoVerticalScroll` have new parameters, all with defaults. Pass
+  arguments by name, because some of the new parameters come before existing ones.
+- Riso now brings in `androidx.activity:activity-compose` 1.13.1, for the picker's Back button.
+
 ### Upgrading from 0.4.0
 
 - Raise `minSdk` to 26. The date and time pickers use `java.time`.
@@ -94,7 +109,7 @@ runs both examples, and its tests check them.
 - Inside `RisoTheme`, Material 3's `headlineMedium` and `titleMedium` now use Riso's `heading` and `subheading`.
 - The cursor in text fields no longer blinks.
 
-The [0.5.0 release notes](https://github.com/hbmartin/Riso-Compose/releases/tag/0.5.0) list what's new.
+The [release notes](https://github.com/hbmartin/Riso-Compose/releases) list what's new in each version.
 
 ## Try the component showcase
 
@@ -179,10 +194,12 @@ override the theme when they aren't `null`. The field announces the error either
 
 - Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`
 - Selection: `RisoCheckbox`, `RisoCheckboxRow`, `RisoSwitch`, `RisoSwitchRow`, `RisoRadioButton`, `RisoRadioRow`,
-  `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`, `RisoSegmentedControl`, `RisoSelectField`
-- Forms: `RisoTextField`, `RisoSearchField`, and `RisoSecureTextField` (backed by `TextFieldState`), `RisoPinField`,
-  `RisoStepper`, `RisoDatePicker`, `RisoTimePicker`, `RisoColorChooser`
-- Lists: `RisoPagedColumn`, `RisoListItem`
+  `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`, `RisoToggleButton`, `RisoSegmentedControl`,
+  `RisoSelectField`
+- Forms: `RisoTextField`, `RisoSearchField`, and `RisoSecureTextField` (backed by `TextFieldState`; `RisoTextField`
+  also takes a `String` and a callback), `RisoPinField`, `RisoStepper`, `RisoDatePicker`, `RisoTimePicker`,
+  `RisoColorChooser`
+- Lists: `RisoPagedColumn`, `RisoListItem`, `RisoPagedScroll`
 - Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
 - Glyphs: `RisoGlyph` with `RisoGlyphKind.ArrowUp`, `ArrowDown`, `ArrowBack`, `ArrowForward`, `Close`, `Check`,
@@ -191,10 +208,12 @@ override the theme when they aren't `null`. The field announces the error either
 - Templates: `RisoScaffold`, `RisoTopBar`, `RisoDialog`, `RisoPickerDialog`, `RisoConfirmationDialog`,
   `RisoAdaptivePaneLayout`
 - Interaction: `Modifier.risoClickable`, `Modifier.risoFocusRing` and `Modifier.risoFocusRingPadding` for
-  [your own controls](#your-own-controls), `RisoPageKeys` for the device's page buttons
+  [your own controls](#your-own-controls), `RisoPageKeys` for the device's page buttons, `RisoPageButtons` for the
+  ones on screen
 - Utilities: `Modifier.risoVerticalScroll` for paging content you scroll yourself, `RisoHideSystemBars()` for
   full-screen dialogs, `RisoPaletteColor.random(except)` for resolving a `RisoColorChoice.Random`,
-  `RisoPaletteColor.displayName()` for localized palette color names
+  `RisoPaletteColor.displayName()` for localized palette color names, `RisoPaletteColor.contentColor` for text and
+  marks on a palette color
 
 ### Which selection control to use
 
@@ -204,6 +223,7 @@ override the theme when they aren't `null`. The field announces the error either
 | Whether an item is included or done, or several of a list | `RisoCheckboxRow`, or `RisoCheckbox` in a `RisoListItem` |
 | What a screen shows, from two to four short choices | `RisoSegmentedControl` |
 | One of a few short choices in a form | `RisoOptionGroup` |
+| Any number of a few short choices, such as weekdays | `RisoToggleButton` |
 | One of a few choices that need a line each | `RisoRadioGroup` |
 | One of many, in one line of a form | `RisoSelectField` |
 | A number in a small range | `RisoStepper` |
@@ -220,9 +240,27 @@ standard touch target and static focus ring, defaults `contentPadding` to at lea
 the passive `RisoCard`, which adds no internal padding), and lets the caller own the action and any resulting state
 change.
 
-Adaptive templates default to `RisoLayoutMode.Auto` and can be forced to `SinglePane` or `TwoPane`. Callers own the
-active pane and all navigation state. A pane hidden in single-pane mode keeps only its `rememberSaveable` state, such as
-the scaffold's scroll position, so hoist anything else it must keep.
+Adaptive templates default to `RisoLayoutMode.Auto` and can be forced to `SinglePane`, `TwoPane` or `Stacked`. `Auto`
+stacks the panes, the primary one on top, in an area that is taller than wide and at least
+`RisoLayoutTokens.stackedPaneBreakpoint` high. It puts them side by side in an area at least `twoPaneBreakpoint` wide,
+and shows one pane anywhere else. Callers own the active pane and all navigation state. A pane hidden in single-pane
+mode keeps only its `rememberSaveable` state, such as the scaffold's scroll position, so hoist anything else it must
+keep. Changing between side by side and stacked keeps all of a pane's state, and its focus.
+
+`primaryPaneFraction` is the primary pane's share of the width side by side, or of the height when stacked. A pane
+with the full width to itself, alone or stacked, is centered and stops at `RisoLayoutTokens.singlePaneMaxWidth`. Pass
+`maxContentWidth` for another limit, or `Dp.Infinity` to fill the window.
+
+```kotlin
+// A list that takes two fifths of a window, which a month or a map fills beside it or below it.
+RisoScaffold(
+    primaryPane = { Agenda() },
+    secondaryPane = { Month() },
+    primaryPaneFraction = 0.4f,
+    maxContentWidth = Dp.Infinity,
+    scrollPanes = false,
+)
+```
 
 `RisoScaffold` docks its action at the bottom end, below the panes, so pane content never sits underneath it. Each
 pane stacks its children with `RisoTheme.spacing.extraLarge` (32dp by default) between them, so wrap children in a
@@ -291,6 +329,19 @@ RisoDialog(onDismissRequest = onDismiss) {
 "Clear", comes first, then dismiss, then the emphasized confirm button. The buttons stack when their labels need
 more room. A button calls its own callback. Back and outside taps call `onDismissRequest`. In every case the caller
 decides when to close the picker.
+
+A picker that was opened from another one takes `onBack`. It shows a Back button before the title, and the system's
+Back calls `onBack` in place of `onDismissRequest`, so going back from a list of time zones doesn't close the editor
+under it. Change the one picker's title and panes for the second page, and its window stays open:
+
+```kotlin
+RisoPickerDialog(
+    onDismissRequest = onCancel,
+    title = if (isChoosingZone) "Time zone" else "Edit event",
+    primaryPane = { if (isChoosingZone) ZoneList() else EventForm(onChooseZone = { isChoosingZone = true }) },
+    onBack = if (isChoosingZone) { { isChoosingZone = false } } else null,
+)
+```
 
 The picker fixes the pane area's height and passes bounded constraints to each pane, so don't give a pane an
 explicit height of its own. Give it its own scrolling content: `RisoPagedColumn` for a list, or
@@ -368,6 +419,18 @@ RisoSearchField(
 For live filtering, observe one stream of distinct `input.text` values and treat `onSearch` as an explicit secondary
 action rather than running the same query twice.
 
+`RisoTextField` also takes the text as a `String`, for a screen that holds its form in one state object. That
+overload always shows the value you pass: an edit that `onValueChange` doesn't answer with the new text is taken back.
+Set the value inside `onValueChange`, in Compose state or a `StateFlow`. A value that arrives later, from a database
+for example, loses what was typed in the meantime, so use the `TextFieldState` overload with a holder like that.
+
+```kotlin
+RisoTextField(value = event.title, onValueChange = { title -> event = event.copy(title = title) }, label = "Title")
+```
+
+`RisoToggleButton` is a button that stays on, for a row of choices that can each be on: the days an alarm repeats.
+It is always as wide as its checked form, so checking one moves none of the others.
+
 `RisoDatePicker` and `RisoTimePicker` follow the device locale for names, numerals, first day of the week, and 12/24-hour
 formatting (overridable via `is24Hour`). Both keep caller-owned values and work cleanly with draft state inside
 `RisoPickerDialog`; see [`TodosExample.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/TodosExample.kt) for
@@ -422,6 +485,19 @@ Column(Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState())) {
 }
 ```
 
+`RisoPagedScroll` is that column with the scaffold's page buttons at its bottom end, for a region of a screen you lay
+out yourself. Give it, or the modifier, a `RisoPageState` to read the page and to turn pages from elsewhere.
+`RisoPageButtons` puts the same two buttons wherever you want them, for any pager:
+
+```kotlin
+val pageState = rememberRisoPageState()
+RisoPagedScroll(modifier = Modifier.weight(1f), state = pageState, pageButtons = false) { Agenda() }
+Row(verticalAlignment = Alignment.CenterVertically) {
+    pageState.page?.let { page -> Text("Page ${page.number} of ${page.total}") }
+    RisoPageButtons(pager = pageState)
+}
+```
+
 ### Lists
 
 A `LazyColumn` keeps Compose's standard scrolling. `RisoPagedColumn` is a lazy list that pages: it shows as many whole
@@ -439,7 +515,8 @@ rows as fit, and turning the page replaces them all.
 
 Android sends a key to the focused element, so after a tap on the screen a device's page buttons reach nothing. Add
 `RisoPageKeys` to a screen to turn pages with them, and with Page Up, Page Down and the volume keys, whenever nothing
-else uses the key. It works for a list and for a scaffold's pane:
+else uses the key. It works for a list, for a scaffold's pane, and for a `RisoPagedScroll` or a
+`Modifier.risoVerticalScroll` that has a `RisoPageState`:
 
 ```kotlin
 val paging = rememberRisoScaffoldPagingState()
@@ -460,11 +537,11 @@ Give each physical key press one owner across panes, text editors, and dialogs:
 - **Text input and dialogs**: Disable both `RisoPageKeys(enabled = ...)` and `RisoPagedColumn(keys = ...)` (or use
   `RisoPaging(keys = false)` on scaffold-scrolled panes) while a search field or editor holds focus or while a modal
   dialog is open.
-- **Mixed scrolling panes limitation**: With `scrollPanes = false`, a lazy `RisoPagedColumn` beside a form scrolled with
-  `Modifier.risoVerticalScroll` works cleanly when focus is inside the form, but `Modifier.risoVerticalScroll` does not
-  expose a `RisoPager` for no-focus `RisoPageKeys` fallback. Use two `RisoPagedColumn` panes (as in
-  [`CollectionScreen.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/CollectionScreen.kt)) when both panes
-  must support no-focus hardware page buttons.
+- **Mixed scrolling panes**: With `scrollPanes = false`, a `RisoPagedColumn` beside a form scrolled with
+  `Modifier.risoVerticalScroll` needs a pager for each. Pass the form's scroll a `RisoPageState` from
+  `rememberRisoPageState()`, and point `RisoPageKeys` at it while the form is the active pane.
+  [`CollectionScreen.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/CollectionScreen.kt) does the same
+  with two lists.
 
 ## Your own controls
 

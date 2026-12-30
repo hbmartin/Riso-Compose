@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
@@ -101,6 +103,22 @@ private fun Options() = Gallery {
     RisoChoiceButton(selected = true, onClick = {}) { Text("Chosen") }
     RisoStepper(value = 2, onValueChange = {}, valueRange = 0..4, modifier = Modifier.fillMaxWidth(), label = "Copies")
     RisoColorChooser(selection = RisoColorChoice.Random, onSelectionChange = {})
+}
+
+// Each button is as wide as its checked form, so checking one moves none of the others.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun ToggleButtons() = Gallery {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
+        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
+    ) {
+        listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach { day ->
+            RisoToggleButton(checked = day == "Mon" || day == "Wed", onCheckedChange = {}) { Text(day) }
+        }
+    }
+    RisoToggleButton(checked = true, onCheckedChange = {}, enabled = false) { Text("Disabled") }
 }
 
 @PreviewTest
@@ -281,6 +299,80 @@ private fun PagedColumn() = Gallery {
     ) { item ->
         RisoCheckboxRow(checked = item == 1, onCheckedChange = {}) {
             Text(if (item == 2) "Item 2 has a longer title that wraps onto a second line" else "Item $item")
+        }
+    }
+}
+
+// A column of the app's own with the page buttons a scaffold pane shows, and then the same buttons placed by the app
+// under a column that scrolls with the modifier.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun PagedScroll() = Gallery {
+    RisoSurface(modifier = Modifier.fillMaxWidth().height(240.dp)) {
+        RisoPagedScroll(modifier = Modifier.padding(RisoTheme.spacing.small)) {
+            (1..12).forEach { Text("Line $it of content taller than its frame") }
+        }
+    }
+    // The state publishes its page after the first frame, which a screenshot doesn't wait for, so the preview sets
+    // the page a device would show.
+    val pageState = remember {
+        RisoPageState().also { it.page = RisoPageInfo(number = 1, total = 4, hasPrevious = false, hasNext = true) }
+    }
+    RisoSurface(modifier = Modifier.fillMaxWidth().height(106.dp)) {
+        Column(
+            modifier = Modifier
+                .padding(RisoTheme.borders.standard)
+                .risoVerticalScroll(state = rememberScrollState(), pageState = pageState)
+                .padding(RisoTheme.spacing.small),
+        ) {
+            (1..12).forEach { Text("Note $it") }
+        }
+    }
+    RisoPageButtons(pager = pageState)
+}
+
+// Side by side and then stacked, each with a third of the room for the primary pane.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun PaneArrangements() = Gallery {
+    listOf(RisoLayoutMode.TwoPane, RisoLayoutMode.Stacked).forEach { mode ->
+        RisoAdaptivePaneLayout(
+            primaryPane = { PanePreview(text = "Primary") },
+            modifier = Modifier.fillMaxWidth().height(if (mode == RisoLayoutMode.Stacked) 240.dp else 120.dp),
+            layoutMode = mode,
+            primaryPaneFraction = 1f / 3f,
+            secondaryPane = { PanePreview(text = "Secondary") },
+        )
+    }
+}
+
+@Composable
+private fun PanePreview(text: String) {
+    RisoSurface(modifier = Modifier.fillMaxSize()) {
+        Text(text = text, modifier = Modifier.padding(RisoTheme.spacing.small))
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun PickerWithBack() = Gallery {
+    RisoSurface(
+        modifier = Modifier.fillMaxWidth().height(300.dp),
+        borderWidth = RisoTheme.borders.strong,
+    ) {
+        PickerContent(
+            title = "More paper sizes",
+            onBack = {},
+            auxiliary = null,
+            dismiss = RisoPickerAction(label = "Cancel", onClick = {}),
+            confirm = RisoPickerAction(label = "Apply", onClick = {}),
+            paging = RisoPaging(),
+            minimumPaneHeight = RisoTheme.layout.minimumTouchTarget,
+        ) {
+            RisoRadioGroup(options = listOf("B5", "Legal"), selected = "B5", onSelectionChange = {}) { Text(it) }
         }
     }
 }

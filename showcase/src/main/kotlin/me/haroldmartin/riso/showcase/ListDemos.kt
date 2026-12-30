@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -30,18 +33,24 @@ import me.haroldmartin.riso.RisoGlyphKind
 import me.haroldmartin.riso.RisoIconButton
 import me.haroldmartin.riso.RisoListItem
 import me.haroldmartin.riso.RisoLoadingState
+import me.haroldmartin.riso.RisoPageButtons
 import me.haroldmartin.riso.RisoPageKeys
+import me.haroldmartin.riso.RisoPageState
 import me.haroldmartin.riso.RisoPagedColumn
 import me.haroldmartin.riso.RisoPagedListState
+import me.haroldmartin.riso.RisoPagedScroll
 import me.haroldmartin.riso.RisoSurface
 import me.haroldmartin.riso.RisoSwitchRow
 import me.haroldmartin.riso.RisoTheme
+import me.haroldmartin.riso.rememberRisoPageState
 import me.haroldmartin.riso.rememberRisoPagedListState
+import me.haroldmartin.riso.risoVerticalScroll
 
 private const val LONG_LIST_SIZE = 5000
 private const val FAR_ITEM = 4000
 private const val ADDED_ITEMS = 10
 private const val TALL_ROW_INTERVAL = 4
+private const val PARAGRAPHS = 24
 
 @Composable
 internal fun ColumnScope.ListItemDemo() {
@@ -119,6 +128,57 @@ internal fun ColumnScope.PageKeysDemo() {
             state = listState,
         ) { number -> RisoListItem(title = { Text("Row $number") }) }
     }
+}
+
+// Content of the app's own that turns by pages, with the page buttons a scaffold pane shows.
+@Composable
+internal fun ColumnScope.PagedScrollDemo() {
+    val pageState = rememberRisoPageState()
+    PagePosition(pageState)
+    RisoSurface(Modifier.fillMaxWidth().height(280.dp)) {
+        RisoPagedScroll(
+            modifier = Modifier.fillMaxSize().padding(RisoTheme.spacing.small),
+            state = pageState,
+            verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+        ) {
+            repeat(PARAGRAPHS) { Text("Paragraph ${it + 1} of a chapter that is longer than its frame.") }
+        }
+    }
+}
+
+// The same buttons outside the content they turn, which scrolls with the modifier.
+@Composable
+internal fun ColumnScope.PageButtonsDemo() {
+    val pageState = rememberRisoPageState()
+    RisoSurface(Modifier.fillMaxWidth().height(200.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(RisoTheme.borders.standard)
+                .risoVerticalScroll(state = rememberScrollState(), pageState = pageState)
+                .padding(RisoTheme.spacing.small),
+            verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+        ) {
+            repeat(PARAGRAPHS) { Text("Note ${it + 1}, in a column the app scrolls itself.") }
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PagePosition(pageState)
+        RisoPageButtons(pager = pageState)
+    }
+}
+
+@Composable
+private fun PagePosition(pageState: RisoPageState) {
+    val page = pageState.page
+    Text(
+        text = if (page == null) "One page" else "Page ${page.number} of ${page.total}",
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 @Composable

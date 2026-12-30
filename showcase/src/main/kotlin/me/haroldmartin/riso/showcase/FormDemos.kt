@@ -1,7 +1,9 @@
 package me.haroldmartin.riso.showcase
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
@@ -21,6 +23,7 @@ import me.haroldmartin.riso.RisoPaletteColor
 import me.haroldmartin.riso.RisoSearchField
 import me.haroldmartin.riso.RisoStepper
 import me.haroldmartin.riso.RisoTextField
+import me.haroldmartin.riso.RisoTheme
 import me.haroldmartin.riso.displayName
 
 private const val MAX_COPIES = 5
@@ -29,6 +32,7 @@ private const val RANDOM_COLOR = "random"
 @Composable
 internal fun ColumnScope.TextFieldDemo() {
     val requiredTitle = rememberTextFieldState()
+    var shelfCode by rememberSaveable { mutableStateOf("") }
     RisoTextField(
         state = rememberTextFieldState("Field notes"),
         label = "Notebook title",
@@ -40,6 +44,14 @@ internal fun ColumnScope.TextFieldDemo() {
         label = "Required title",
         supportingText = "Enter a title",
         isError = requiredTitle.text.isBlank(),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    // The overload that takes a String always shows the value it's given, here in capitals.
+    RisoTextField(
+        value = shelfCode,
+        onValueChange = { shelfCode = it.uppercase() },
+        label = "Shelf code",
+        supportingText = "Shown in capitals",
         modifier = Modifier.fillMaxWidth(),
     )
     RisoTextField(
@@ -102,6 +114,13 @@ internal fun ColumnScope.ColorChooserDemo() {
         },
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
+    if (paletteColor != null) {
+        Text(
+            text = "Text in its content color",
+            color = paletteColor.contentColor,
+            modifier = Modifier.background(paletteColor.color).padding(RisoTheme.spacing.small),
+        )
+    }
     RisoColorChooser(
         selection = selection,
         onSelectionChange = { choice ->

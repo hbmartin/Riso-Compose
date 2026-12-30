@@ -3,6 +3,7 @@ package me.haroldmartin.riso.showcase
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
@@ -13,8 +14,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import me.haroldmartin.riso.RisoCheckbox
 import me.haroldmartin.riso.RisoCheckboxRow
@@ -26,6 +29,9 @@ import me.haroldmartin.riso.RisoRadioRow
 import me.haroldmartin.riso.RisoSwitch
 import me.haroldmartin.riso.RisoSwitchRow
 import me.haroldmartin.riso.RisoTheme
+import me.haroldmartin.riso.RisoToggleButton
+
+private val WEEKDAYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 @Composable
 internal fun ColumnScope.CheckboxDemo() {
@@ -127,6 +133,29 @@ internal fun ColumnScope.ChoiceButtonDemo() {
         }
     }
     RisoChoiceButton(selected = true, onClick = {}, enabled = false) { Text("Disabled choice") }
+}
+
+@Composable
+internal fun ColumnScope.ToggleButtonDemo() {
+    var days by rememberSaveable { mutableStateOf(listOf("Mon", "Wed")) }
+    Text(
+        text = if (days.isEmpty()) "Never repeats" else "Repeats on " + WEEKDAYS.filter { it in days }.joinToString(),
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
+        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
+    ) {
+        WEEKDAYS.forEach { day ->
+            RisoToggleButton(
+                checked = day in days,
+                onCheckedChange = { isOn -> days = if (isOn) days + day else days - day },
+            ) {
+                Text(day)
+            }
+        }
+    }
+    RisoToggleButton(checked = true, onCheckedChange = {}, enabled = false) { Text("Disabled toggle") }
 }
 
 @Composable

@@ -119,9 +119,10 @@ public fun RisoPickerDialog(
     }
 }
 
+// Internal so a screenshot can show it without a dialog window.
 @Composable
 @Suppress("LongParameterList")
-private fun PickerContent(
+internal fun PickerContent(
     title: String,
     onBack: (() -> Unit)?,
     auxiliary: RisoPickerAction?,
