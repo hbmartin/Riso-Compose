@@ -421,6 +421,40 @@ class RisoSwipeInputTest {
         assertEquals(0, state.value)
     }
 
+    // One early move that leans sideways doesn't make a vertical pan a sideways one. Going on that way does.
+    @Test
+    fun aTrackpadPanThatLeansSidewaysScrollsAHorizontalParentOnlyIfItGoesOn() {
+        val row = ScrollState(initial = 0)
+        showInsideHorizontalRow(row)
+
+        panByFrame(listOf(Offset(0f, -10f), Offset(-30f, -12f)) + List(6) { Offset(0f, -30f) })
+        assertEquals(step, state.value)
+        assertEquals(0, row.value)
+
+        panByFrame(listOf(Offset(0f, 10f)) + List(6) { Offset(-30f, 16f) })
+        assertEquals(step, state.value)
+        assertTrue("horizontal parent must have scrolled: ${row.value}", row.value > 0)
+    }
+
+    // A real pan spreads its moves over frames, so a parent that takes one of them keeps the rest.
+    private fun panByFrame(moves: List<Offset>) {
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("scroll").performTrackpadInput {
+                moveTo(center)
+                panStart()
+            }
+            moves.forEach { delta ->
+                composeRule.onNodeWithTag("scroll").performTrackpadInput { panMoveBy(delta) }
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            composeRule.onNodeWithTag("scroll").performTrackpadInput { panEnd() }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+    }
+
     private fun showInsideHorizontalRow(row: ScrollState) {
         composeRule.setContent {
             RisoTheme {

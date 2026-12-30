@@ -15,6 +15,7 @@ import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 private const val SETTLE_FRAMES = 2
 
@@ -106,7 +107,7 @@ internal class NestedTouches(
             return
         }
         val travel = travelByPointer.getOrPut(change.id) { FingerTravel() }
-        travel.move(delta = change.positionChangeIgnoreConsumed(), touchSlop = touchSlop())
+        travel.move(change = change, touchSlop = touchSlop())
         if (change.changedToUpIgnoreConsumed()) {
             travelByPointer.remove(change.id)
             if (travel.isSwipe) hasLifted = true
@@ -115,32 +116,39 @@ internal class NestedTouches(
 }
 
 // The area a finger covered. Adding up its moves instead would turn the noise of a resting finger into travel, and
-// comparing only where it set off and lifted would lose a swipe that turned around. Whichever direction crosses touch
-// slop first keeps the finger, matching how a vertical list or horizontal row locks onto it.
+// comparing only where it set off and lifted would lose a swipe that turned around. Once a row has the finger, it keeps
+// it, so what the finger does after that is no swipe. A list ignores sideways travel, so that alone decides nothing.
 @Suppress("AvoidVarsExceptWithDelegate")
 private class FingerTravel {
     private var position = Offset.Zero
     private val covered = MutableRect(left = 0f, top = 0f, right = 0f, bottom = 0f)
-    private var axis = SwipeAxis.None
+    private var lastMove: PointerInputChange? = null
+    private var owner = FingerOwner.None
 
-    val isSwipe: Boolean get() = axis == SwipeAxis.Vertical
+    var isSwipe = false
+        private set
 
-    fun move(delta: Offset, touchSlop: Float) {
-        if (axis != SwipeAxis.None) return
-        position += delta
+    fun move(change: PointerInputChange, touchSlop: Float) {
+        if (owner == FingerOwner.None && lastMove?.isConsumed == true) owner = findOwner(touchSlop)
+        lastMove = change
+        if (isSwipe || owner == FingerOwner.Row) return
+        position += change.positionChangeIgnoreConsumed()
         covered.left = minOf(a = covered.left, b = position.x)
         covered.top = minOf(a = covered.top, b = position.y)
         covered.right = maxOf(a = covered.right, b = position.x)
         covered.bottom = maxOf(a = covered.bottom, b = position.y)
-        axis = when {
-            covered.height >= touchSlop && covered.height > covered.width -> SwipeAxis.Vertical
-            covered.width >= touchSlop && covered.width > covered.height -> SwipeAxis.Horizontal
-            else -> SwipeAxis.None
-        }
+        isSwipe = covered.height >= touchSlop && covered.height > covered.width
+    }
+
+    // This runs before the content sees a move, so whether something took it only shows at the next one. A list takes a
+    // finger once it moved past touch slop up or down, so without that it was a row.
+    private fun findOwner(touchSlop: Float): FingerOwner {
+        val isRow = abs(position.x) >= touchSlop && abs(position.y) < touchSlop
+        return if (isRow) FingerOwner.Row else FingerOwner.Other
     }
 }
 
-private enum class SwipeAxis { None, Vertical, Horizontal }
+private enum class FingerOwner { None, Row, Other }
 
 internal enum class PanEvent { Start, Move, End }
 

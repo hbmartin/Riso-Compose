@@ -439,6 +439,41 @@ class RisoNestedSwipeTest {
         assertTrue("list must scroll back on immediate Page Up: ${list.value}", list.value < LIST_END)
     }
 
+    // The pan moves below the list while something else still scrolls it. The list starts at its end, where one scroll
+    // turns one page, and then short of it, where the scroll stops at the end.
+    @Test
+    fun aTrackpadPanThatMovesMeanwhileDoesNotSplitAnAccessibilityScroll() {
+        show()
+
+        listOf(0 to step, 50 to 0).forEach { (distance, turned) ->
+            composeRule.runOnIdle {
+                outer.dispatchRawDelta(-outer.value.toFloat())
+                list.dispatchRawDelta(LIST_END - distance.toFloat() - list.value)
+            }
+            composeRule.mainClock.autoAdvance = false
+            try {
+                composeRule.onNodeWithTag("outer").performTrackpadInput {
+                    moveTo(Offset(centerX, 280f))
+                    panStart()
+                    panMoveBy(Offset(-10f, 0f))
+                }
+                repeat(10) { composeRule.mainClock.advanceTimeByFrame() }
+                composeRule.onNodeWithTag("list")
+                    .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 200f) }
+                repeat(5) {
+                    repeat(4) { composeRule.mainClock.advanceTimeByFrame() }
+                    composeRule.onNodeWithTag("outer").performTrackpadInput { panMoveBy(Offset(-1f, 0f)) }
+                }
+                composeRule.onNodeWithTag("outer").performTrackpadInput { panEnd() }
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+            composeRule.waitForIdle()
+            assertEquals(LIST_END, list.value)
+            assertEquals("the list was $distance px from its end", turned, outer.value)
+        }
+    }
+
     @Test
     fun aSecondFingersTinyVerticalTapDoesNotReleaseTheSwipe() {
         show()
@@ -554,6 +589,32 @@ class RisoNestedSwipeTest {
         composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 2) }
         composeRule.waitForIdle()
         assertEquals(step, outer.value)
+    }
+
+    // A list doesn't care how far a finger moves sideways before it takes it.
+    @Test
+    fun aNestedSwipeThatSetsOffSidewaysTurnsThePageWhileAnotherFingerRests() {
+        show()
+
+        composeRule.onNodeWithTag("outer").performTouchInput { down(pointerId = 2, position = Offset(20f, 290f)) }
+        listOf(Offset(-25f, 0f), Offset(20f, -15f), Offset(30f, -20f)).forEach { start ->
+            composeRule.runOnIdle { outer.dispatchRawDelta(-outer.value.toFloat()) }
+            composeRule.onNodeWithTag("outer").performTouchInput {
+                down(pointerId = 1, position = Offset(150f, 240f))
+                updatePointerBy(pointerId = 1, delta = start)
+                move()
+                repeat(6) {
+                    updatePointerBy(pointerId = 1, delta = Offset(0f, -25f))
+                    move()
+                }
+                up(pointerId = 1)
+            }
+            composeRule.waitForIdle()
+            assertEquals("after setting off by $start", step, outer.value)
+        }
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 2) }
+        composeRule.waitForIdle()
     }
 
     @Test

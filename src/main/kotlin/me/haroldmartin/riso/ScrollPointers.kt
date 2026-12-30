@@ -70,7 +70,15 @@ private class PanTravel(private val target: SwipeTarget, private val touchSlop: 
     private var isLocked = false
 
     private val isVertical: Boolean get() = abs(travel.y) > abs(travel.x)
-    private val isHorizontal: Boolean get() = abs(travel.x) > abs(travel.y)
+
+    // Past touch slop toward a page, a pan that leans sideways may still straighten out, so sideways travel has to lead
+    // by touch slop too.
+    private val isHorizontal: Boolean
+        get() {
+            val lead = abs(travel.x) - abs(travel.y)
+            val isTowardPage = abs(travel.y) >= touchSlop() && target.canSwipe(-travel.y)
+            return if (isTowardPage) lead >= touchSlop() else lead > 0f
+        }
 
     fun onMove(event: PointerEvent) {
         // Something inside can still take the pan after it turns around, and then this container mustn't turn too. The
