@@ -84,6 +84,71 @@ two-pane collection and reader with `RisoSearchField`, `RisoSegmentedControl`, `
 `RisoConfirmationDialog`, `RisoUndoBar`, `RisoBanner`, and single-owner hardware page-key routing. The showcase app
 runs both examples, and its tests check them.
 
+### A screen that fills the window
+
+A scaffold scrolls its panes and keeps a pane that has the whole width from growing wider than
+`RisoLayoutTokens.singlePaneMaxWidth`, which suits a list or a form. A calendar, a board or a map wants all of the
+window instead. Three arguments give it that:
+
+```kotlin
+@Composable
+fun MonthScreen(month: YearMonth, day: LocalDate, events: List<Event>, onDayChange: (LocalDate) -> Unit) {
+    RisoTheme {
+        RisoScaffold(
+            primaryPane = {
+                // With a height to fill, the six weeks share it.
+                RisoMonthGrid(month = month, modifier = Modifier.fillMaxSize(), showWeekNumbers = true) { date ->
+                    RisoDayCell(date = date, onClick = { onDayChange(date) }, selected = date == day) {
+                        events.filter { it.date == date }.forEach { Text(it.title, maxLines = 1) }
+                    }
+                }
+            },
+            secondaryPane = {
+                // The day's events turn their own pages, with page buttons below them.
+                RisoPagedScroll(modifier = Modifier.fillMaxSize()) {
+                    RisoSectionHeading(text = "Events")
+                    events.filter { it.date == day }.forEach { event ->
+                        RisoListItem(title = { Text(event.title) }, supporting = { Text(event.time) })
+                    }
+                }
+            },
+            // 1. Each pane gets a height to fill, instead of scrolling as a whole.
+            scrollPanes = false,
+            // 2. The month takes three fifths of the window: of its width beside the events, or of its height
+            //    above them.
+            primaryPaneFraction = 0.6f,
+            // 3. No limit on the width.
+            maxContentWidth = Dp.Infinity,
+            topBar = { RisoTopBar(title = "Calendar") },
+        )
+    }
+}
+```
+
+`RisoLayoutMode.Auto` puts the panes side by side in a wide window, stacks them in a tall one and shows one of them in
+a small one, where `activePane` says which. Pass `layoutMode = RisoLayoutMode.Stacked` to keep both on a small screen
+too, the month above the events.
+
+With `scrollPanes = false`, anything that scrolls or shares out a height works in a pane, because the pane's height is
+bounded. For more than two regions, or regions that aren't panes, lay out a `Column` or a `Row` of your own in one
+pane and give each region a `weight`: a `RisoMonthGrid`, a `RisoPagedScroll` for content of yours, a `RisoPagedColumn`
+for a long list, or a `RisoSearchPicker`.
+
+```kotlin
+RisoScaffold(
+    primaryPane = {
+        Column(modifier = Modifier.fillMaxSize()) {
+            RisoMonthGrid(month = month, modifier = Modifier.weight(3f)) { date -> RisoDayCell(date = date) }
+            RisoPagedScroll(modifier = Modifier.weight(2f)) { Agenda(day) }
+        }
+    },
+    scrollPanes = false,
+    maxContentWidth = Dp.Infinity,
+)
+```
+
+A day's content that is taller than its share of the month is cut off at the cell's edge, so show what matters first.
+
 ### Upgrading from 0.5.0
 
 - Rename `RisoGlyphs` to `RisoGlyphKind`. The composable is still `RisoGlyph`.
@@ -95,8 +160,8 @@ runs both examples, and its tests check them.
 - `RisoScaffold` chooses its arrangement from all the room it has, before its bars take theirs, so a bar that appears
   can't change the arrangement. Its bars and docked action are as wide as its panes in every arrangement.
 - Recompile everything that uses Riso. `RisoLayoutTokens` has two new properties, and `RisoAdaptivePaneLayout`,
-  `RisoScaffold`, `RisoPickerDialog` and `Modifier.risoVerticalScroll` have new parameters, all with defaults. Pass
-  arguments by name, because some of the new parameters come before existing ones.
+  `RisoScaffold`, `RisoPickerDialog`, `RisoDatePicker`, `RisoListItem` and `Modifier.risoVerticalScroll` have new
+  parameters, all with defaults. Pass arguments by name, because some of the new parameters come before existing ones.
 - Riso now brings in `androidx.activity:activity-compose` 1.13.1, for the picker's Back button.
 
 ### Upgrading from 0.4.0
