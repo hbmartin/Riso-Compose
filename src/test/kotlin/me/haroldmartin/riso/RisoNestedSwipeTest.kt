@@ -500,6 +500,32 @@ class RisoNestedSwipeTest {
         composeRule.waitForIdle()
     }
 
+    // Once the list has the finger, it scrolls on however far the finger drifts sideways.
+    @Test
+    fun aNestedSwipeThatDriftsFartherSidewaysAfterItReversesStillTurnsThePage() {
+        show(listAt = LIST_END - 60)
+
+        composeRule.onNodeWithTag("outer").performTouchInput {
+            down(pointerId = 2, position = Offset(20f, 290f))
+            down(pointerId = 1, position = Offset(30f, 180f))
+            repeat(3) {
+                updatePointerBy(pointerId = 1, delta = Offset(15f, 30f))
+                move()
+            }
+            repeat(5) {
+                updatePointerBy(pointerId = 1, delta = Offset(30f, -35f))
+                move()
+            }
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 2) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
     private fun show(
         listAt: Int = LIST_END,
         around: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() },

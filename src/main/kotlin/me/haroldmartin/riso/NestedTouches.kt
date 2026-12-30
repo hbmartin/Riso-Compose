@@ -102,22 +102,26 @@ internal class NestedTouches(
             return
         }
         val travel = travelByPointer.getOrPut(change.id) { FingerTravel() }
-        travel.move(change.positionChangeIgnoreConsumed())
+        travel.move(delta = change.positionChangeIgnoreConsumed(), touchSlop = touchSlop())
         if (change.changedToUpIgnoreConsumed()) {
             travelByPointer.remove(change.id)
-            if (travel.isSwipe(touchSlop())) hasLifted = true
+            if (travel.isSwipe) hasLifted = true
         }
     }
 }
 
 // The area a finger covered. Adding up its moves instead would turn the noise of a resting finger into travel, and
-// comparing only where it set off and lifted would lose a swipe that turned around.
+// comparing only where it set off and lifted would lose a swipe that turned around. A scrollable that has the finger
+// keeps it however far it drifts sideways, so a swipe stays one.
 @Suppress("AvoidVarsExceptWithDelegate")
 private class FingerTravel {
     private var position = Offset.Zero
     private var covered = Rect.Zero
 
-    fun move(delta: Offset) {
+    var isSwipe = false
+        private set
+
+    fun move(delta: Offset, touchSlop: Float) {
         position += delta
         covered = Rect(
             left = minOf(a = covered.left, b = position.x),
@@ -125,9 +129,8 @@ private class FingerTravel {
             right = maxOf(a = covered.right, b = position.x),
             bottom = maxOf(a = covered.bottom, b = position.y),
         )
+        if (covered.height >= touchSlop && covered.height > covered.width) isSwipe = true
     }
-
-    fun isSwipe(touchSlop: Float): Boolean = covered.height >= touchSlop && covered.height > covered.width
 }
 
 internal enum class TouchPhase { None, Active, Lifted, Cancelled }
