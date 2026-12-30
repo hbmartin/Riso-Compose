@@ -11,7 +11,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.ScrollAxisRange
@@ -72,7 +71,7 @@ public fun <T> RisoPagedColumn(
     PagedLayout(
         isOverflowing = remember(state) { { isOverflowing } },
         modifier = modifier
-            .onFocusChanged { if (!it.hasFocus && !state.place.isFocusMoving) pagingKeys.clear() }
+            .clearPagingKeysOnBlur(pagingKeys) { state.place.isFocusMoving }
             .onKeyEvent { event ->
                 if (keys) pagingKeys.onKey(event = event, pager = state) else pagingKeys.onRelease(event)
             }

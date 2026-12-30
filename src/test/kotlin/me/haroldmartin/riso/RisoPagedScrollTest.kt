@@ -2,12 +2,15 @@ package me.haroldmartin.riso
 
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsEnabled
@@ -253,6 +260,170 @@ class RisoPagedScrollTest {
 
         composeRule.runOnIdle { state.nextPage() }
         assertEquals(400.dp, offset)
+    }
+
+    @Test
+    fun aHoistedModifierOnlyTurnsPagesWhileItsRegionIsAttached() {
+        val scroll = ScrollState(0)
+        show {
+            RisoPageKeys(state)
+            val region = REGION.risoVerticalScroll(state = scroll, pageState = state)
+            if (isShown) Column(region) { Tall() }
+        }
+        composeRule.runOnIdle {
+            assertTrue(state.hasNext)
+            isShown = false
+        }
+        composeRule.runOnIdle {
+            assertNull(state.page)
+            state.nextPage()
+        }
+        assertFalse(press(KeyEvent.KEYCODE_VOLUME_DOWN))
+        composeRule.runOnIdle {
+            assertEquals(0, scroll.value)
+            isShown = true
+        }
+        composeRule.runOnIdle { assertTrue(state.hasNext) }
+        assertTrue(press(KeyEvent.KEYCODE_VOLUME_DOWN))
+        composeRule.runOnIdle { assertEquals(2, state.page?.number) }
+    }
+
+    @Test
+    fun zeroHeightRegionIgnoresMovesUntilItHasAPage() {
+        val scroll = ScrollState(0)
+        var height by mutableStateOf(0.dp)
+        show {
+            Column(Modifier.size(300.dp, height).risoVerticalScroll(state = scroll, pageState = state)) {
+                Tall()
+            }
+        }
+        composeRule.runOnIdle {
+            assertNull(state.page)
+            state.nextPage()
+        }
+        composeRule.runOnIdle { height = 200.dp }
+        composeRule.runOnIdle {
+            assertEquals(1, state.page?.number)
+            assertEquals(0, scroll.value)
+        }
+    }
+
+    @Test
+    fun externalButtonFocusTransferKeepsTheMatchingKeyRelease() = checkButtonTransfer(external = true)
+
+    @Test
+    fun builtInButtonFocusTransferKeepsTheMatchingKeyRelease() = checkButtonTransfer(external = false)
+
+    private fun checkButtonTransfer(external: Boolean) {
+        val passed = mutableListOf<KeyEventType>()
+        show {
+            Column(Modifier.onKeyEvent {
+                if (it.key == Key.VolumeDown || it.key == Key.VolumeUp) passed += it.type
+                false
+            }) {
+                RisoPagedScroll(modifier = REGION, state = state, pageButtons = !external) {
+                    Spacer(Modifier.height(500.dp))
+                }
+                if (external) RisoPageButtons(pager = state)
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val next = composeRule.onNodeWithContentDescription("Next page")
+        val previous = composeRule.onNodeWithContentDescription("Previous page")
+        next.requestFocus().performKeyInput { keyDown(Key.VolumeDown) }
+        previous.assertIsFocused().performKeyInput { keyUp(Key.VolumeDown) }
+        previous.performKeyInput { keyDown(Key.VolumeUp) }
+        next.assertIsFocused().performKeyInput { keyUp(Key.VolumeUp) }
+        composeRule.runOnIdle { assertEquals(emptyList<KeyEventType>(), passed) }
+    }
+
+    @Test
+    fun leavingTheButtonsClearsTheHeldKey() {
+        val passed = mutableListOf<KeyEventType>()
+        show {
+            Column(Modifier.onKeyEvent {
+                if (it.key == Key.VolumeDown) passed += it.type
+                false
+            }) {
+                RisoPagedScroll(modifier = REGION, state = state, pageButtons = false) { Tall() }
+                RisoPageButtons(pager = state)
+                RisoButton(onClick = {}, modifier = Modifier.testTag("outside")) { Text("Outside") }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val next = composeRule.onNodeWithContentDescription("Next page")
+        next.requestFocus().performKeyInput { keyDown(Key.VolumeDown) }
+        composeRule.onNodeWithTag("outside").requestFocus().assertIsFocused()
+        composeRule.waitForIdle()
+        next.requestFocus().performKeyInput { keyUp(Key.VolumeDown) }
+        composeRule.runOnIdle { assertEquals(listOf(KeyEventType.KeyUp), passed) }
+    }
+
+    @Test
+    fun changingThePageStateTransfersAnAttachedScroll() {
+        val other = RisoPageState()
+        var pager by mutableStateOf(state)
+        show {
+            Column(REGION.risoVerticalScroll(state = rememberScrollState(), pageState = pager)) { Tall() }
+        }
+        composeRule.runOnIdle {
+            assertTrue(state.hasNext)
+            pager = other
+        }
+        composeRule.runOnIdle {
+            assertNull(state.page)
+            state.nextPage()
+            other.nextPage()
+        }
+        composeRule.runOnIdle {
+            assertNull(state.page)
+            assertEquals(2, other.page?.number)
+        }
+    }
+
+    @Test
+    fun turningOffExternalButtonKeysKeepsOnlyTheReleaseOfTheHeldKey() {
+        var keys by mutableStateOf(true)
+        val passed = mutableListOf<KeyEventType>()
+        show {
+            Column(Modifier.onKeyEvent {
+                if (it.key == Key.VolumeDown) passed += it.type
+                false
+            }) {
+                RisoPagedScroll(modifier = REGION, state = state, paging = RisoPaging.Disabled, pageButtons = false) {
+                    Tall()
+                }
+                RisoPageButtons(pager = state, keys = keys)
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val next = composeRule.onNodeWithContentDescription("Next page")
+        next.requestFocus().performKeyInput { keyDown(Key.VolumeDown) }
+        composeRule.runOnIdle { keys = false }
+        next.performKeyInput { keyUp(Key.VolumeDown) }
+        next.performKeyInput { pressKey(Key.VolumeDown) }
+        composeRule.runOnIdle {
+            assertEquals(2, state.page?.number)
+            assertEquals(listOf(KeyEventType.KeyDown, KeyEventType.KeyUp), passed)
+        }
+        next.performClick()
+        composeRule.runOnIdle { assertEquals(3, state.page?.number) }
+    }
+
+    @Test
+    fun unboundedWidthIncludesBothButtonsEvenWithNarrowContent() {
+        show {
+            Box(Modifier.wrapContentWidth(unbounded = true)) {
+                RisoPagedScroll(modifier = Modifier.height(200.dp).testTag("region")) {
+                    Spacer(Modifier.width(40.dp).height(800.dp))
+                }
+            }
+        }
+        val region = composeRule.onNodeWithTag("region").getUnclippedBoundsInRoot()
+        listOf("Previous page", "Next page").forEach { label ->
+            val bounds = composeRule.onNodeWithContentDescription(label).getUnclippedBoundsInRoot()
+            assertTrue("Button $bounds outside $region", bounds.left >= region.left && bounds.right <= region.right)
+        }
     }
 
     private fun showPagedScroll(hasPageKeys: Boolean = false) = show {

@@ -4,13 +4,15 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 
 // Publishes a scroll's page to its state, and turns its pages for it. A turn reports the page number it left and the
@@ -22,11 +24,10 @@ internal fun observePaging(
     state: RisoPageState,
     onPageTurn: (Int, RisoPageInfo) -> Unit,
 ): PageObservation {
-    val scope = rememberCoroutineScope()
     val overlap by rememberUpdatedState(paging.overlapPx())
     val isSnapping by rememberUpdatedState(paging.snap)
     val currentOnPageTurn by rememberUpdatedState(onPageTurn)
-    val observation = remember(scroll, state) {
+    return remember(scroll, state) {
         PageObservation(
             scroll = scroll,
             state = state,
@@ -35,17 +36,41 @@ internal fun observePaging(
             onPageTurn = { previousPage, page -> currentOnPageTurn(previousPage, page) },
         )
     }
+}
 
-    DisposableEffect(observation) {
-        state.attach { isForward -> scope.launch { observation.move(isForward = isForward, snap = isSnapping) } }
-        onDispose { state.detach() }
+// A modifier can be built outside the conditional that shows its scroll. Only the attached region owns the pager.
+internal data class PageObserver(val observation: PageObservation) : ModifierNodeElement<PageObserverNode>() {
+    override fun create(): PageObserverNode = PageObserverNode(observation)
+
+    override fun update(node: PageObserverNode) {
+        node.update(observation)
     }
-    LaunchedEffect(observation) {
-        // Skip the positions a scroll or a drag passes through, so an indicator changes once per move.
-        snapshotFlow { if (scroll.isScrollInProgress || observation.gesture.isActive) null else observation.place() }
-            .collect { place -> if (place != null) observation.settle(place) }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "pageObserver"
     }
-    return observation
+}
+
+@Suppress("AvoidVarsExceptWithDelegate")
+internal class PageObserverNode(initial: PageObservation) : Modifier.Node() {
+    private var observation = initial
+
+    override fun onAttach() {
+        observation.attach(coroutineScope)
+    }
+
+    override fun onDetach() {
+        observation.detach()
+    }
+
+    fun update(next: PageObservation) {
+        if (isAttached) {
+            coroutineScope.coroutineContext.cancelChildren()
+            observation.detach()
+            next.attach(coroutineScope)
+        }
+        observation = next
+    }
 }
 
 // Where a pane is, and the sizes that decide its pages.
@@ -80,14 +105,38 @@ internal class PageObservation(
     @Suppress("AvoidVarsExceptWithDelegate")
     private var settled: PanePlace? = null
 
-    fun place(): PanePlace = PanePlace(
+    @Suppress("AvoidVarsExceptWithDelegate")
+    private var owner: CoroutineScope? = null
+
+    fun attach(scope: CoroutineScope) {
+        state.attach { isForward -> turn(isForward) }
+        owner = scope
+        scope.launch {
+            // Skip the positions a scroll or a drag passes through, so an indicator changes once per move.
+            snapshotFlow { if (scroll.isScrollInProgress || gesture.isActive) null else place() }
+                .collect { place -> if (place != null) settle(place) }
+        }
+    }
+
+    fun detach() {
+        owner = null
+        state.detach()
+        settled = null
+        gesture.consume()
+    }
+
+    fun turn(isForward: Boolean) {
+        owner?.launch { move(isForward = isForward, snap = isSnapping()) }
+    }
+
+    private fun place(): PanePlace = PanePlace(
         offset = scroll.value,
         size = PaneSize(maxOffset = scroll.maxValue, viewport = scroll.viewportSize, overlap = overlap()),
     )
 
     // Catches every scroll but a move: a drag's, also a cancelled one's, a mouse wheel's or an accessibility service's.
     // When the content or the pane changed size, that's what changed the page.
-    fun settle(place: PanePlace) {
+    private fun settle(place: PanePlace) {
         if (place.page == null && place.size.viewport != 0) return
         val known = settled
         val drag = gesture.consume()
@@ -118,9 +167,10 @@ internal class PageObservation(
         return if (isSnapped) snap.size.snap(known.offset) else known.offset
     }
 
-    suspend fun move(isForward: Boolean, snap: Boolean) {
+    private suspend fun move(isForward: Boolean, snap: Boolean) {
         if (!scroll.isScrollInProgress && gesture.hasCompletedDrag) settle(place())
         val current = place()
+        if (current.page == null) return
         val before = (settled?.takeIf { it.size == current.size } ?: current).page?.number
         scroll.scrollTo(scroll.pageTarget(overlap = overlap(), snap = snap, isForward = isForward))
         // Only now, because an active direct drag on scroll cancels scrollTo and keeps its own turn to report.

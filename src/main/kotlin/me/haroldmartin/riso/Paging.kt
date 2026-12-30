@@ -275,22 +275,22 @@ internal class PageKeyHandler(
     private val scope: CoroutineScope,
     private val observation: PageObservation? = null,
 ) {
-    private val keys = PagingKeys()
+    val keys = PagingKeys()
 
     fun onKey(event: KeyEvent, overlap: Int, snap: Boolean): Boolean = keys.onKey(
         event = event,
-        canTurn = { isForward -> if (isForward) state.canScrollForward else state.canScrollBackward },
+        canTurn = { isForward ->
+            state.viewportSize > 0 && if (isForward) state.canScrollForward else state.canScrollBackward
+        },
         turn = { isForward -> turn(isForward = isForward, overlap = overlap, snap = snap) },
     )
 
     fun turn(isForward: Boolean, overlap: Int, snap: Boolean) {
         // Read the position when the move runs, so presses queued before it each move a page.
-        scope.launch {
-            if (observation != null) {
-                observation.move(isForward = isForward, snap = snap)
-            } else {
-                state.scrollTo(state.pageTarget(overlap = overlap, snap = snap, isForward = isForward))
-            }
+        if (observation != null) {
+            observation.turn(isForward)
+        } else {
+            scope.launch { state.scrollTo(state.pageTarget(overlap = overlap, snap = snap, isForward = isForward)) }
         }
     }
 

@@ -62,7 +62,6 @@ internal fun PagedLayout(
         val contents = subcompose(slotId = PagedSlot.Content, content = content).map { measurable ->
             measurable.measure(constraints.copy(minHeight = 0, maxHeight = contentHeight))
         }
-        val width = constraints.constrainWidth(contents.maxOfOrNull { it.width } ?: 0)
         val height = if (constraints.hasBoundedHeight) {
             constraints.maxHeight
         } else {
@@ -75,6 +74,9 @@ internal fun PagedLayout(
         } else {
             emptyList()
         }
+        val contentWidth = contents.maxOfOrNull { it.width } ?: 0
+        val buttonsWidth = placedButtons.maxOfOrNull { it.width } ?: 0
+        val width = constraints.constrainWidth(maxOf(a = contentWidth, b = buttonsWidth))
         layout(width = width, height = height) {
             contents.forEach { placeable -> placeable.placeRelative(x = 0, y = 0) }
             placedButtons.forEach { button ->

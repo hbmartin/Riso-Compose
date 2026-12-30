@@ -8,10 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import kotlinx.coroutines.launch
 
 // A scroll whose pages a RisoPageState reports and turns: a scaffold pane's, a RisoPagedScroll's, or one that
 // risoVerticalScroll gets a page state for. They all go through this, so a page is the same step in each of them.
@@ -49,7 +47,8 @@ internal fun Modifier.observedVerticalScroll(
     enabled: Boolean = true,
 ): Modifier {
     val gesture = observed.observation.gesture
-    return nestedScroll(gesture)
+    return then(PageObserver(observed.observation))
+        .nestedScroll(gesture)
         .pointerInput(gesture) { with(gesture) { watchTouches() } }
         .pagedVerticalScroll(
             state = observed.scroll,
@@ -61,7 +60,7 @@ internal fun Modifier.observedVerticalScroll(
 }
 
 internal fun Modifier.forgetKeysWithoutFocus(observed: ObservedScroll): Modifier =
-    onFocusChanged { if (!it.hasFocus) observed.keyHandler.clearMovingKeys() }
+    clearPagingKeysOnBlur(observed.keyHandler.keys)
 
 // An observed scroll with its page buttons below it, at the end.
 @Composable
@@ -73,7 +72,6 @@ internal fun PagedScrollLayout(
     content: @Composable () -> Unit,
 ) {
     val scroll = observed.scroll
-    val scope = rememberCoroutineScope()
     val isOverflowing by remember(scroll) { derivedStateOf { scroll.maxValue > 0 } }
     PagedLayout(
         isOverflowing = remember(scroll) { { isOverflowing } },
@@ -84,9 +82,7 @@ internal fun PagedScrollLayout(
                     hasPrevious = scroll.canScrollBackward,
                     hasNext = scroll.canScrollForward,
                     modifier = Modifier.pageKeys(state = scroll, paging = paging, handler = observed.keyHandler),
-                    onMove = { isForward ->
-                        scope.launch { observed.observation.move(isForward = isForward, snap = paging.snap) }
-                    },
+                    onMove = observed.observation::turn,
                 )
             }
         } else {

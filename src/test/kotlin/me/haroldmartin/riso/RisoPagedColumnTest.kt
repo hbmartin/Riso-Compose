@@ -1059,6 +1059,27 @@ class RisoPagedColumnTest {
         composeRule.runOnIdle { assertEquals(listOf(2), turns.map { it.firstIndex }) }
     }
 
+    @Test
+    fun buttonFocusTransferKeepsTheMatchingKeyRelease() {
+        val passed = mutableListOf<KeyEventType>()
+        composeRule.setContent {
+            RisoTheme {
+                Box(Modifier.onKeyEvent {
+                    if (it.key == Key.VolumeDown) passed += it.type
+                    false
+                }) {
+                    Rows(heights = listOf(60, 60), modifier = LIST)
+                }
+            }
+        }
+        composeRule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val next = composeRule.onNodeWithContentDescription("Next page")
+        val previous = composeRule.onNodeWithContentDescription("Previous page")
+        next.requestFocus().performKeyInput { keyDown(Key.VolumeDown) }
+        previous.assertIsFocused().performKeyInput { keyUp(Key.VolumeDown) }
+        composeRule.runOnIdle { assertEquals(emptyList<KeyEventType>(), passed) }
+    }
+
     // P05: disabling keys between KeyDown and KeyUp still consumes the matching release so it never leaks.
     @Test
     fun disablingKeysMidPressStillConsumesRelease() {
