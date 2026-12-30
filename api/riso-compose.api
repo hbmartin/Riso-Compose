@@ -180,6 +180,7 @@ public final class me/haroldmartin/riso/RisoGlyphKt {
 public final class me/haroldmartin/riso/RisoLayoutMode : java/lang/Enum {
 	public static final field Auto Lme/haroldmartin/riso/RisoLayoutMode;
 	public static final field SinglePane Lme/haroldmartin/riso/RisoLayoutMode;
+	public static final field Stacked Lme/haroldmartin/riso/RisoLayoutMode;
 	public static final field TwoPane Lme/haroldmartin/riso/RisoLayoutMode;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lme/haroldmartin/riso/RisoLayoutMode;
@@ -189,8 +190,8 @@ public final class me/haroldmartin/riso/RisoLayoutMode : java/lang/Enum {
 public final class me/haroldmartin/riso/RisoLayoutTokens {
 	public static final field $stable I
 	public fun <init> ()V
-	public synthetic fun <init> (FFFFFFFFFFFFFFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (FFFFFFFFFFFFFFFFFLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (FFFFFFFFFFFFFFFFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (FFFFFFFFFFFFFFFFFFFLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-D9Ej5fM ()F
 	public final fun component10-D9Ej5fM ()F
 	public final fun component11-D9Ej5fM ()F
@@ -200,6 +201,8 @@ public final class me/haroldmartin/riso/RisoLayoutTokens {
 	public final fun component15-D9Ej5fM ()F
 	public final fun component16-D9Ej5fM ()F
 	public final fun component17-D9Ej5fM ()F
+	public final fun component18-D9Ej5fM ()F
+	public final fun component19-D9Ej5fM ()F
 	public final fun component2-D9Ej5fM ()F
 	public final fun component3-D9Ej5fM ()F
 	public final fun component4 ()F
@@ -208,8 +211,8 @@ public final class me/haroldmartin/riso/RisoLayoutTokens {
 	public final fun component7-D9Ej5fM ()F
 	public final fun component8-D9Ej5fM ()F
 	public final fun component9-D9Ej5fM ()F
-	public final fun copy-z_F2lHQ (FFFFFFFFFFFFFFFFF)Lme/haroldmartin/riso/RisoLayoutTokens;
-	public static synthetic fun copy-z_F2lHQ$default (Lme/haroldmartin/riso/RisoLayoutTokens;FFFFFFFFFFFFFFFFFILjava/lang/Object;)Lme/haroldmartin/riso/RisoLayoutTokens;
+	public final fun copy-w4cAt9Y (FFFFFFFFFFFFFFFFFFF)Lme/haroldmartin/riso/RisoLayoutTokens;
+	public static synthetic fun copy-w4cAt9Y$default (Lme/haroldmartin/riso/RisoLayoutTokens;FFFFFFFFFFFFFFFFFFFILjava/lang/Object;)Lme/haroldmartin/riso/RisoLayoutTokens;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCheckMarkSize-D9Ej5fM ()F
 	public final fun getCheckboxSize-D9Ej5fM ()F
@@ -223,6 +226,8 @@ public final class me/haroldmartin/riso/RisoLayoutTokens {
 	public final fun getRadioButtonSize-D9Ej5fM ()F
 	public final fun getScreenPadding-D9Ej5fM ()F
 	public final fun getSinglePaneMaxWidth-D9Ej5fM ()F
+	public final fun getStackedPaneBreakpoint-D9Ej5fM ()F
+	public final fun getStackedPaneMinimumWidth-D9Ej5fM ()F
 	public final fun getSwitchHeight-D9Ej5fM ()F
 	public final fun getSwitchThumbSize-D9Ej5fM ()F
 	public final fun getSwitchWidth-D9Ej5fM ()F
@@ -434,7 +439,7 @@ public final class me/haroldmartin/riso/RisoPickerAction {
 }
 
 public final class me/haroldmartin/riso/RisoPickerDialogKt {
-	public static final fun RisoPickerDialog-fwlkeO0 (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPaging;Lme/haroldmartin/riso/RisoPickerAction;FLandroidx/compose/runtime/Composer;III)V
+	public static final fun RisoPickerDialog-MnGoUPE (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPaging;Lme/haroldmartin/riso/RisoPickerAction;FFFLandroidx/compose/runtime/Composer;III)V
 }
 
 public final class me/haroldmartin/riso/RisoPinFieldKt {
@@ -606,7 +611,7 @@ public final class me/haroldmartin/riso/SystemBarsKt {
 }
 
 public final class me/haroldmartin/riso/TemplatesKt {
-	public static final fun RisoAdaptivePaneLayout (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
-	public static final fun RisoScaffold (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;ZLme/haroldmartin/riso/RisoPaging;ZLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lme/haroldmartin/riso/RisoScaffoldPagingState;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;III)V
+	public static final fun RisoAdaptivePaneLayout-PfoAEA0 (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;FFLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoScaffold-u0RnIRE (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;ZLme/haroldmartin/riso/RisoPaging;ZLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lme/haroldmartin/riso/RisoScaffoldPagingState;Lkotlin/jvm/functions/Function1;FFLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;III)V
 }
 

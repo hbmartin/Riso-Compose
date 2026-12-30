@@ -56,7 +56,13 @@ import androidx.compose.ui.unit.max
  * @param minimumPaneHeight The least height the panes get, when it's more than [RisoLayoutTokens.minimumTouchTarget].
  * The dialog body scrolls when it doesn't fit. A [RisoPagedColumn] needs about three touch targets for a row and its
  * page buttons.
- * @throws IllegalArgumentException If [minimumPaneHeight] is negative or infinite.
+ * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
+ * side, or the height when stacked. The secondary pane gets the rest.
+ * @param maxContentWidth The widest the panes get together, centered in the dialog. When unspecified, a pane with the
+ * full width to itself, which is a single pane or either stacked pane, stops at [RisoLayoutTokens.singlePaneMaxWidth].
+ * Pass [Dp.Infinity] for panes as wide as the dialog. The dialog's own width doesn't change.
+ * @throws IllegalArgumentException If [minimumPaneHeight] is negative or infinite, [primaryPaneFraction] isn't more
+ * than 0 and less than 1, or [maxContentWidth] isn't more than zero.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -73,10 +79,13 @@ public fun RisoPickerDialog(
     paging: RisoPaging = RisoPaging(),
     auxiliary: RisoPickerAction? = null,
     minimumPaneHeight: Dp = 0.dp,
+    primaryPaneFraction: Float = EQUAL_PANES,
+    maxContentWidth: Dp = Dp.Unspecified,
 ) {
     require(minimumPaneHeight.value.isFinite() && minimumPaneHeight >= 0.dp) {
         "minimumPaneHeight must be finite and not negative"
     }
+    requirePaneSizes(primaryPaneFraction = primaryPaneFraction, maxContentWidth = maxContentWidth)
     RisoDialog(onDismissRequest = onDismissRequest, modifier = modifier, height = RisoDialogHeight.Fill) {
         PickerContent(
             title = title,
@@ -90,6 +99,8 @@ public fun RisoPickerDialog(
                 primaryPane = primaryPane,
                 layoutMode = layoutMode,
                 activePane = activePane,
+                primaryPaneFraction = primaryPaneFraction,
+                maxContentWidth = maxContentWidth,
                 secondaryPane = secondaryPane,
             )
         }

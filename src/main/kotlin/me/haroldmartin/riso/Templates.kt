@@ -3,14 +3,9 @@
 
 package me.haroldmartin.riso
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,23 +13,31 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.isFinite
+import androidx.compose.ui.unit.takeOrElse
 
 /** How an adaptive template arranges its panes. */
 public enum class RisoLayoutMode {
-    /** Two panes when the available size reaches the two-pane breakpoints, otherwise one. */
+    /**
+     * Whichever arrangement suits the available area. An area that's taller than it is wide stacks the panes when it's
+     * at least [RisoLayoutTokens.stackedPaneBreakpoint] high and [RisoLayoutTokens.stackedPaneMinimumWidth] wide.
+     * Otherwise an area that's at least [RisoLayoutTokens.twoPaneBreakpoint] wide and
+     * [RisoLayoutTokens.twoPaneMinimumHeight] high puts them side by side. Any other area shows one pane.
+     */
     Auto,
 
     /** One pane at a time: the active pane. */
     SinglePane,
 
-    /** Both panes side by side. */
+    /** Both panes side by side, the primary pane at the start. */
     TwoPane,
+
+    /** Both panes stacked, the primary pane above the secondary pane. */
+    Stacked,
 }
 
 /** One content region of an adaptive template. */
@@ -51,81 +54,62 @@ public enum class RisoPane {
  * navigation state.
  *
  * A pane keeps all of its state, focus included, while it stays on screen, even when the layout switches between one
- * and two panes. A pane hidden in single-pane mode leaves the composition: when it returns, state it kept with
- * `rememberSaveable` is restored, but state it kept with `remember` starts over. Hoist anything else a hidden pane
- * must keep. Passing `null` for [secondaryPane] removes the pane and discards its saved state, so the next secondary
- * pane starts fresh.
+ * pane, two panes side by side and two stacked panes. A pane hidden in single-pane mode leaves the composition: when it
+ * returns, state it kept with `rememberSaveable` is restored, but state it kept with `remember` starts over. Hoist
+ * anything else a hidden pane must keep. Passing `null` for [secondaryPane] removes the pane and discards its saved
+ * state, so the next secondary pane starts fresh.
+ *
+ * Two panes are separated by [RisoLayoutTokens.paneGap]. Side by side they are as tall as the layout, and stacked they
+ * share its height. A single pane is as tall as its content.
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the layout.
  * @param layoutMode How to arrange the panes.
  * @param activePane The pane shown when only one fits.
+ * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
+ * side, or the height when stacked. The secondary pane gets the rest.
+ * @param maxContentWidth The widest the panes get together, centered in the layout. When unspecified, a pane with the
+ * full width to itself, which is a single pane or either stacked pane, stops at [RisoLayoutTokens.singlePaneMaxWidth],
+ * and panes side by side fill the layout. Pass [Dp.Infinity] to fill the layout in every arrangement.
  * @param secondaryPane The secondary pane's content, or `null` for a single-pane layout.
+ * @throws IllegalArgumentException If [primaryPaneFraction] isn't more than 0 and less than 1, or [maxContentWidth]
+ * isn't more than zero.
  */
 @Composable
+@Suppress("LongParameterList")
 public fun RisoAdaptivePaneLayout(
     primaryPane: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     layoutMode: RisoLayoutMode = RisoLayoutMode.Auto,
     activePane: RisoPane = RisoPane.Primary,
+    primaryPaneFraction: Float = EQUAL_PANES,
+    maxContentWidth: Dp = Dp.Unspecified,
     secondaryPane: (@Composable () -> Unit)? = null,
 ) {
-    val paneStates = rememberSaveableStateHolder()
-    if (secondaryPane == null) {
-        // A removed slot isn't merely hidden: forget its state so the next secondary pane can't inherit it.
-        SideEffect { paneStates.removeState(RisoPane.Secondary.name) }
-    }
+    requirePaneSizes(primaryPaneFraction = primaryPaneFraction, maxContentWidth = maxContentWidth)
     BoxWithConstraints(modifier = modifier) {
-        val isTwoPane = secondaryPane != null && isTwoPane(layoutMode)
-        val lonePane = if (secondaryPane == null) RisoPane.Primary else activePane
-        // Each pane has one place in the tree, and only its size and position depend on the arrangement, so it keeps
-        // its state and focus when the arrangement changes. Don't move the panes with movable content instead: Compose
-        // crashes when a pane that moves gains movable content, such as a text field's, while the other pane appears.
-        Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = paneArrangement(isTwoPane)) {
-            if (isTwoPane || lonePane == RisoPane.Primary) {
-                PaneBox(isTwoPane = isTwoPane) {
-                    paneStates.SaveableStateProvider(key = RisoPane.Primary.name, content = primaryPane)
-                }
-            }
-            if (secondaryPane != null && (isTwoPane || activePane == RisoPane.Secondary)) {
-                PaneBox(isTwoPane = isTwoPane) {
-                    paneStates.SaveableStateProvider(key = RisoPane.Secondary.name, content = secondaryPane)
-                }
-            }
-        }
+        val layout = RisoTheme.layout
+        val arrangement = layout.paneArrangement(
+            layoutMode = layoutMode,
+            hasSecondaryPane = secondaryPane != null,
+            width = maxWidth,
+            height = maxHeight,
+        )
+        PaneLayout(
+            arrangement = arrangement,
+            activePane = activePane,
+            primaryPaneFraction = primaryPaneFraction,
+            maxWidth = maxContentWidth.takeOrElse {
+                if (arrangement == PaneArrangement.SideBySide) Dp.Infinity else layout.singlePaneMaxWidth
+            },
+            primaryPane = primaryPane,
+            secondaryPane = secondaryPane,
+        )
     }
 }
 
-@Composable
-@ReadOnlyComposable
-private fun BoxWithConstraintsScope.isTwoPane(layoutMode: RisoLayoutMode): Boolean = when (layoutMode) {
-    RisoLayoutMode.Auto -> fitsTwoPanes()
-    RisoLayoutMode.SinglePane -> false
-    RisoLayoutMode.TwoPane -> true
-}
-
-@Composable
-@ReadOnlyComposable
-private fun BoxWithConstraintsScope.fitsTwoPanes(): Boolean {
-    val layout = RisoTheme.layout
-    return maxWidth >= layout.twoPaneBreakpoint && maxHeight >= layout.twoPaneMinimumHeight
-}
-
-@Composable
-@ReadOnlyComposable
-private fun paneArrangement(isTwoPane: Boolean): Arrangement.Horizontal =
-    if (isTwoPane) Arrangement.spacedBy(RisoTheme.layout.paneGap) else Arrangement.Center
-
-@Composable
-private fun RowScope.PaneBox(isTwoPane: Boolean, content: @Composable () -> Unit) {
-    val size = if (isTwoPane) {
-        Modifier.weight(1f).fillMaxHeight()
-    } else {
-        // Cap the width before filling it; filling first would fix the width and ignore the cap.
-        Modifier.widthIn(max = RisoTheme.layout.singlePaneMaxWidth).fillMaxWidth()
-    }
-    Box(modifier = size) { content() }
-}
+// The primary pane's share when two panes are the same size.
+internal const val EQUAL_PANES: Float = 0.5f
 
 /**
  * A full-screen template: background, screen padding, one or two panes arranged by [RisoAdaptivePaneLayout], optional
@@ -136,6 +120,10 @@ private fun RowScope.PaneBox(isTwoPane: Boolean, content: @Composable () -> Unit
  * By default each pane scrolls vertically by pages. Pass `false` for [scrollPanes] when a pane scrolls itself: both a
  * `LazyColumn` and a `Column` with [Modifier.risoVerticalScroll][risoVerticalScroll] need a bounded height (the latter
  * pages, while a `LazyColumn` keeps standard scrolling). For a list that pages, use [RisoPagedColumn].
+ *
+ * [RisoLayoutMode.Auto] chooses the arrangement from the whole area inside the screen padding, bars and docked action
+ * included, so a bar that appears never rearranges the panes. The bars and the docked action are as wide as the panes
+ * are together.
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the scaffold.
@@ -158,7 +146,15 @@ private fun RowScope.PaneBox(isTwoPane: Boolean, content: @Composable () -> Unit
  * controls. Pass one of its panes to [RisoPageKeys] to turn pages with the device's page buttons.
  * @param onPageTurn Called each time the user or [pagingState] moves a scrolling pane to a different page, for example
  * to ask the device for a full refresh. It isn't called when the content or the pane's size change.
+ * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
+ * side, or the height when stacked. The secondary pane gets the rest.
+ * @param maxContentWidth The widest the bars, the panes together and the docked action get, centered in the screen.
+ * When unspecified, a pane with the full width to itself, which is a single pane or either stacked pane, stops at
+ * [RisoLayoutTokens.singlePaneMaxWidth], and panes side by side at [RisoLayoutTokens.dialogMaxWidth]. Pass
+ * [Dp.Infinity] to fill the screen in every arrangement.
  * @param secondaryPane The secondary pane's content, or `null` for a single-pane screen.
+ * @throws IllegalArgumentException If [primaryPaneFraction] isn't more than 0 and less than 1, or [maxContentWidth]
+ * isn't more than zero.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -175,8 +171,11 @@ public fun RisoScaffold(
     bottomBar: (@Composable () -> Unit)? = null,
     pagingState: RisoScaffoldPagingState = rememberRisoScaffoldPagingState(),
     onPageTurn: (RisoPageTurn) -> Unit = {},
+    primaryPaneFraction: Float = EQUAL_PANES,
+    maxContentWidth: Dp = Dp.Unspecified,
     secondaryPane: (@Composable () -> Unit)? = null,
 ) {
+    requirePaneSizes(primaryPaneFraction = primaryPaneFraction, maxContentWidth = maxContentWidth)
     val scaffoldPane = @Composable { pane: RisoPane, content: @Composable () -> Unit ->
         ScaffoldPane(
             pane = pane,
@@ -188,63 +187,94 @@ public fun RisoScaffold(
             content = content,
         )
     }
-    val isSinglePane = secondaryPane == null || layoutMode == RisoLayoutMode.SinglePane
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = RisoTheme.colors.background,
     ) { innerPadding ->
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(RisoTheme.layout.screenPadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (topBar != null) ScaffoldBar(isAbovePanes = true, isSinglePane = isSinglePane, content = topBar)
-            RisoAdaptivePaneLayout(
-                modifier = Modifier
-                    .weight(1f)
-                    .scaffoldWidth(isSinglePane = isSinglePane),
+            val arrangement = RisoTheme.layout.paneArrangement(
                 layoutMode = layoutMode,
-                activePane = activePane,
-                primaryPane = { scaffoldPane(RisoPane.Primary, primaryPane) },
-                secondaryPane = secondaryPane?.let { content -> { scaffoldPane(RisoPane.Secondary, content) } },
+                hasSecondaryPane = secondaryPane != null,
+                width = maxWidth,
+                height = maxHeight,
             )
-            if (floatingActionButton != null) {
-                Box(
-                    modifier = Modifier
-                        .scaffoldWidth(isSinglePane = isSinglePane)
-                        .gapUnlessEmpty(gap = RisoTheme.spacing.medium, isAbove = true),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    floatingActionButton()
-                }
+            val contentWidth = scaffoldContentWidth(arrangement = arrangement, maxContentWidth = maxContentWidth)
+            ScaffoldBody(
+                contentWidth = contentWidth,
+                topBar = topBar,
+                floatingActionButton = floatingActionButton,
+                bottomBar = bottomBar,
+            ) { paneModifier ->
+                PaneLayout(
+                    arrangement = arrangement,
+                    activePane = activePane,
+                    primaryPaneFraction = primaryPaneFraction,
+                    maxWidth = contentWidth,
+                    primaryPane = { scaffoldPane(RisoPane.Primary, primaryPane) },
+                    secondaryPane = secondaryPane?.let { content -> { scaffoldPane(RisoPane.Secondary, content) } },
+                    modifier = paneModifier,
+                )
             }
-            if (bottomBar != null) ScaffoldBar(isAbovePanes = false, isSinglePane = isSinglePane, content = bottomBar)
         }
     }
 }
 
-// The bars and docked action line up with the panes.
+// The widest the bars, the panes together and the docked action get, so that they line up.
 @Composable
 @ReadOnlyComposable
-private fun Modifier.scaffoldWidth(isSinglePane: Boolean): Modifier {
+private fun scaffoldContentWidth(arrangement: PaneArrangement, maxContentWidth: Dp): Dp {
     val layout = RisoTheme.layout
-    val cap = if (isSinglePane) {
-        minOf(a = layout.dialogMaxWidth, b = layout.singlePaneMaxWidth)
-    } else {
-        layout.dialogMaxWidth
+    return maxContentWidth.takeOrElse {
+        if (arrangement == PaneArrangement.SideBySide) {
+            layout.dialogMaxWidth
+        } else {
+            minOf(a = layout.dialogMaxWidth, b = layout.singlePaneMaxWidth)
+        }
     }
-    return widthIn(max = cap).fillMaxWidth()
 }
 
+// The panes take the height the bars and the docked action leave. They get their modifier from here because only a
+// column's own scope can give out its remaining height.
 @Composable
-private fun ScaffoldBar(isAbovePanes: Boolean, isSinglePane: Boolean, content: @Composable () -> Unit) {
+private fun ScaffoldBody(
+    contentWidth: Dp,
+    topBar: (@Composable () -> Unit)?,
+    floatingActionButton: (@Composable () -> Unit)?,
+    bottomBar: (@Composable () -> Unit)?,
+    panes: @Composable (Modifier) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (topBar != null) ScaffoldBar(isAbovePanes = true, contentWidth = contentWidth, content = topBar)
+        panes(Modifier.weight(1f).scaffoldWidth(contentWidth))
+        if (floatingActionButton != null) {
+            Box(
+                modifier = Modifier
+                    .scaffoldWidth(contentWidth)
+                    .gapUnlessEmpty(gap = RisoTheme.spacing.medium, isAbove = true),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                floatingActionButton()
+            }
+        }
+        if (bottomBar != null) ScaffoldBar(isAbovePanes = false, contentWidth = contentWidth, content = bottomBar)
+    }
+}
+
+private fun Modifier.scaffoldWidth(contentWidth: Dp): Modifier =
+    if (contentWidth.isFinite) widthIn(max = contentWidth).fillMaxWidth() else fillMaxWidth()
+
+@Composable
+private fun ScaffoldBar(isAbovePanes: Boolean, contentWidth: Dp, content: @Composable () -> Unit) {
     val gap = RisoTheme.spacing.medium
     Box(
         modifier = Modifier
             .gapUnlessEmpty(gap = gap, isAbove = !isAbovePanes)
-            .scaffoldWidth(isSinglePane = isSinglePane),
+            .scaffoldWidth(contentWidth),
     ) {
         content()
     }
