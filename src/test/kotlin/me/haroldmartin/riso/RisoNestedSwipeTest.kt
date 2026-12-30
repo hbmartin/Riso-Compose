@@ -902,6 +902,65 @@ class RisoNestedSwipeTest {
         assertEquals(step, outer.value)
     }
 
+    // Only one of the fingers pulls the list, but both move alike, or the other one as far as the list scrolls once the
+    // first move passed touch slop.
+    @Test
+    fun aSwipeTurnsThePageWhileAnotherFingerMovesAlongNextToTheList() {
+        show()
+        var touchSlop = 0f
+
+        listOf(Offset(20f, 290f), Offset(280f, 30f)).forEach { besideTheList ->
+            listOf(true, false).forEach { isOneMove ->
+                composeRule.runOnIdle { outer.dispatchRawDelta(-outer.value.toFloat()) }
+                composeRule.onNodeWithTag("outer").performTouchInput {
+                    touchSlop = viewConfiguration.touchSlop
+                    down(pointerId = 1, position = Offset(150f, 200f))
+                    down(pointerId = 2, position = besideTheList)
+                    repeat(if (isOneMove) 1 else 6) {
+                        val pull = if (isOneMove) 60f else 25f
+                        updatePointerBy(pointerId = 1, delta = Offset(0f, -pull))
+                        updatePointerBy(pointerId = 2, delta = Offset(0f, if (isOneMove) touchSlop - pull else -pull))
+                        move(delayMillis = 10)
+                    }
+                    up(pointerId = 1)
+                }
+                composeRule.waitForIdle()
+                assertEquals("another finger at $besideTheList, in one move: $isOneMove", step, outer.value)
+
+                composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 2) }
+                composeRule.waitForIdle()
+                assertEquals("after both lifted", step, outer.value)
+            }
+        }
+    }
+
+    // The row leaves the second finger's vertical move alone, although the list scrolls exactly that far with the first.
+    @Test
+    fun aRowSwipeThatFirstMovedAlongWithTheListDoesNotReleaseTheSwipe() {
+        show()
+
+        composeRule.onNodeWithTag("outer").performTouchInput {
+            down(pointerId = 1, position = Offset(150f, 200f))
+            down(pointerId = 2, position = Offset(280f, 35f))
+            updatePointerBy(pointerId = 1, delta = Offset(0f, -viewConfiguration.touchSlop - 22f))
+            updatePointerBy(pointerId = 2, delta = Offset(0f, -22f))
+            move(delayMillis = 10)
+            repeat(4) {
+                updatePointerBy(pointerId = 2, delta = Offset(-50f, 0f))
+                move(delayMillis = 10)
+            }
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        composeRule.waitForIdle()
+        assertTrue("the row must have moved", row.value > 0)
+        assertEquals("the first finger still holds the page", 0, outer.value)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 1) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
     // A button takes the lift of a tap, and an item that was pressed long takes every move after that, but neither of
     // them scrolls.
     @Test

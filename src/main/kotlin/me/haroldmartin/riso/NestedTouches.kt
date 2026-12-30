@@ -116,8 +116,8 @@ internal class NestedTouches(
 }
 
 // Finds out which finger scrolls the content and whether it lifted. A scrollable takes every move of a finger that
-// caught it gliding, whichever way it goes, and a button takes the lift of a tap. So a taken move doesn't tell whether
-// a finger swipes, but that the content scrolled about as far does.
+// caught it gliding, whichever way it goes, and a button takes the lift of a tap. So a taken move alone doesn't tell
+// whether a finger swipes, but that the content scrolled about as far does.
 @Suppress("AvoidMutableCollections", "AvoidVarsExceptWithDelegate")
 private class NestedFingers(scope: CoroutineScope, private val touchSlop: () -> Float) {
     private val travelByPointer = mutableMapOf<PointerId, FingerTravel>()
@@ -139,7 +139,7 @@ private class NestedFingers(scope: CoroutineScope, private val touchSlop: () -> 
         val deltaY = change.positionChangeIgnoreConsumed().y
         if (deltaY != 0f) {
             travel.move(deltaY)
-            moves += FingerMove(travel = travel, deltaY = deltaY)
+            moves += FingerMove(travel = travel, change = change, deltaY = deltaY)
             forgetMoves.request()
         }
         if (change.changedToUpIgnoreConsumed()) {
@@ -149,10 +149,15 @@ private class NestedFingers(scope: CoroutineScope, private val touchSlop: () -> 
         }
     }
 
-    // The drag that scrolled can be a little shorter than the finger's move, because it leaves out touch slop.
+    // The drag that scrolled can be a little shorter than the finger's move, because it leaves out touch slop. Another
+    // finger may have moved exactly that far, so moves that the content took come first.
     fun onScroll(deltaY: Float) {
-        val closest = compareBy<FingerMove> { abs(it.deltaY - deltaY) }.thenBy { !it.travel.hasScrolled }
-        val travel = moves.minWithOrNull(closest)?.travel ?: return
+        val likeliest = compareBy<FingerMove>(
+            { !it.change.isConsumed },
+            { abs(it.deltaY - deltaY) },
+            { !it.travel.hasScrolled },
+        )
+        val travel = moves.minWithOrNull(likeliest)?.travel ?: return
         travel.hasScrolled = true
         if (travel.isUp && isSwipe(travel)) hasLifted = true
     }
@@ -181,7 +186,7 @@ private val PointerEvent.isPan: Boolean
 private fun PointerEvent.panOffsetsY(): List<Float> =
     changes.flatMap { change -> change.historical.map { it.panOffset.y } + change.panOffset.y }
 
-private data class FingerMove(val travel: FingerTravel, val deltaY: Float)
+private data class FingerMove(val travel: FingerTravel, val change: PointerInputChange, val deltaY: Float)
 
 // How far up and down a finger went. Adding up its moves instead would turn the noise of a resting finger into travel,
 // and comparing only where it set off and lifted would lose a swipe that turned around.
