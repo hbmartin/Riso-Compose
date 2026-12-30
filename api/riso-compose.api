@@ -275,7 +275,7 @@ public final class me/haroldmartin/riso/RisoMarkPosition : java/lang/Enum {
 }
 
 public final class me/haroldmartin/riso/RisoPageButtonsKt {
-	public static final fun RisoPageButtons (Lme/haroldmartin/riso/RisoPager;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoPageButtons (Lme/haroldmartin/riso/RisoPager;Landroidx/compose/ui/Modifier;ZLandroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoPageInfo {

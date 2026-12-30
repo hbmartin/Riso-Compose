@@ -1,6 +1,7 @@
 package me.haroldmartin.riso.showcase
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -115,10 +116,14 @@ internal fun ColumnScope.ColorChooserDemo() {
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
     if (paletteColor != null) {
+        val shape = RisoTheme.shapes.control
         Text(
             text = "Text in its content color",
             color = paletteColor.contentColor,
-            modifier = Modifier.background(paletteColor.color).padding(RisoTheme.spacing.small),
+            modifier = Modifier
+                .background(paletteColor.color, shape)
+                .border(RisoTheme.borders.standard, RisoTheme.colors.outline, shape)
+                .padding(RisoTheme.spacing.small),
         )
     }
     RisoColorChooser(

@@ -3,6 +3,7 @@ package me.haroldmartin.riso
 import android.app.Dialog
 import android.content.pm.ApplicationInfo
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Window
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +31,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -41,6 +44,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
@@ -330,6 +334,164 @@ class RisoPickerDialogTest {
             assertEquals(2, backs)
             assertEquals(2, dismissals)
         }
+    }
+
+    @Test
+    fun escapeCallsOnBackWhenPresentAndDismissesWithoutIt() {
+        val hasBack = mutableStateOf(true)
+        var backs = 0
+        var dismissals = 0
+        var childEscapes = 0
+        lateinit var window: Window
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = { dismissals++ },
+                    title = "Time zone",
+                    primaryPane = {
+                        input = LocalInputModeManager.current
+                        window = (LocalView.current.parent as DialogWindowProvider).window
+                        RisoButton(
+                            onClick = {},
+                            modifier = Modifier
+                                .testTag("child")
+                                .onKeyEvent { event ->
+                                    if (event.key == Key.Escape) {
+                                        childEscapes++
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                },
+                        ) { Text("Child") }
+                    },
+                    onBack = if (hasBack.value) {
+                        { backs++ }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+
+        // Unfocused dialog: hardware Escape goes to onBack, not onDismissRequest.
+        composeRule.runOnIdle {
+            window.sendKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+            window.sendKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+            assertEquals("unhandled Escape invokes onBack", 1, backs)
+            assertEquals("Escape must not dismiss when onBack is present", 0, dismissals)
+
+            // A stray release or canceled press does not fire onBack.
+            window.sendKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+            window.sendKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+            val canceledUp = KeyEvent(
+                0L,
+                0L,
+                KeyEvent.ACTION_UP,
+                KeyEvent.KEYCODE_ESCAPE,
+                0,
+                0,
+                0,
+                0,
+                KeyEvent.FLAG_CANCELED,
+            )
+            window.sendKey(canceledUp)
+            assertEquals(1, backs)
+            assertEquals(0, dismissals)
+        }
+
+        // A focused child gets first chance at Escape.
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithTag("child").requestFocus()
+        composeRule.runOnIdle {
+            window.sendKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+            window.sendKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+            assertEquals("focused child handled Escape", 2, childEscapes)
+            assertEquals(1, backs)
+            assertEquals(0, dismissals)
+            hasBack.value = false
+        }
+
+        // Without onBack, unhandled Escape dismisses again.
+        composeRule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        composeRule.runOnIdle {
+            window.sendKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+            window.sendKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+            // Focus is still on the child which consumes Escape; verify child handled it.
+            assertEquals(4, childEscapes)
+            assertEquals(0, dismissals)
+        }
+    }
+
+    @Test
+    fun escapeDismissesWhenOnBackBecomesNullWithoutFocusedChild() {
+        val hasBack = mutableStateOf(true)
+        var backs = 0
+        var dismissals = 0
+        lateinit var window: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = { dismissals++ },
+                    title = "Time zone",
+                    primaryPane = { window = (LocalView.current.parent as DialogWindowProvider).window },
+                    onBack = if (hasBack.value) {
+                        { backs++ }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+
+        composeRule.runOnIdle {
+            window.sendKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+            window.sendKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+            assertEquals(1, backs)
+            assertEquals(0, dismissals)
+            hasBack.value = false
+        }
+
+        composeRule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        composeRule.runOnIdle {
+            window.sendKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+            window.sendKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+            assertEquals(1, backs)
+            assertEquals("Escape dismisses once onBack is removed", 1, dismissals)
+        }
+    }
+
+    @Test
+    fun removingFocusedBackButtonKeepsFocusInsideDialog() {
+        val hasBack = mutableStateOf(true)
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Paper size",
+                    primaryPane = {
+                        input = LocalInputModeManager.current
+                        RisoButton(onClick = {}) { Text("First option") }
+                    },
+                    confirm = RisoPickerAction("Apply", onClick = {}),
+                    onBack = if (hasBack.value) {
+                        { hasBack.value = false }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithContentDescription("Back")
+            .requestFocus()
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.Enter) }
+        composeRule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        composeRule.onNodeWithText("First option").assertIsFocused()
     }
 
     @Test

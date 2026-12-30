@@ -176,7 +176,7 @@ internal fun ColumnScope.PageButtonsDemo() {
 private fun PagePosition(pageState: RisoPageState) {
     val page = pageState.page
     Text(
-        text = if (page == null) "One page" else "Page ${page.number} of ${page.total}",
+        text = page?.let { "Page ${it.number} of ${it.total}" }.orEmpty(),
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
 }

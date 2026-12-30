@@ -255,6 +255,26 @@ class RisoPagedScrollTest {
         assertEquals(400.dp, offset)
     }
 
+    @Test
+    fun pageButtonsRespectKeysDisabled() {
+        show {
+            Column {
+                RisoPagedScroll(modifier = REGION, state = state, paging = NO_OVERLAP, pageButtons = false) {
+                    Tall()
+                }
+                RisoPageButtons(pager = state, keys = false)
+            }
+        }
+
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithContentDescription("Next page").requestFocus()
+        composeRule.onNodeWithContentDescription("Next page").performKeyInput { pressKey(Key.PageDown) }
+        assertEquals("keys = false ignores Page Down on the buttons", 0.dp, offset)
+
+        composeRule.onNodeWithContentDescription("Next page").performClick()
+        assertEquals(400.dp, offset)
+    }
+
     private fun showPagedScroll(hasPageKeys: Boolean = false) = show {
         if (hasPageKeys) RisoPageKeys(pager = state)
         if (isShown) {

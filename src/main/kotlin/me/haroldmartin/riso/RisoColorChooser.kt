@@ -74,7 +74,7 @@ public enum class RisoPaletteColor(public val color: Color, @StringRes internal 
      * Black or white, whichever is easier to read on [color]: use it for text and marks an app draws on the color.
      * One of the two always reaches a contrast of 4.5 to 1. [RisoColorChooser] draws its check in it.
      */
-    public val contentColor: Color get() = checkColorFor(swatch = color)
+    public val contentColor: Color = checkColorFor(swatch = color)
 
     /** Operations over the whole palette. */
     public companion object {
@@ -152,7 +152,7 @@ public fun RisoColorChooser(
     ) {
         RisoPaletteColor.entries.forEach { paletteColor ->
             ColorSwatch(
-                color = paletteColor.color,
+                paletteColor = paletteColor,
                 description = paletteColor.displayName(),
                 selected = selection == RisoColorChoice.Palette(paletteColor),
                 enabled = enabled,
@@ -170,7 +170,13 @@ public fun RisoColorChooser(
 }
 
 @Composable
-private fun ColorSwatch(color: Color, description: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun ColorSwatch(
+    paletteColor: RisoPaletteColor,
+    description: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     val outline = if (enabled) RisoTheme.colors.outline else RisoTheme.colors.disabled
     val borderWidth = if (selected) RisoTheme.borders.strong else RisoTheme.borders.standard
     val shape = RisoTheme.shapes.control
@@ -189,11 +195,11 @@ private fun ColorSwatch(color: Color, description: String, selected: Boolean, en
                 if (!enabled) disabled()
             }
             .clip(shape)
-            .background(color)
+            .background(paletteColor.color)
             .border(borderWidth, outline, shape),
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) SelectedCheckmark(checkColorFor(color))
+        if (selected) SelectedCheckmark(paletteColor.contentColor)
     }
 }
 

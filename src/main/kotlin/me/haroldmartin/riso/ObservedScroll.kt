@@ -48,13 +48,21 @@ internal fun Modifier.observedVerticalScroll(
     paging: RisoPaging,
     enabled: Boolean = true,
 ): Modifier {
+    if (!enabled) {
+        return pagedVerticalScroll(
+            state = observed.scroll,
+            paging = paging,
+            enabled = false,
+            keyHandler = observed.keyHandler,
+        )
+    }
     val gesture = observed.observation.gesture
     return nestedScroll(gesture)
         .pointerInput(gesture) { with(gesture) { watchTouches() } }
         .pagedVerticalScroll(
             state = observed.scroll,
             paging = paging,
-            enabled = enabled,
+            enabled = true,
             keyHandler = observed.keyHandler,
         )
         .nestedScroll(gesture.listScrolls)

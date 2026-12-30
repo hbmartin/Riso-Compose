@@ -82,11 +82,11 @@ showcase app. Use the terms in `GLOSSARY.md`.
   step in each. The page state is published after the first frame, so a screenshot preview that needs it sets it.
 - Public state belongs to callers. Components take a value and a change callback; only presentational UI state
   (`RisoExpandableSection`, `RisoSelectField`, and `RisoDatePicker`'s convenience overloads) keeps its own state.
-  `RisoTextField`'s `String` overload keeps a `TextFieldState` only to leave the keyboard's composing text alone, and
-  puts the caller's value back after every composition (`ControlledText.kt`). Robolectric types a letter for Ctrl+Z,
-  so its test undoes through `TextFieldState.undoState`.
+  `RisoTextField`'s `String` overload keeps a saved `TextFieldState` only to leave the keyboard's composing text alone,
+  and unwinds refused or rewritten edits in `ControlledText.kt` so undo history stays in terms of accepted values.
+  Robolectric types a letter for Ctrl+Z, so its test undoes through `TextFieldState.undoState`.
 - A control that must not change size with its state measures both looks: `RisoToggleButton` composes its label once
-  for each and draws one, and `RisoSegmentedControl` measures its labels in bold.
+  for each and places only the active one, and `RisoSegmentedControl` measures its labels in bold.
 - Interactive components use the internal `risoClickable` (no ripple; a static focus ring drawn inside the bounds), keep
   the `minimumTouchTarget`, and never convey state with color: there is no accent. Apply `risoClickable` before any
   `clip`: Compose hit-tests against the clip shape, so a clip first shrinks the touch target. A control that draws its own
@@ -112,6 +112,7 @@ showcase app. Use the terms in `GLOSSARY.md`.
   Auxiliary, dismiss and confirm invoke their own callbacks. The caller owns visibility, selection and scrolling within
   each pane. Only the Back button, the title and the buttons can receive unbounded height. Keep placement in
   `PickerLayout.kt` in start-relative pixels. Use `placeRelative` once. Use `RisoDialog` for a custom title, footer or
-  layout. With `onBack`, the system's Back goes to it through a `BackHandler` on the dialog window's own dispatcher.
+  layout. With `onBack`, system Back goes to it through a `BackHandler` on the dialog window's own dispatcher and
+  unhandled hardware Escape goes to it through the dialog's key listener.
 - Library string resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.

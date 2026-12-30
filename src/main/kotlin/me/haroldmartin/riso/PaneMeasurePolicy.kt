@@ -21,7 +21,8 @@ import kotlin.math.roundToInt
 private fun sharedLength(primary: Int, secondary: Int, gap: Int, primaryFraction: Float): Long {
     val forPrimary = ceil(primary / primaryFraction.toDouble())
     val forSecondary = ceil(secondary / (1.0 - primaryFraction))
-    return maxOf(a = forPrimary, b = forSecondary).toLong() + gap
+    val content = minOf(a = maxOf(a = forPrimary, b = forSecondary), b = Constraints.Infinity.toDouble()).toLong()
+    return content + gap
 }
 
 // A pane is exactly as wide as its share of a width that has a limit. Only panes that share the area are exactly as

@@ -1,6 +1,9 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +23,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -115,5 +122,44 @@ class RisoToggleButtonTest {
 
         composeRule.onNodeWithText("Mon").assertIsNotEnabled().assertIsOn().performClick()
         assertEquals(emptyList<Boolean>(), reports)
+    }
+
+    @Test
+    fun preservesAmbientTextStyleAttributes() {
+        val seenSpacing = mutableListOf<TextUnit>()
+        composeRule.setContent {
+            RisoTheme {
+                ProvideTextStyle(TextStyle(letterSpacing = 2.sp)) {
+                    RisoToggleButton(checked = false, onCheckedChange = {}) {
+                        seenSpacing += LocalTextStyle.current.letterSpacing
+                        Text("Mon")
+                    }
+                }
+            }
+        }
+
+        assertEquals(listOf(2.sp, 2.sp), seenSpacing)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun narrowWrappingLabelKeepsHeightAcrossToggle() {
+        var isChecked by mutableStateOf(false)
+        composeRule.setContent {
+            RisoTheme {
+                RisoToggleButton(
+                    checked = isChecked,
+                    onCheckedChange = { isChecked = it },
+                    modifier = Modifier.width(96.dp).testTag("toggle"),
+                ) {
+                    Text("Every Monday")
+                }
+            }
+        }
+        val uncheckedBounds = composeRule.onNodeWithTag("toggle").getBoundsInRoot()
+
+        composeRule.onNodeWithTag("toggle").performClick().assertIsOn()
+
+        assertEquals(uncheckedBounds, composeRule.onNodeWithTag("toggle").getBoundsInRoot())
     }
 }

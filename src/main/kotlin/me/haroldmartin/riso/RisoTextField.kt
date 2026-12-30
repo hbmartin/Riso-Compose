@@ -109,10 +109,11 @@ public fun RisoTextField(
  * takes a [TextFieldState], and it always shows [value]: an edit that [onValueChange] doesn't answer by passing the
  * new text is taken back, and a different text replaces it.
  *
- * Set the text you pass as [value] inside [onValueChange] itself, in Compose state or a `StateFlow` for example. The
- * field compares the two before the next frame. A value that arrives later, from a database or over the network,
- * loses what the user typed in the meantime and restarts the keyboard's suggestions on every key. With a holder like
- * that, use the [TextFieldState] overload.
+ * Set the text you pass as [value] synchronously inside [onValueChange], in Compose state (`mutableStateOf`) or a
+ * directly mutated `MutableStateFlow` collected on the main thread. The field compares the two before the next frame.
+ * A value that arrives on a later frame—from a derived `StateFlow` (`map`, `combine`, `stateIn`), a background
+ * dispatcher, a database or the network—loses what the user typed in the meantime and restarts the keyboard's
+ * suggestions on every key. With a holder like that, use the [TextFieldState] overload.
  *
  * The cursor and the selection stay with the field. A value set from outside leaves them where they were, as far as
  * the new text reaches.

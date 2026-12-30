@@ -301,6 +301,73 @@ class RisoPaneArrangementTest {
         assertEquals(DpSize(width = 50.dp, height = 40.dp), layoutSize())
     }
 
+    @Test
+    fun autoRespectsFiniteMaxContentWidth() {
+        var area by mutableStateOf(DpSize(width = 1000.dp, height = 900.dp))
+        composeRule.setContent {
+            RisoTheme {
+                RisoAdaptivePaneLayout(
+                    modifier = Modifier.size(area).testTag("layout"),
+                    maxContentWidth = 500.dp,
+                    primaryPane = { Box(modifier = Modifier.fillMaxSize().testTag("primary")) },
+                    secondaryPane = { Box(modifier = Modifier.fillMaxSize().testTag("secondary")) },
+                )
+            }
+        }
+        // Capped to 500 by 900, Auto stacks instead of cramming two panes side by side into 500dp.
+        val primary = paneBounds("primary")
+        val secondary = paneBounds("secondary")
+        assertEquals(500.dp, primary.right - primary.left)
+        assertEquals(primary.left, secondary.left)
+        assertEquals(true, secondary.top > primary.bottom)
+
+        // Capped to 500 by 600, Auto falls back to a single pane.
+        composeRule.runOnIdle { area = DpSize(width = 1000.dp, height = 600.dp) }
+        composeRule.onNodeWithTag("secondary").assertDoesNotExist()
+        assertEquals(500.dp, paneBounds("primary").right - paneBounds("primary").left)
+    }
+
+    @Test
+    fun scaffoldAutoRespectsFiniteMaxContentWidth() {
+        composeRule.setContent {
+            RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                RisoScaffold(
+                    modifier = Modifier.size(width = 1000.dp, height = 900.dp).testTag("layout"),
+                    scrollPanes = false,
+                    maxContentWidth = 500.dp,
+                    primaryPane = { Box(modifier = Modifier.fillMaxSize().testTag("primary")) },
+                    secondaryPane = { Box(modifier = Modifier.fillMaxSize().testTag("secondary")) },
+                )
+            }
+        }
+
+        val primary = paneBounds("primary")
+        val secondary = paneBounds("secondary")
+        assertEquals(500.dp, primary.right - primary.left)
+        assertEquals(primary.left, secondary.left)
+        assertEquals(true, secondary.top > primary.bottom)
+    }
+
+    @Test
+    fun intrinsicQueriesHandleTinyPrimaryPaneFractionWithoutOverflow() {
+        composeRule.setContent {
+            RisoTheme {
+                Box(modifier = Modifier.width(IntrinsicSize.Min).height(IntrinsicSize.Min).testTag("layout")) {
+                    PaneLayout(
+                        arrangement = PaneArrangement.SideBySide,
+                        activePane = RisoPane.Primary,
+                        primaryPaneFraction = Float.MIN_VALUE,
+                        maxWidth = Dp.Infinity,
+                        primaryPane = { Box(modifier = Modifier.size(width = 50.dp, height = 40.dp)) },
+                        secondaryPane = { Box(modifier = Modifier.size(width = 90.dp, height = 30.dp)) },
+                    )
+                }
+            }
+        }
+
+        assertEquals(true, layoutSize().width > 0.dp)
+    }
+
     private fun layoutSize(): DpSize {
         val bounds = composeRule.onNodeWithTag("layout").getBoundsInRoot()
         return DpSize(width = bounds.right - bounds.left, height = bounds.bottom - bounds.top)

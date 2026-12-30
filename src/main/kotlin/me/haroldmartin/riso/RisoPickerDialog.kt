@@ -133,6 +133,15 @@ internal fun PickerContent(
     panes: @Composable () -> Unit,
 ) {
     val spacing = RisoTheme.spacing
+    val contentFocus = remember { FocusRequester() }
+    var isBackFocused by remember { mutableStateOf(false) }
+    // Removing a focused Back button when returning to the parent page would otherwise drop focus out of the dialog.
+    if (isBackFocused && onBack == null) {
+        SideEffect {
+            isBackFocused = false
+            contentFocus.requestFocus()
+        }
+    }
     val measurePolicy = remember(key1 = spacing.medium, key2 = spacing.small, key3 = minimumPaneHeight) {
         PickerContentMeasurePolicy(
             inset = spacing.medium,
@@ -142,12 +151,13 @@ internal fun PickerContent(
     }
     Layout(
         contents = listOf(
-            { PickerHeader(title = title, onBack = onBack) },
+            { PickerHeader(title = title, onBack = onBack, onBackFocusChange = { isBackFocused = it }) },
             panes,
             { PickerActions(auxiliary = auxiliary, dismiss = dismiss, confirm = confirm) },
         ),
         modifier = Modifier
             .fillMaxSize()
+            .focusRequester(contentFocus)
             .semantics { paneTitle = title }
             .intrinsicLimits()
             .pagedVerticalScroll(state = rememberScrollState(), paging = paging),
@@ -368,9 +378,13 @@ private fun PickerActions(auxiliary: RisoPickerAction?, dismiss: RisoPickerActio
 // The Back button comes first, so focus and accessibility services reach it before the title.
 @Composable
 @Suppress("MultipleEmitters")
-private fun PickerHeader(title: String, onBack: (() -> Unit)?) {
+private fun PickerHeader(title: String, onBack: (() -> Unit)?, onBackFocusChange: (Boolean) -> Unit) {
     if (onBack != null) {
-        RisoIconButton(onClick = onBack, contentDescription = stringResource(R.string.riso_back)) {
+        RisoIconButton(
+            onClick = onBack,
+            contentDescription = stringResource(R.string.riso_back),
+            modifier = Modifier.onFocusChanged { onBackFocusChange(it.hasFocus) },
+        ) {
             RisoGlyph(glyph = RisoGlyphKind.ArrowBack)
         }
     }

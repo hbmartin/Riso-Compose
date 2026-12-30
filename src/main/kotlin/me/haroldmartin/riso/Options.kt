@@ -1,7 +1,6 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
@@ -14,9 +13,16 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
@@ -24,6 +30,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 
 /**
  * A [RisoButton] that represents one exclusive choice. When selected it shows a strong outline, a bold label and a
@@ -68,7 +78,7 @@ public fun RisoChoiceButton(
  * [RisoChoiceButton]. For one setting with its label beside it, use [RisoCheckboxRow] or [RisoSwitchRow].
  *
  * The button is always as large as its checked form, so checking it never moves the buttons around it. To measure
- * both forms, [content] is composed twice and one of them is drawn, so keep state and effects out of it.
+ * both forms, [content] is composed twice and only the active one is placed, so keep state and effects out of it.
  *
  * @param checked Whether the button is on.
  * @param onCheckedChange Called with the new value when the button is clicked.
@@ -91,19 +101,23 @@ public fun RisoToggleButton(
         role = Role.Checkbox,
         emphasis = if (checked) RisoButtonEmphasis.Strong else RisoButtonEmphasis.Standard,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            ToggleForm(isChecked = true, isShown = checked, content = content)
-            ToggleForm(isChecked = false, isShown = !checked, content = content)
-        }
+        val measurePolicy = remember(checked) { ToggleFormMeasurePolicy(shownIndex = if (checked) 0 else 1) }
+        Layout(
+            content = {
+                ToggleForm(isChecked = true, isShown = checked, content = content)
+                ToggleForm(isChecked = false, isShown = !checked, content = content)
+            },
+            measurePolicy = measurePolicy,
+        )
     }
 }
 
-// One of a toggle button's two looks. The one that isn't shown still takes its room, and nothing else.
+// One of a toggle button's two looks. The one that isn't shown is measured for size but never placed or announced.
 @Composable
 private fun ToggleForm(isChecked: Boolean, isShown: Boolean, content: @Composable RowScope.() -> Unit) {
-    val label = RisoTheme.typography.label
+    val weight = if (isChecked) FontWeight.Bold else RisoTheme.typography.label.fontWeight
     Row(
-        modifier = if (isShown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+        modifier = if (isShown) Modifier else Modifier.clearAndSetSemantics {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isChecked) {
@@ -114,12 +128,43 @@ private fun ToggleForm(isChecked: Boolean, isShown: Boolean, content: @Composabl
                     .size(RisoTheme.layout.checkMarkSize),
             )
         }
-        CompositionLocalProvider(
-            LocalTextStyle provides if (isChecked) label.copy(fontWeight = FontWeight.Bold) else label,
-        ) {
+        CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontWeight = weight)) {
             content()
         }
     }
+}
+
+// Sizes a toggle button's content to the larger of its checked and unchecked forms, placing only the active one.
+private class ToggleFormMeasurePolicy(private val shownIndex: Int) : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val relaxed = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(relaxed) }
+        val width = constraints.constrainWidth(placeables.maxOfOrNull { it.width } ?: 0)
+        val height = constraints.constrainHeight(placeables.maxOfOrNull { it.height } ?: 0)
+        val shown = placeables.getOrNull(index = shownIndex)
+        return layout(width = width, height = height) {
+            if (shown != null) {
+                val offset = Alignment.Center.align(
+                    size = IntSize(width = shown.width, height = shown.height),
+                    space = IntSize(width = width, height = height),
+                    layoutDirection = layoutDirection,
+                )
+                shown.place(offset)
+            }
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.maxOfOrNull { it.minIntrinsicWidth(height) } ?: 0
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.maxOfOrNull { it.maxIntrinsicWidth(height) } ?: 0
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables.maxOfOrNull { it.minIntrinsicHeight(width) } ?: 0
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables.maxOfOrNull { it.maxIntrinsicHeight(width) } ?: 0
 }
 
 /**

@@ -105,7 +105,7 @@ runs both examples, and its tests check them.
 - Recompile everything that uses Riso. `RisoTypography`, `RisoSpacing` and several composables have new parameters with
   defaults. Pass arguments by name, because some of the new parameters come before existing ones.
 - `RisoDialog` now fits the height of its content. Pass `height = RisoDialogHeight.Fill` to keep the fixed height.
-- Add `ArrowBack` and `ArrowForward` to any exhaustive `when` over `RisoGlyphKind`.
+- Add `ArrowBack` and `ArrowForward` to any exhaustive `when` over `RisoGlyphs` (renamed to `RisoGlyphKind` above).
 - Inside `RisoTheme`, Material 3's `headlineMedium` and `titleMedium` now use Riso's `heading` and `subheading`.
 - The cursor in text fields no longer blinks.
 
@@ -421,8 +421,10 @@ action rather than running the same query twice.
 
 `RisoTextField` also takes the text as a `String`, for a screen that holds its form in one state object. That
 overload always shows the value you pass: an edit that `onValueChange` doesn't answer with the new text is taken back.
-Set the value inside `onValueChange`, in Compose state or a `StateFlow`. A value that arrives later, from a database
-for example, loses what was typed in the meantime, so use the `TextFieldState` overload with a holder like that.
+Set the value synchronously inside `onValueChange`, in Compose state (`mutableStateOf`) or a directly mutated
+`MutableStateFlow` collected on the main thread. A value that arrives on a later frame—from a derived `StateFlow`
+(`map`, `combine`, `stateIn`), a database, or a background dispatcher—loses what was typed in the meantime, so use the
+`TextFieldState` overload with a holder like that.
 
 ```kotlin
 RisoTextField(value = event.title, onValueChange = { title -> event = event.copy(title = title) }, label = "Title")

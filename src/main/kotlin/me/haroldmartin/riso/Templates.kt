@@ -68,9 +68,10 @@ public enum class RisoPane {
  * @param activePane The pane shown when only one fits.
  * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
  * side, or the height when stacked. The secondary pane gets the rest. Half by default.
- * @param maxContentWidth The widest the panes get together, centered in the layout. When unspecified, a pane with the
- * full width to itself, which is a single pane or either stacked pane, stops at [RisoLayoutTokens.singlePaneMaxWidth],
- * and panes side by side fill the layout. Pass [Dp.Infinity] to fill the layout in every arrangement.
+ * @param maxContentWidth The widest the panes get together, centered in the layout. A finite value also caps the width
+ * [RisoLayoutMode.Auto] chooses an arrangement for. When unspecified, a pane with the full width to itself, which is a
+ * single pane or either stacked pane, stops at [RisoLayoutTokens.singlePaneMaxWidth], and panes side by side fill the
+ * layout. Pass [Dp.Infinity] to fill the layout in every arrangement.
  * @param secondaryPane The secondary pane's content, or `null` for a single-pane layout.
  * @throws IllegalArgumentException If [primaryPaneFraction] isn't more than 0 and less than 1, or [maxContentWidth]
  * isn't more than zero.
@@ -89,10 +90,11 @@ public fun RisoAdaptivePaneLayout(
     requirePaneSizes(primaryPaneFraction = primaryPaneFraction, maxContentWidth = maxContentWidth)
     BoxWithConstraints(modifier = modifier) {
         val layout = RisoTheme.layout
+        val arrangementWidth = if (maxContentWidth.isFinite) minOf(a = maxWidth, b = maxContentWidth) else maxWidth
         val arrangement = layout.paneArrangement(
             layoutMode = layoutMode,
             hasSecondaryPane = secondaryPane != null,
-            width = maxWidth,
+            width = arrangementWidth,
             height = maxHeight,
         )
         PaneLayout(
@@ -148,10 +150,11 @@ internal const val EQUAL_PANES: Float = 0.5f
  * to ask the device for a full refresh. It isn't called when the content or the pane's size change.
  * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
  * side, or the height when stacked. The secondary pane gets the rest. Half by default.
- * @param maxContentWidth The widest the bars, the panes together and the docked action get, centered in the screen.
- * When unspecified, a pane with the full width to itself, which is a single pane or either stacked pane, stops at
- * [RisoLayoutTokens.singlePaneMaxWidth], and panes side by side at [RisoLayoutTokens.dialogMaxWidth]. Pass
- * [Dp.Infinity] to fill the screen in every arrangement.
+ * @param maxContentWidth The widest the bars, the panes together and the docked action get, centered in the screen. A
+ * finite value also caps the width [RisoLayoutMode.Auto] chooses an arrangement for. When unspecified, panes side by
+ * side stop at [RisoLayoutTokens.dialogMaxWidth], and a pane with the full width to itself, which is a single pane or
+ * either stacked pane, stops at the narrower of [RisoLayoutTokens.singlePaneMaxWidth] and
+ * [RisoLayoutTokens.dialogMaxWidth]. Pass [Dp.Infinity] to fill the screen in every arrangement.
  * @param secondaryPane The secondary pane's content, or `null` for a single-pane screen.
  * @throws IllegalArgumentException If [primaryPaneFraction] isn't more than 0 and less than 1, or [maxContentWidth]
  * isn't more than zero.
@@ -197,10 +200,11 @@ public fun RisoScaffold(
                 .padding(innerPadding)
                 .padding(RisoTheme.layout.screenPadding),
         ) {
+            val arrangementWidth = if (maxContentWidth.isFinite) minOf(a = maxWidth, b = maxContentWidth) else maxWidth
             val arrangement = RisoTheme.layout.paneArrangement(
                 layoutMode = layoutMode,
                 hasSecondaryPane = secondaryPane != null,
-                width = maxWidth,
+                width = arrangementWidth,
                 height = maxHeight,
             )
             val contentWidth = scaffoldContentWidth(arrangement = arrangement, maxContentWidth = maxContentWidth)

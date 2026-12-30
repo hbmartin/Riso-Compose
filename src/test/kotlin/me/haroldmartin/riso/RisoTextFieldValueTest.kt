@@ -147,13 +147,123 @@ class RisoTextFieldValueTest {
         }
         assertEquals("", shownText())
 
-        // A redo the caller refuses is taken back like any other edit.
+        // A redo the caller refuses is taken back like any other edit without polluting undo history.
         composeRule.runOnIdle {
             isAccepting = false
             controlled.field.undoState.redo()
         }
         composeRule.runOnIdle { assertEquals(listOf("abc", "", "abc"), reports) }
         assertEquals("", shownText())
+        composeRule.runOnIdle {
+            assertEquals("a refused redo leaves nothing to undo", false, controlled.field.undoState.canUndo)
+            controlled.field.undoState.undo()
+        }
+        composeRule.runOnIdle { assertEquals(listOf("abc", "", "abc"), reports) }
+        assertEquals("", shownText())
+    }
+
+    @Test
+    fun undoAndRedoOnNormalizedTextMoveBetweenAcceptedValues() {
+        var text by mutableStateOf("")
+        lateinit var controlled: ControlledText
+        composeRule.setContent {
+            RisoTheme {
+                controlled = rememberControlledText(value = text, onValueChange = { text = it.uppercase() })
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
+            }
+        }
+
+        field.performTextInput("a")
+        assertEquals("A", shownText())
+        assertEquals("A", text)
+
+        field.performTextInput("b")
+        assertEquals("AB", shownText())
+        assertEquals("AB", text)
+
+        composeRule.runOnIdle { controlled.field.undoState.undo() }
+        composeRule.runOnIdle { assertEquals("A", text) }
+        assertEquals("A", shownText())
+
+        composeRule.runOnIdle { controlled.field.undoState.undo() }
+        composeRule.runOnIdle { assertEquals("", text) }
+        assertEquals("", shownText())
+
+        composeRule.runOnIdle { controlled.field.undoState.redo() }
+        composeRule.runOnIdle { assertEquals("A", text) }
+        assertEquals("A", shownText())
+
+        composeRule.runOnIdle { controlled.field.undoState.redo() }
+        composeRule.runOnIdle { assertEquals("AB", text) }
+        assertEquals("AB", shownText())
+    }
+
+    @Test
+    fun undoAfterRefusedEditRevertsPriorAcceptedTextInsteadOfLooping() {
+        var text by mutableStateOf("")
+        lateinit var controlled: ControlledText
+        composeRule.setContent {
+            RisoTheme {
+                controlled = rememberControlledText(
+                    value = text,
+                    onValueChange = { if (it.all(Char::isDigit)) text = it },
+                )
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
+            }
+        }
+
+        field.performTextInput("12")
+        assertEquals("12", shownText())
+
+        field.performTextInput("x")
+        assertEquals("12", shownText())
+
+        composeRule.runOnIdle { controlled.field.undoState.undo() }
+        composeRule.runOnIdle { assertEquals("", text) }
+        assertEquals("", shownText())
+    }
+
+    @Test
+    fun refusedMidStringEditKeepsTheCursorWhereItWas() {
+        var text by mutableStateOf("1234")
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(
+                    value = text,
+                    onValueChange = { if (it.all(Char::isDigit)) text = it },
+                )
+            }
+        }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(1, 1, true) }
+
+        field.performTextInput("a")
+
+        assertEquals("1234", shownText())
+        assertEquals("a refused insert in the middle must not advance the cursor", TextRange(1), selection())
+    }
+
+    @Test
+    fun expandingRewriteAtEndAdvancesCursorToEnd() {
+        var text by mutableStateOf("123")
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(
+                    value = text,
+                    onValueChange = { proposed ->
+                        text = if (proposed.length > 3 && !proposed.contains('-')) {
+                            proposed.take(3) + "-" + proposed.drop(3)
+                        } else {
+                            proposed
+                        }
+                    },
+                )
+            }
+        }
+
+        field.performTextInput("4")
+
+        assertEquals("123-4", shownText())
+        assertEquals(TextRange(5), selection())
     }
 
     @Test
