@@ -17,6 +17,26 @@ class PickerLayoutTest {
     )
 
     @Test
+    fun titleStartsTheFirstLineWithoutABackButton() {
+        val header = pickerHeader(back = null, titleHeight = 28, inset = 16, gap = 8)
+        assertEquals(PickerLayout.Header(back = null, title = Position(16, 16), height = 28), header)
+    }
+
+    @Test
+    fun backButtonComesFirstAndTheShorterOfTheTwoIsCentered() {
+        val back = Button(48, 48)
+        assertEquals(
+            PickerLayout.Header(back = Position(16, 16), title = Position(72, 26), height = 48),
+            pickerHeader(back = back, titleHeight = 28, inset = 16, gap = 8),
+        )
+        // A title on two lines is the taller one.
+        assertEquals(
+            PickerLayout.Header(back = Position(16, 20), title = Position(72, 16), height = 56),
+            pickerHeader(back = back, titleHeight = 56, inset = 16, gap = 8),
+        )
+    }
+
+    @Test
     fun compactStackKeepsATouchTargetAndScrollsBy84Pixels() {
         val result = layout(Button(90, 48), Button(100, 48))
         assertEquals(PickerLayout(60, 48, listOf(Position(94, 124), Position(84, 180)), 244), result)

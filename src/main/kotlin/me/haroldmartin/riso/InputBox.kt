@@ -95,7 +95,7 @@ internal fun InputBox(
             if (trailing != null) Box(modifier = Modifier.layoutId(InputPart.Trailing)) { trailing() }
             if (glyphColor != null) {
                 RisoGlyph(
-                    glyph = RisoGlyphs.Error,
+                    glyph = RisoGlyphKind.Error,
                     modifier = Modifier.layoutId(InputPart.ErrorGlyph),
                     color = glyphColor,
                 )

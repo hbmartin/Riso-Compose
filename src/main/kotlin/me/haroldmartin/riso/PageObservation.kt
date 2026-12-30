@@ -13,27 +13,26 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 
-// Publishes a scrolling pane's page to its state, and turns the pane's pages for it.
+// Publishes a scroll's page to its state, and turns its pages for it. A turn reports the page number it left and the
+// page it reached.
 @Composable
-internal fun observeScaffoldPaging(
+internal fun observePaging(
     scroll: ScrollState,
     paging: RisoPaging,
     state: RisoPageState,
-    pane: RisoPane,
-    onPageTurn: (RisoPageTurn) -> Unit,
-): ScaffoldPageObservation {
+    onPageTurn: (Int, RisoPageInfo) -> Unit,
+): PageObservation {
     val scope = rememberCoroutineScope()
     val overlap by rememberUpdatedState(paging.overlapPx())
     val isSnapping by rememberUpdatedState(paging.snap)
     val currentOnPageTurn by rememberUpdatedState(onPageTurn)
-    val observation = remember(scroll, state, pane) {
-        ScaffoldPageObservation(
+    val observation = remember(scroll, state) {
+        PageObservation(
             scroll = scroll,
             state = state,
-            pane = pane,
             overlap = { overlap },
             isSnapping = { isSnapping },
-            onPageTurn = { turn -> currentOnPageTurn(turn) },
+            onPageTurn = { previousPage, page -> currentOnPageTurn(previousPage, page) },
         )
     }
 
@@ -69,13 +68,12 @@ private fun PaneSize.pageAt(offset: Int): RisoPageInfo? {
 
 private fun PaneSize.snap(offset: Int): Int = nearestPage(value = offset, max = maxOffset, step = step)
 
-internal class ScaffoldPageObservation(
+internal class PageObservation(
     private val scroll: ScrollState,
     private val state: RisoPageState,
-    private val pane: RisoPane,
     private val overlap: () -> Int,
     private val isSnapping: () -> Boolean,
-    private val onPageTurn: (RisoPageTurn) -> Unit,
+    private val onPageTurn: (Int, RisoPageInfo) -> Unit,
 ) {
     val gesture = PaneGesture(place = ::place, isSnapping = isSnapping)
 
@@ -136,8 +134,6 @@ internal class ScaffoldPageObservation(
         settled = place
         val info = place.page
         state.page = info
-        if (before != null && info != null && before != info.number) {
-            onPageTurn(RisoPageTurn(pane = pane, previousPage = before, currentPage = info.number))
-        }
+        if (before != null && info != null && before != info.number) onPageTurn(before, info)
     }
 }

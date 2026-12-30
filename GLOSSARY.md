@@ -33,7 +33,12 @@ A move to another **Page**, whatever caused it.
 _Avoid_: scroll, flip
 
 **Pager**:
-Anything whose **Pages** can be turned from outside it: a **Paged column** or a scrolling **Pane**.
+Anything whose **Pages** can be turned from outside it: a **Paged column**, a scrolling **Pane**, or a **Paged scroll**
+or other content the app scrolls with a page state.
+
+**Page buttons**:
+The previous and next buttons on screen that turn a **Pager's** pages. The device's own are its page keys.
+_Avoid_: scroll buttons, arrows
 
 **Focus ring**:
 The static outline drawn inside a control while it has keyboard or D-pad focus: inset from the outline of a control
@@ -51,7 +56,7 @@ _Avoid_: panel, box
 A **Surface** with default styling.
 
 **Glyph**:
-A vector mark that Riso draws itself, such as an arrow, close mark, check, ellipsis or **Disclosure**.
+A vector mark that Riso draws itself, such as an arrow, close mark, check, ellipsis, gear or **Disclosure**.
 _Avoid_: icon
 
 **Disclosure**:
@@ -72,6 +77,11 @@ _Avoid_: launcher, navigation row
 A labeled set of separate, mutually exclusive choice buttons that wrap onto more lines.
 _Avoid_: option row
 
+**Toggle button**:
+A button that is on or off, one of a set whose choices can each be on. When on it looks like the selected choice of an
+**Option group**.
+_Avoid_: chip, pill, filter
+
 **Segmented control**:
 Two to four mutually exclusive choices joined in one outline. It usually changes what a screen shows.
 _Avoid_: tabs, toggle group
@@ -83,6 +93,10 @@ _Avoid_: dropdown, spinner, menu
 **Paged column**:
 A lazy list that shows whole rows a **Page** at a time.
 _Avoid_: lazy column, pager
+
+**Paged scroll**:
+A column of the app's own content that scrolls a **Page** at a time and can show **Page buttons**.
+_Avoid_: scroll view, scroll area
 
 **List item**:
 A row with a title, and optionally supporting text and a control at either end. Its body and its controls are separate
@@ -115,7 +129,12 @@ _Avoid_: column, panel, detail
 The **Pane** shown when only one fits.
 
 **Layout mode**:
-How **Panes** are arranged: Auto, SinglePane or TwoPane. Auto decides from the available size.
+How **Panes** are arranged: Auto, SinglePane, TwoPane or Stacked. Auto decides from the available size.
+
+**Stacked**:
+Two **Panes** shown one above the other, the Primary on top, each as wide as a single pane. Side by side is the other
+way to show both.
+_Avoid_: vertical split, column layout
 
 **Scaffold**:
 The screen template made of a background, padding, one or two scrolling **Panes**, optional bars above and below them,
@@ -131,6 +150,7 @@ An outlined modal surface with finite bounds. The caller arranges its content an
 
 **Picker dialog**:
 A **Dialog** with a text title, one or two **Panes**, and optional auxiliary, dismiss and confirm **Picker actions**.
+One opened from another has a Back button before its title.
 
 **Picker action**:
 A labeled button with a caller-supplied callback and enabled state. An auxiliary action comes first, then dismiss, then
@@ -141,6 +161,11 @@ confirm, which has strong emphasis. None of them closes the **Picker dialog** au
 **Palette color**:
 One of Riso's nine fixed, named colors.
 _Avoid_: swatch
+
+**Content color**:
+The color of text and marks drawn on a surface or a **Palette color**: black or white on a palette color, whichever
+reads better.
+_Avoid_: on-color, foreground
 
 **Color choice**:
 What a user picks in the color chooser: a **Palette color** or **Random**.

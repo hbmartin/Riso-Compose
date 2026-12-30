@@ -79,7 +79,7 @@ public fun <T> RisoSelectField(
         showErrorGlyph = null,
         showFallbackError = null,
         leading = null,
-        trailing = { RisoGlyph(glyph = RisoGlyphs.Ellipsis) },
+        trailing = { RisoGlyph(glyph = RisoGlyphKind.Ellipsis) },
     )
     SelectFieldBox(
         display = display,

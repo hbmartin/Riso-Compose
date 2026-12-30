@@ -57,7 +57,7 @@ class RisoListItemTest {
                     leading = { RisoCheckbox(checked = true, onCheckedChange = { events += "done $it" }) },
                     trailing = {
                         RisoIconButton(onClick = { events += "delete" }, contentDescription = "Delete") {
-                            RisoGlyph(glyph = RisoGlyphs.Close)
+                            RisoGlyph(glyph = RisoGlyphKind.Close)
                         }
                     },
                 )

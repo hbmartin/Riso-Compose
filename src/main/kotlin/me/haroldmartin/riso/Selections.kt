@@ -68,7 +68,7 @@ public fun RisoCheckbox(
         ) {
             if (checked) {
                 RisoGlyph(
-                    glyph = RisoGlyphs.Check,
+                    glyph = RisoGlyphKind.Check,
                     modifier = Modifier.size(RisoTheme.layout.checkMarkSize),
                     color = color,
                 )

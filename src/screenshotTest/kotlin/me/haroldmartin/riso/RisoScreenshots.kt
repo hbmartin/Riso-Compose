@@ -6,11 +6,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
@@ -60,7 +64,7 @@ private fun Buttons() = Gallery {
     ) {
         RisoLink(text = "OK", onClick = {})
         RisoLink(text = "Help", onClick = {})
-        RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphs.Close) }
+        RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphKind.Close) }
         RisoFloatingActionButton(onClick = {}) { Text("New") }
     }
 }
@@ -101,6 +105,22 @@ private fun Options() = Gallery {
     RisoColorChooser(selection = RisoColorChoice.Random, onSelectionChange = {})
 }
 
+// Each button is as wide as its checked form, so checking one moves none of the others.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun ToggleButtons() = Gallery {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
+        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
+    ) {
+        listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach { day ->
+            RisoToggleButton(checked = day == "Mon" || day == "Wed", onCheckedChange = {}) { Text(day) }
+        }
+    }
+    RisoToggleButton(checked = true, onCheckedChange = {}, enabled = false) { Text("Disabled") }
+}
+
 @PreviewTest
 @RisoPreviews
 @Composable
@@ -132,7 +152,7 @@ private fun TextFieldSlots() = Gallery {
     RisoTextField(
         state = rememberTextFieldState("Groceries"),
         label = "List",
-        leading = { RisoGlyph(glyph = RisoGlyphs.Check) },
+        leading = { RisoGlyph(glyph = RisoGlyphKind.Check) },
         trailing = { RisoLink(text = "Clear", onClick = {}) },
     )
     RisoSecureTextField(state = rememberTextFieldState("hunter2"), label = "Password")
@@ -197,7 +217,7 @@ private fun ListItems() = Gallery {
         supporting = { Text("Today") },
         leading = { RisoCheckbox(checked = false, onCheckedChange = {}) },
         trailing = {
-            RisoIconButton(onClick = {}, contentDescription = "Delete") { RisoGlyph(glyph = RisoGlyphs.Close) }
+            RisoIconButton(onClick = {}, contentDescription = "Delete") { RisoGlyph(glyph = RisoGlyphKind.Close) }
         },
     )
     RisoListItem(
@@ -214,10 +234,10 @@ private fun ListItems() = Gallery {
 @Composable
 private fun Bars() = Gallery {
     RisoTopBar(title = "Groceries", onBack = {}) {
-        RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphs.Close) }
+        RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphKind.Close) }
     }
     RisoTopBar(title = "Settings")
-    RisoBanner(message = "You're offline. Changes sync when you're back.", glyph = RisoGlyphs.Error) {
+    RisoBanner(message = "You're offline. Changes sync when you're back.", glyph = RisoGlyphKind.Error) {
         RisoButton(onClick = {}) { Text("Try again") }
     }
     RisoBanner(message = "Synced")
@@ -232,7 +252,7 @@ private fun States() = Gallery {
         message = "Nothing due today",
         modifier = Modifier.height(280.dp),
         supporting = "Tasks with a due date show up here",
-        glyph = RisoGlyphs.Check,
+        glyph = RisoGlyphKind.Check,
     ) { RisoButton(onClick = {}) { Text("Add a task") } }
     RisoLoadingState(modifier = Modifier.height(160.dp), supporting = "120 of 400")
 }
@@ -283,6 +303,80 @@ private fun PagedColumn() = Gallery {
     }
 }
 
+// A column of the app's own with the page buttons a scaffold pane shows, and then the same buttons placed by the app
+// under a column that scrolls with the modifier.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun PagedScroll() = Gallery {
+    RisoSurface(modifier = Modifier.fillMaxWidth().height(240.dp)) {
+        RisoPagedScroll(modifier = Modifier.padding(RisoTheme.spacing.small)) {
+            (1..12).forEach { Text("Line $it of content taller than its frame") }
+        }
+    }
+    // The state publishes its page after the first frame, which a screenshot doesn't wait for, so the preview sets
+    // the page a device would show.
+    val pageState = remember {
+        RisoPageState().also { it.page = RisoPageInfo(number = 1, total = 4, hasPrevious = false, hasNext = true) }
+    }
+    RisoSurface(modifier = Modifier.fillMaxWidth().height(106.dp)) {
+        Column(
+            modifier = Modifier
+                .padding(RisoTheme.borders.standard)
+                .risoVerticalScroll(state = rememberScrollState(), pageState = pageState)
+                .padding(RisoTheme.spacing.small),
+        ) {
+            (1..12).forEach { Text("Note $it") }
+        }
+    }
+    RisoPageButtons(pager = pageState)
+}
+
+// Side by side and then stacked, each with a third of the room for the primary pane.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun PaneArrangements() = Gallery {
+    listOf(RisoLayoutMode.TwoPane, RisoLayoutMode.Stacked).forEach { mode ->
+        RisoAdaptivePaneLayout(
+            primaryPane = { PanePreview(text = "Primary") },
+            modifier = Modifier.fillMaxWidth().height(if (mode == RisoLayoutMode.Stacked) 240.dp else 120.dp),
+            layoutMode = mode,
+            primaryPaneFraction = 1f / 3f,
+            secondaryPane = { PanePreview(text = "Secondary") },
+        )
+    }
+}
+
+@Composable
+private fun PanePreview(text: String) {
+    RisoSurface(modifier = Modifier.fillMaxSize()) {
+        Text(text = text, modifier = Modifier.padding(RisoTheme.spacing.small))
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun PickerWithBack() = Gallery {
+    RisoSurface(
+        modifier = Modifier.fillMaxWidth().height(300.dp),
+        borderWidth = RisoTheme.borders.strong,
+    ) {
+        PickerContent(
+            title = "More paper sizes",
+            onBack = {},
+            auxiliary = null,
+            dismiss = RisoPickerAction(label = "Cancel", onClick = {}),
+            confirm = RisoPickerAction(label = "Apply", onClick = {}),
+            paging = RisoPaging(),
+            minimumPaneHeight = RisoTheme.layout.minimumTouchTarget,
+        ) {
+            RisoRadioGroup(options = listOf("B5", "Legal"), selected = "B5", onSelectionChange = {}) { Text(it) }
+        }
+    }
+}
+
 @PreviewTest
 @RisoPreviews
 @Composable
@@ -292,11 +386,30 @@ private fun Disclosure() = Gallery {
         Text("Section content")
     }
     RisoCard { Text("Card content", modifier = Modifier.padding(RisoTheme.spacing.medium)) }
-    Row(
+}
+
+// Every glyph at its default size, and then at twice that with the standard stroke, in the order of the enum.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Glyphs() = Gallery {
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
     ) {
-        RisoGlyphs.entries.forEach { glyph -> RisoGlyph(glyph = glyph) }
+        RisoGlyphKind.entries.forEach { glyph -> RisoGlyph(glyph = glyph) }
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+    ) {
+        RisoGlyphKind.entries.forEach { glyph ->
+            RisoGlyph(
+                glyph = glyph,
+                modifier = Modifier.size(RisoTheme.layout.glyphSize * 2),
+                strokeWidth = RisoTheme.borders.standard,
+            )
+        }
     }
 }
 

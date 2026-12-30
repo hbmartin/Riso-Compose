@@ -76,6 +76,7 @@ dependencies {
     api(libs.androidx.compose.foundation)
     api(libs.androidx.compose.material3)
 
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core)
 
     // Previews live only in the screenshot tests, so consumers don't inherit the tooling.

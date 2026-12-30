@@ -124,7 +124,7 @@ internal fun PageButtons(
                 .onFocusChanged { isPreviousFocused = it.isFocused },
             enabled = hasPrevious,
         ) {
-            RisoGlyph(glyph = RisoGlyphs.ArrowUp)
+            RisoGlyph(glyph = RisoGlyphKind.ArrowUp)
         }
         RisoIconButton(
             onClick = { onMove(true) },
@@ -134,7 +134,7 @@ internal fun PageButtons(
                 .onFocusChanged { isNextFocused = it.isFocused },
             enabled = hasNext,
         ) {
-            RisoGlyph(glyph = RisoGlyphs.ArrowDown)
+            RisoGlyph(glyph = RisoGlyphKind.ArrowDown)
         }
     }
 }

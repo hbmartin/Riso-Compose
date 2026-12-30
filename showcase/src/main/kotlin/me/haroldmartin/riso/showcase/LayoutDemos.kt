@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,6 +49,12 @@ private const val LONG_DIALOG_LINES = 24
 private val ADAPTIVE_DEMO_BREAKPOINT = 480.dp
 private val ADAPTIVE_DEMO_MIN_HEIGHT = 140.dp
 private val ADAPTIVE_DEMO_HEIGHT = 200.dp
+private val STACKED_DEMO_HEIGHT = 320.dp
+private const val ONE_THIRD = 1f / 3f
+private const val HALF = 0.5f
+private const val TWO_THIRDS = 2f / 3f
+private val COMMON_PAPER_SIZES = listOf("A4", "A5", "Letter")
+private val MORE_PAPER_SIZES = listOf("B5", "Legal", "Tabloid")
 
 @Composable
 internal fun ColumnScope.ScaffoldDemo() {
@@ -65,21 +72,31 @@ internal fun ColumnScope.ScaffoldDemo() {
     }
 }
 
+// The preview comes before the options that fine-tune it, so it stays where it is when one of them comes or goes.
 @Composable
 internal fun ColumnScope.AdaptivePaneLayoutDemo() {
     var mode by rememberSaveable { mutableStateOf(RisoLayoutMode.Auto) }
     var pane by rememberSaveable { mutableStateOf(RisoPane.Primary) }
+    var fraction by rememberSaveable { mutableFloatStateOf(HALF) }
     RisoOptionGroup(
         options = listOf(
             "Auto" to RisoLayoutMode.Auto,
             "Single pane" to RisoLayoutMode.SinglePane,
             "Two panes" to RisoLayoutMode.TwoPane,
+            "Stacked" to RisoLayoutMode.Stacked,
         ),
         selected = mode,
         onSelectionChange = { mode = it },
         label = "Layout mode",
     )
-    if (mode != RisoLayoutMode.TwoPane) {
+    AdaptivePanePreview(mode = mode, pane = pane, fraction = fraction)
+    RisoOptionGroup(
+        options = listOf("A third" to ONE_THIRD, "Half" to HALF, "Two thirds" to TWO_THIRDS),
+        selected = fraction,
+        onSelectionChange = { fraction = it },
+        label = "Primary pane's share of two panes",
+    )
+    if (mode == RisoLayoutMode.Auto || mode == RisoLayoutMode.SinglePane) {
         RisoOptionGroup(
             options = listOf("Primary" to RisoPane.Primary, "Secondary" to RisoPane.Secondary),
             selected = pane,
@@ -87,6 +104,10 @@ internal fun ColumnScope.AdaptivePaneLayoutDemo() {
             label = "Active pane in single-pane mode",
         )
     }
+}
+
+@Composable
+private fun AdaptivePanePreview(mode: RisoLayoutMode, pane: RisoPane, fraction: Float) {
     // Showcase hosts demos inside a single-pane scaffold, so scale the demo's Auto thresholds to fit its preview box.
     RisoTheme(
         colors = RisoTheme.colors,
@@ -101,9 +122,12 @@ internal fun ColumnScope.AdaptivePaneLayoutDemo() {
         fields = RisoTheme.fields,
     ) {
         RisoAdaptivePaneLayout(
-            modifier = Modifier.fillMaxWidth().height(ADAPTIVE_DEMO_HEIGHT),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (mode == RisoLayoutMode.Stacked) STACKED_DEMO_HEIGHT else ADAPTIVE_DEMO_HEIGHT),
             layoutMode = mode,
             activePane = pane,
+            primaryPaneFraction = fraction,
             primaryPane = { PaneSample("Primary pane") },
             secondaryPane = { PaneSample("Secondary pane") },
         )
@@ -171,6 +195,7 @@ internal fun ColumnScope.PickerDialogDemo() {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     var paper by rememberSaveable { mutableStateOf("") }
     var draft by rememberSaveable { mutableStateOf("") }
+    var isShowingMore by rememberSaveable { mutableStateOf(false) }
     Text(
         text = paper.ifEmpty { "No paper size selected" },
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -178,16 +203,18 @@ internal fun ColumnScope.PickerDialogDemo() {
     RisoActionRow(
         onClick = {
             draft = paper
+            isShowingMore = false
             isOpen = true
         },
     ) { Text("Choose paper size") }
     if (isOpen) {
+        // The second page has a Back button, and the system's Back returns to the first page from it.
         RisoPickerDialog(
             onDismissRequest = { isOpen = false },
-            title = "Paper size",
+            title = if (isShowingMore) "More paper sizes" else "Paper size",
             primaryPane = {
                 RisoRadioGroup(
-                    options = listOf("A4", "A5", "Letter"),
+                    options = if (isShowingMore) MORE_PAPER_SIZES else COMMON_PAPER_SIZES,
                     selected = draft,
                     onSelectionChange = { draft = it },
                     modifier = Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState()),
@@ -202,6 +229,12 @@ internal fun ColumnScope.PickerDialogDemo() {
                     isOpen = false
                 },
             ),
+            auxiliary = if (isShowingMore) null else RisoPickerAction("More sizes", onClick = { isShowingMore = true }),
+            onBack = if (isShowingMore) {
+                { isShowingMore = false }
+            } else {
+                null
+            },
         )
     }
 }

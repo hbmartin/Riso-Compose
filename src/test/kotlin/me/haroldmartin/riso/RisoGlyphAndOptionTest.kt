@@ -40,8 +40,12 @@ class RisoGlyphAndOptionTest {
     fun glyphDefaultsTo24dpAndCallerSizeWins() {
         composeRule.setContent {
             RisoTheme {
-                RisoGlyph(glyph = RisoGlyphs.ArrowUp, modifier = Modifier.testTag("default"))
-                RisoGlyph(glyph = RisoGlyphs.Close, modifier = Modifier.testTag("sized").size(28.dp), strokeWidth = 4.dp)
+                RisoGlyph(glyph = RisoGlyphKind.ArrowUp, modifier = Modifier.testTag("default"))
+                RisoGlyph(
+                    glyph = RisoGlyphKind.Close,
+                    modifier = Modifier.testTag("sized").size(28.dp),
+                    strokeWidth = 4.dp,
+                )
             }
         }
 
@@ -53,13 +57,13 @@ class RisoGlyphAndOptionTest {
     fun everyGlyphDraws() {
         composeRule.setContent {
             RisoTheme {
-                RisoGlyphs.entries.forEach { glyph ->
+                RisoGlyphKind.entries.forEach { glyph ->
                     RisoGlyph(glyph = glyph, modifier = Modifier.testTag(glyph.name))
                 }
             }
         }
 
-        RisoGlyphs.entries.forEach { glyph ->
+        RisoGlyphKind.entries.forEach { glyph ->
             composeRule.onNodeWithTag(glyph.name).assertWidthIsEqualTo(24.dp)
         }
     }

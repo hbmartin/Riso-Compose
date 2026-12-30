@@ -18,7 +18,7 @@ internal fun StateMessage(
     supporting: String?,
     modifier: Modifier = Modifier,
     messageModifier: Modifier = Modifier,
-    glyph: RisoGlyphs? = null,
+    glyph: RisoGlyphKind? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
     Column(

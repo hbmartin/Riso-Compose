@@ -7,6 +7,28 @@ internal data class PickerLayout(val paneTop: Int, val paneHeight: Int, val acti
     data class Position(val start: Int, val top: Int)
 
     data class Button(val width: Int, val height: Int)
+
+    // The picker's first line: an optional Back button, then the title. Its height is the title height that
+    // pickerLayout and pickerMinimumHeight take.
+    data class Header(val back: Position?, val title: Position, val height: Int)
+}
+
+// How far the title starts after the start of the first line: past the Back button and a gap, when there is one.
+internal fun pickerTitleInset(backWidth: Int?, gap: Int): Int =
+    if (backWidth == null) 0 else layoutSize(total = backWidth.toLong() + gap)
+
+// The taller of the Back button and the title sets the height of the first line, and the other is centered on it.
+internal fun pickerHeader(back: PickerLayout.Button?, titleHeight: Int, inset: Int, gap: Int): PickerLayout.Header {
+    val backHeight = back?.height ?: 0
+    val height = maxOf(a = backHeight, b = titleHeight)
+    return PickerLayout.Header(
+        back = back?.let { PickerLayout.Position(start = inset, top = inset + (height - backHeight) / 2) },
+        title = PickerLayout.Position(
+            start = layoutSize(total = inset.toLong() + pickerTitleInset(backWidth = back?.width, gap = gap)),
+            top = inset + (height - titleHeight) / 2,
+        ),
+        height = height,
+    )
 }
 
 // Buttons are in reading order, starting with the auxiliary action when supplied.

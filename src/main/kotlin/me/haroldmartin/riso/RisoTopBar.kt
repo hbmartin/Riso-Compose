@@ -33,7 +33,7 @@ public fun RisoTopBar(
         start = {
             if (onBack != null) {
                 RisoIconButton(onClick = onBack, contentDescription = stringResource(R.string.riso_back)) {
-                    RisoGlyph(glyph = RisoGlyphs.ArrowBack)
+                    RisoGlyph(glyph = RisoGlyphKind.ArrowBack)
                 }
             }
         },

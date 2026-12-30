@@ -19,8 +19,8 @@ import androidx.compose.ui.semantics.semantics
  *
  * @param message What's going on, in a sentence.
  * @param modifier The modifier applied to the banner.
- * @param glyph An optional mark before the message, such as [RisoGlyphs.Error]. It isn't announced, so the message has
- * to make sense without it.
+ * @param glyph An optional mark before the message, such as [RisoGlyphKind.Error]. It isn't announced, so the message
+ * has to make sense without it.
  * @param actions What the user can do about it, usually a [RisoButton] such as "Try again". They move below the message
  * when there isn't room for both.
  */
@@ -28,7 +28,7 @@ import androidx.compose.ui.semantics.semantics
 public fun RisoBanner(
     message: String,
     modifier: Modifier = Modifier,
-    glyph: RisoGlyphs? = null,
+    glyph: RisoGlyphKind? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     RisoSurface(modifier = modifier.fillMaxWidth()) {

@@ -76,6 +76,7 @@ class ShowcaseTest {
             Demo.RadioRow to "One column",
             Demo.RadioGroup to "Letter",
             Demo.ChoiceButton to "Standard margins",
+            Demo.ToggleButton to "Repeats on",
             Demo.OptionGroup to "Print size",
             Demo.SegmentedControl to "Show todos",
             Demo.SelectField to "Choose a notebook",
@@ -90,6 +91,8 @@ class ShowcaseTest {
             Demo.ListItem to "Choose a row",
             Demo.PagedColumn to "Go to 4000",
             Demo.PageKeys to "Turn pages with the page buttons",
+            Demo.PagedScroll to "Paragraph 1 of a chapter",
+            Demo.PageButtons to "Note 1, in a column",
             Demo.TopBar to "Groceries",
             Demo.Banner to "You're offline",
             Demo.UndoBar to "Notes: 5",
@@ -240,6 +243,9 @@ class ShowcaseTest {
 
         composeRule.onNodeWithText("RisoAdaptivePaneLayout").performScrollTo().performClick()
         composeRule.onNodeWithText("Two panes").performScrollTo().performClick()
+        // Each pane scrolls on its own, so scrolling to its text doesn't move the page. Scrolling to the option group
+        // below the preview does, and brings the preview above it into view.
+        composeRule.onNodeWithText("Primary pane's share of two panes").performScrollTo()
         val primary = composeRule.onNodeWithText("Primary pane").performScrollTo().assertIsDisplayed()
         val secondary = composeRule.onNodeWithText("Secondary pane").performScrollTo().assertIsDisplayed()
         assertTextDoesNotOverflow(primary)

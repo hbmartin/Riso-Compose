@@ -194,7 +194,7 @@ private fun MonthHeader(
                 .focusRequester(previousFocus)
                 .onFocusChanged { isPreviousFocused = it.isFocused },
             enabled = hasPrevious,
-        ) { RisoGlyph(glyph = RisoGlyphs.ArrowBack) }
+        ) { RisoGlyph(glyph = RisoGlyphKind.ArrowBack) }
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
             // Room for the longest name, so a name that wraps doesn't move the days.
             MonthTitle(title = longestMonth, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
@@ -211,7 +211,7 @@ private fun MonthHeader(
                 .focusRequester(nextFocus)
                 .onFocusChanged { isNextFocused = it.isFocused },
             enabled = hasNext,
-        ) { RisoGlyph(glyph = RisoGlyphs.ArrowForward) }
+        ) { RisoGlyph(glyph = RisoGlyphKind.ArrowForward) }
     }
 }
 

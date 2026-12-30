@@ -397,12 +397,12 @@ class RisoScreenStructureTest {
             RisoBanner(
                 message = "You're offline. Changes sync when you're back.",
                 modifier = Modifier.requiredWidth(width).testTag("bar"),
-                glyph = RisoGlyphs.Error,
+                glyph = RisoGlyphKind.Error,
             ) { RisoButton(onClick = {}) { Text("Try again") } }
             RisoBanner(
                 message = "You're offline. Changes sync when you're back.",
                 modifier = Modifier.requiredWidth(width).height(IntrinsicSize.Min).testTag("intrinsic"),
-                glyph = RisoGlyphs.Error,
+                glyph = RisoGlyphKind.Error,
             ) { RisoButton(onClick = {}) { Text("Try again") } }
         }
         for (size in 160..620 step 20) {
@@ -493,7 +493,7 @@ class RisoScreenStructureTest {
                 message = "Nothing due today",
                 modifier = Modifier.height(200.dp).testTag("empty"),
                 supporting = "Tasks with a date show up here",
-                glyph = RisoGlyphs.Check,
+                glyph = RisoGlyphKind.Check,
             ) { RisoButton(onClick = { events += "add" }) { Text("Add a task") } }
             RisoLoadingState(modifier = Modifier.height(100.dp), supporting = "120 of 400")
         }
@@ -513,7 +513,7 @@ class RisoScreenStructureTest {
     @Composable
     private fun DeleteButton() {
         RisoIconButton(onClick = { events += "delete" }, contentDescription = "Delete") {
-            RisoGlyph(glyph = RisoGlyphs.Close)
+            RisoGlyph(glyph = RisoGlyphKind.Close)
         }
     }
 

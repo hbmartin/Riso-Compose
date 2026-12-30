@@ -29,7 +29,7 @@ private val SECRET_KEYBOARD = KeyboardOptions(autoCorrectEnabled = false, keyboa
  * @param placeholder An example or hint shown in italics while [state] is empty, or `null` for none.
  * @param isError Whether the current text is invalid.
  * @param supportingText Helper or error text shown below the field, or `null` for none.
- * @param showErrorGlyph Whether an error draws [RisoGlyphs.Error] where the field has room for it, or `null` for
+ * @param showErrorGlyph Whether an error draws [RisoGlyphKind.Error] where the field has room for it, or `null` for
  * [RisoFieldTokens.showErrorGlyph].
  * @param showFallbackError Whether an error without [supportingText] shows a generic message, or `null` for
  * [RisoFieldTokens.showFallbackError].

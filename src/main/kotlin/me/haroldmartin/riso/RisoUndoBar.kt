@@ -30,7 +30,7 @@ public fun RisoUndoBar(
         RisoButton(onClick = onUndo, emphasis = RisoButtonEmphasis.Strong) { Text(undoLabel) }
         if (onDismiss != null) {
             RisoIconButton(onClick = onDismiss, contentDescription = stringResource(R.string.riso_dismiss)) {
-                RisoGlyph(glyph = RisoGlyphs.Close)
+                RisoGlyph(glyph = RisoGlyphKind.Close)
             }
         }
     }

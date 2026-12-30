@@ -20,7 +20,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
-// Tracks whether a touch gesture or fling is still moving a scrolling pane, so ScaffoldPageObservation waits until the
+// Tracks whether a touch gesture or fling is still moving a scrolling pane, so PageObservation waits until the
 // pane settles before reporting a turn and can tell a user drag apart from a resize. Goes around the pane's scroll,
 // with listScrolls inside it to cut off running nested glides after an explicit page move.
 @Stable

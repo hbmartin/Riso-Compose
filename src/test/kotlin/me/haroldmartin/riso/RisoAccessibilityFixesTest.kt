@@ -30,7 +30,7 @@ class RisoAccessibilityFixesTest {
     fun iconButtonCarriesItsDescription() {
         composeRule.setContent {
             RisoTheme {
-                RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphs.Close) }
+                RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphKind.Close) }
             }
         }
         composeRule.onNodeWithContentDescription("Close").assertHasClickAction()

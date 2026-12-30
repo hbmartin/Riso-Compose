@@ -23,6 +23,10 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Options_ltr_dbcad07b_0.png" width="400" alt="RisoOptionGroup, RisoChoiceButton">
 
+### `RisoToggleButton`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ToggleButtons_ltr_dbcad07b_0.png" width="400" alt="RisoToggleButton">
+
 ### `RisoSegmentedControl`
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SegmentedControls_ltr_dbcad07b_0.png" width="400" alt="RisoSegmentedControl">
@@ -63,6 +67,13 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/PagedColumn_ltr_dbcad07b_0.png" width="400" alt="RisoPagedColumn">
 
+### `RisoPagedScroll`, `RisoPageButtons`
+
+`RisoPagedScroll` with its own page buttons, and then `RisoPageButtons` under a column that scrolls with
+`Modifier.risoVerticalScroll`.
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/PagedScroll_ltr_dbcad07b_0.png" width="400" alt="RisoPagedScroll, RisoPageButtons">
+
 ### `RisoListItem`
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ListItems_ltr_dbcad07b_0.png" width="400" alt="RisoListItem">
@@ -81,9 +92,15 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Cards_ltr_dbcad07b_0.png" width="400" alt="RisoCard, RisoSurface">
 
-### `RisoExpandableSection`, `RisoDisclosureRow`, `RisoGlyph`
+### `RisoExpandableSection`, `RisoDisclosureRow`
 
-<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Disclosure_ltr_dbcad07b_0.png" width="400" alt="RisoExpandableSection, RisoDisclosureRow, RisoGlyph">
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Disclosure_ltr_dbcad07b_0.png" width="400" alt="RisoExpandableSection, RisoDisclosureRow">
+
+### `RisoGlyph`
+
+Every `RisoGlyphKind`, in the order of the enum, at the default size and then at twice that with the standard stroke.
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Glyphs_ltr_dbcad07b_0.png" width="400" alt="RisoGlyph">
 
 ### `RisoConfirmationDialog`
 
@@ -94,6 +111,16 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 ### `RisoScaffold`
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ScaffoldWithPageButtons_ltr_dbcad07b_0.png" width="400" alt="RisoScaffold">
+
+### `RisoAdaptivePaneLayout` side by side and stacked
+
+Both with `primaryPaneFraction` at a third.
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/PaneArrangements_ltr_dbcad07b_0.png" width="400" alt="RisoAdaptivePaneLayout side by side and stacked">
+
+### `RisoPickerDialog` with a Back button
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/PickerWithBack_ltr_dbcad07b_0.png" width="400" alt="RisoPickerDialog with a Back button">
 
 ### `RisoThemeDefaults.darkColors`
 

@@ -1,11 +1,16 @@
 package me.haroldmartin.riso
 
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -38,8 +43,28 @@ import kotlin.math.roundToInt
  * @param content The bounded area inside the dialog. Supply padding, scrolling, controls and navigation as needed.
  */
 @Composable
+@NonRestartableComposable
 public fun RisoDialog(
     onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: RisoDialogHeight = RisoDialogHeight.FitContent,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    RisoDialogWindow(
+        onDismissRequest = onDismissRequest,
+        onBack = null,
+        modifier = modifier,
+        height = height,
+        content = content,
+    )
+}
+
+// A dialog whose Back can go somewhere other than out of it: with onBack, the system's Back calls that, and only a tap
+// outside the surface still asks for dismissal.
+@Composable
+internal fun RisoDialogWindow(
+    onDismissRequest: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     height: RisoDialogHeight = RisoDialogHeight.FitContent,
     content: @Composable BoxScope.() -> Unit,
@@ -48,6 +73,7 @@ public fun RisoDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        if (onBack != null) DialogBackHandler(onBack = onBack)
         // Compose's Dialog has no property for the window's animation or height, so set them as soon as the window
         // attaches, before it's measured. A window that wraps its content is measured again at the content's height,
         // so the height fraction would cut the content off, and it moves whenever the content changes height, which
@@ -86,6 +112,14 @@ public fun RisoDialog(
             content = content,
         )
     }
+}
+
+// The dialog's window dismisses it on Back. A handler added to the same window after that one comes first. The owner
+// is the window's own, and not one an app has provided for its activity, which never hears a dialog's Back.
+@Composable
+private fun DialogBackHandler(onBack: () -> Unit) {
+    val owner = LocalView.current.findViewTreeOnBackPressedDispatcherOwner() ?: return
+    CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides owner) { BackHandler(onBack = onBack) }
 }
 
 // Sizes to a fraction of the incoming bounds, capping the width at maxWidth. The fraction applies to the window, not

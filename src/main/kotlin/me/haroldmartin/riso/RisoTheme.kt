@@ -154,9 +154,9 @@ public data class RisoShapes(
  * @property dialogWidthFraction The fraction of the window width a dialog fills.
  * @property dialogHeightFraction The maximum fraction of the window height a dialog uses, and the height
  * [RisoDialogHeight.Fill] fills.
- * @property twoPaneBreakpoint The minimum width at which [RisoLayoutMode.Auto] shows two panes.
- * @property twoPaneMinimumHeight The minimum height at which [RisoLayoutMode.Auto] shows two panes.
- * @property paneGap The gap between two panes.
+ * @property twoPaneBreakpoint The minimum width at which [RisoLayoutMode.Auto] shows two panes side by side.
+ * @property twoPaneMinimumHeight The minimum height at which [RisoLayoutMode.Auto] shows two panes side by side.
+ * @property paneGap The gap between two panes, side by side or stacked.
  * @property screenPadding The padding around a scaffold's content.
  * @property checkboxSize The size of a checkbox's box.
  * @property radioButtonSize The diameter of a radio button.
@@ -167,6 +167,9 @@ public data class RisoShapes(
  * @property disclosureSize The default size of a [RisoDisclosure] triangle.
  * @property checkMarkSize The size of the check inside a checkbox, a selected choice button or a selected palette
  * color.
+ * @property stackedPaneBreakpoint The minimum height at which [RisoLayoutMode.Auto] stacks two panes in an area that's
+ * taller than it is wide. Set it to [Dp.Infinity] to keep [RisoLayoutMode.Auto] from stacking.
+ * @property stackedPaneMinimumWidth The minimum width at which [RisoLayoutMode.Auto] stacks two panes.
  */
 @Immutable
 public data class RisoLayoutTokens(
@@ -187,13 +190,15 @@ public data class RisoLayoutTokens(
     val glyphSize: Dp = 24.dp,
     val disclosureSize: Dp = 16.dp,
     val checkMarkSize: Dp = 16.dp,
+    val stackedPaneBreakpoint: Dp = 840.dp,
+    val stackedPaneMinimumWidth: Dp = 480.dp,
 )
 
 /**
  * How text fields show an error. A field's own parameters override these.
  *
- * @property showErrorGlyph Whether a field in error draws [RisoGlyphs.Error] at the end of its input box. A field too
- * narrow for both the glyph and its text hides the glyph.
+ * @property showErrorGlyph Whether a field in error draws [RisoGlyphKind.Error] at the end of its input box. A field
+ * too narrow for both the glyph and its text hides the glyph.
  * @property showFallbackError Whether a field in error that has no supporting text shows a generic localized message
  * below its input box. The message is announced either way.
  */

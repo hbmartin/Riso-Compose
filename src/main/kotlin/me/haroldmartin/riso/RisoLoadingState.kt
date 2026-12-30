@@ -28,6 +28,6 @@ public fun RisoLoadingState(
         supporting = supporting,
         modifier = modifier,
         messageModifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        glyph = RisoGlyphs.Ellipsis,
+        glyph = RisoGlyphKind.Ellipsis,
     )
 }

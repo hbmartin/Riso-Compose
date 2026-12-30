@@ -61,10 +61,11 @@ showcase app. Use the terms in `GLOSSARY.md`.
   set, `onSelectionChange` for the whole set, and `onDateChange` and the like for a named value.
 - A pageable component's state implements `RisoPager`, so `RisoPageKeys` works with it. A list reports the range of
   items it shows, never a page number: numbering pages of uneven rows would mean measuring all of them.
-- `RisoAdaptivePaneLayout` keeps each pane at one place in the tree and changes only its modifier and the row's
-  arrangement, so it keeps its state and focus between arrangements. Don't move the panes with `movableContentOf`:
+- `PaneLayout` keeps each pane at one place in the tree and changes only the measure policy that arranges them, so a
+  pane keeps its state and focus between side by side and stacked. Don't move the panes with `movableContentOf`:
   Compose Runtime crashes when content that moves gains nested movable content while new movable content appears after
-  it (#115), and `RisoTextField` has some.
+  it (#115), and `RisoTextField` has some. `RisoScaffold` resolves `Auto` from its whole body, bars included, so a bar
+  can't change the arrangement, and gives its bars the width of its panes.
 - Nothing times out, blinks or spins. A message stays until the caller removes it.
 - Inside an extension function or a function with a receiver, a class property loses to a member of the receiver with
   the same name, without a warning: `length` in `TextFieldBuffer.transformInput()`, or `locale` in an extension of
@@ -76,9 +77,16 @@ showcase app. Use the terms in `GLOSSARY.md`.
 - Theme tokens are data classes, so adding a field is a breaking change: note it in the release, and give it a default.
   Control mark sizes belong in `RisoLayoutTokens`.
 - Scrolling containers other than `RisoPagedColumn` take a `RisoPaging` parameter and scroll with the internal `pagedVerticalScroll`. Callers get
-  the same behavior from the public `Modifier.risoVerticalScroll`, which only delegates to it.
+  the same behavior from the public `Modifier.risoVerticalScroll`, which only delegates to it. A scaffold pane,
+  `RisoPagedScroll` and that modifier with a `RisoPageState` all go through `ObservedScroll.kt`, so a page is the same
+  step in each. The page state is published after the first frame, so a screenshot preview that needs it sets it.
 - Public state belongs to callers. Components take a value and a change callback; only presentational UI state
   (`RisoExpandableSection`, `RisoSelectField`, and `RisoDatePicker`'s convenience overloads) keeps its own state.
+  `RisoTextField`'s `String` overload keeps a `TextFieldState` only to leave the keyboard's composing text alone, and
+  puts the caller's value back after every composition (`ControlledText.kt`). Robolectric types a letter for Ctrl+Z,
+  so its test undoes through `TextFieldState.undoState`.
+- A control that must not change size with its state measures both looks: `RisoToggleButton` composes its label once
+  for each and draws one, and `RisoSegmentedControl` measures its labels in bold.
 - Interactive components use the internal `risoClickable` (no ripple; a static focus ring drawn inside the bounds), keep
   the `minimumTouchTarget`, and never convey state with color: there is no accent. Apply `risoClickable` before any
   `clip`: Compose hit-tests against the clip shape, so a clip first shrinks the touch target. A control that draws its own
@@ -102,7 +110,8 @@ showcase app. Use the terms in `GLOSSARY.md`.
   rounded clip, with padding of at least a third of its corner radius so the square ring stays whole.
 - Use `RisoPickerDialog` for a localized text title, bounded panes and up to three optional `RisoPickerAction` values.
   Auxiliary, dismiss and confirm invoke their own callbacks. The caller owns visibility, selection and scrolling within
-  each pane. Only the title and the buttons can receive unbounded height. Keep placement in `PickerLayout.kt`
-  in start-relative pixels. Use `placeRelative` once. Use `RisoDialog` for a custom title, footer or layout.
+  each pane. Only the Back button, the title and the buttons can receive unbounded height. Keep placement in
+  `PickerLayout.kt` in start-relative pixels. Use `placeRelative` once. Use `RisoDialog` for a custom title, footer or
+  layout. With `onBack`, the system's Back goes to it through a `BackHandler` on the dialog window's own dispatcher.
 - Library string resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.

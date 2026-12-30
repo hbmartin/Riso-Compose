@@ -49,7 +49,7 @@ public fun RisoDisclosure(
         modifier.semantics { this.contentDescription = contentDescription }
     }
     RisoGlyph(
-        glyph = if (expanded) RisoGlyphs.DisclosureExpanded else RisoGlyphs.DisclosureCollapsed,
+        glyph = if (expanded) RisoGlyphKind.DisclosureExpanded else RisoGlyphKind.DisclosureCollapsed,
         modifier = semanticsModifier.size(iconSize),
         color = color,
     )
