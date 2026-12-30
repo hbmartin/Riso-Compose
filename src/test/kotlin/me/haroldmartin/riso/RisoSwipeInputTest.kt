@@ -1,12 +1,15 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -276,6 +279,101 @@ class RisoSwipeInputTest {
 
         swipe { moveSlowly(Offset(0f, 100f)) }
         assertEquals(0, outer.value)
+        assertEquals(0, state.value)
+    }
+
+    @Test
+    fun aSingleStepReversalInNestedReleasingContainersTurnsOnlyInner() {
+        showInside(outerMode = RisoPageSwipeMode.OnRelease)
+
+        // Pull down into outer, then reverse across zero in one move: only inner should turn forward.
+        swipe {
+            moveBy(Offset(0f, 100f), delayMillis = 20)
+            moveBy(Offset(0f, -180f), delayMillis = 20)
+        }
+        assertEquals(step, state.value)
+        assertEquals(300, outer.value)
+
+        // Return inner to top, then pull down and reverse only slightly past zero: neither container should turn.
+        composeRule.runOnIdle { state.dispatchRawDelta(-step.toFloat()) }
+        composeRule.waitForIdle()
+        swipe {
+            moveBy(Offset(0f, 100f), delayMillis = 20)
+            moveBy(Offset(0f, -100f), delayMillis = 20)
+        }
+        assertEquals(0, state.value)
+        assertEquals(300, outer.value)
+    }
+
+    @Test
+    fun aFastShortReversalAfterPullingAFollowingParentDoesNotFlingParentForward() {
+        showInside(outerMode = RisoPageSwipeMode.FollowFinger)
+
+        swipe {
+            moveSlowly(Offset(0f, 100f))
+            repeat(4) { moveBy(Offset(0f, -26f), delayMillis = 8) }
+        }
+        assertEquals("parent must settle back on page 2", 300, outer.value)
+        assertEquals("inner must not turn on a short reversal", 0, state.value)
+    }
+
+    @Test
+    fun aTrackpadPanThatTurnsAroundInsideAFollowingContainerLeavesItOnAPage() {
+        showInside(outerMode = RisoPageSwipeMode.FollowFinger)
+
+        var midOuter = 0
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("scroll").performTrackpadInput {
+                moveTo(Offset(centerX, 250f))
+                panStart()
+                repeat(3) { panMoveBy(Offset(0f, 60f)) }
+            }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            midOuter = outer.value
+            composeRule.onNodeWithTag("scroll").performTrackpadInput {
+                panMoveBy(Offset(0f, -240f))
+                panEnd()
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("outer must have scrolled mid-pan: $midOuter", midOuter < 300)
+        assertEquals("outer must return to page 2", 300, outer.value)
+        assertEquals("inner must stay on page 1 once outer owns the pan", 0, state.value)
+    }
+
+    @Test
+    fun aTrackpadPanWithTinyVerticalJitterStillScrollsAHorizontalParent() {
+        val row = ScrollState(initial = 0)
+        composeRule.setContent {
+            RisoTheme {
+                Row(
+                    modifier = Modifier
+                        .size(width = 300.dp, height = 300.dp)
+                        .horizontalScroll(row),
+                ) {
+                    Box(modifier = Modifier.width(300.dp).height(300.dp)) {
+                        Scroll(RisoPaging(overlap = 0.dp))
+                    }
+                    Spacer(modifier = Modifier.width(1200.dp).height(300.dp))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("scroll").performTrackpadInput {
+            moveTo(center)
+            panStart()
+            panMoveBy(Offset(0f, -1f))
+            repeat(4) { panMoveBy(Offset(-40f, 0f)) }
+            panEnd()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("horizontal parent must have scrolled: ${row.value}", row.value > 0)
         assertEquals(0, state.value)
     }
 
