@@ -338,19 +338,23 @@ class RisoNestedSwipeTest {
 
         // The first pan reaches the edge, and the second one starts there.
         composeRule.mainClock.autoAdvance = false
-        repeat(2) { index ->
-            composeRule.onNodeWithTag("outer").performTrackpadInput {
-                moveTo(center)
-                panStart()
-                panMoveBy(Offset(0f, -60f))
-            }
-            repeat(2) {
+        try {
+            repeat(2) { index ->
+                composeRule.onNodeWithTag("outer").performTrackpadInput {
+                    moveTo(center)
+                    panStart()
+                    panMoveBy(Offset(0f, -60f))
+                }
+                repeat(2) {
+                    repeat(10) { composeRule.mainClock.advanceTimeByFrame() }
+                    composeRule.onNodeWithTag("outer").performTrackpadInput { panMoveBy(Offset(0f, -60f)) }
+                }
+                composeRule.onNodeWithTag("outer").performTrackpadInput { panEnd() }
                 repeat(10) { composeRule.mainClock.advanceTimeByFrame() }
-                composeRule.onNodeWithTag("outer").performTrackpadInput { panMoveBy(Offset(0f, -60f)) }
+                assertEquals(step * index, outer.value)
             }
-            composeRule.onNodeWithTag("outer").performTrackpadInput { panEnd() }
-            repeat(10) { composeRule.mainClock.advanceTimeByFrame() }
-            assertEquals(step * index, outer.value)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
         }
     }
 
@@ -386,6 +390,53 @@ class RisoNestedSwipeTest {
             assertEquals(LIST_END, list.value)
             assertEquals(step * (index + 1), outer.value)
         }
+    }
+
+    // Pressing Page Down right after a pan leaves the container (before two idle frames elapse) must still turn pages
+    // and allow an immediate reversal without keeping pan state alive across the key animation.
+    @Test
+    fun pageDownRightAfterATrackpadPanLeavesTheContainerTurnsAndAllowsReversal() {
+        val page = ScrollState(initial = 500)
+        show(listAt = 20) { content ->
+            Column(modifier = Modifier.testTag("page").size(300.dp).verticalScroll(page)) {
+                Spacer(modifier = Modifier.height(500.dp))
+                content()
+                Spacer(modifier = Modifier.height(500.dp))
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithTag("item").requestFocus()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { list.dispatchRawDelta(20f - list.value) }
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            // Pan upward on the list in one move so it hits its top edge (recording Moved) and scrolls the outer page
+            // enough for the container to leave the cursor on the next layout pass before PanEnd arrives.
+            composeRule.onNodeWithTag("page").performTrackpadInput {
+                moveTo(Offset(centerX, 80f))
+                panStart()
+                panMoveBy(Offset(0f, 120f))
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onNodeWithTag("page").performTrackpadInput { panEnd() }
+            assertTrue("the container must have left the cursor: ${page.value}", page.value < 420)
+            assertEquals(0, list.value)
+
+            // Jump the list to its end and immediately press Page Down before two idle frames elapse.
+            composeRule.runOnUiThread { list.dispatchRawDelta(LIST_END.toFloat() - list.value) }
+            composeRule.onNodeWithTag("item").performKeyInput { pressKey(Key.PageDown) }
+            repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
+            assertEquals(step, outer.value)
+
+            // Immediate Page Up must still reverse out of Page Down rather than staying suppressed by pan state.
+            composeRule.onNodeWithTag("item").performKeyInput { pressKey(Key.PageUp) }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("list must scroll back on immediate Page Up: ${list.value}", list.value < LIST_END)
     }
 
     @Test
@@ -453,6 +504,37 @@ class RisoNestedSwipeTest {
         assertEquals(step, outer.value)
     }
 
+    // Once the horizontal row has the second finger, reversing it with vertical drift must not release the first.
+    @Test
+    fun aSecondFingerOnTheRowThatReversesWithVerticalDriftDoesNotReleaseTheSwipe() {
+        show()
+
+        composeRule.onNodeWithTag("outer").performTouchInput {
+            down(pointerId = 1, position = Offset(150f, 240f))
+            repeat(6) {
+                updatePointerBy(pointerId = 1, delta = Offset(0f, -25f))
+                move()
+            }
+            down(pointerId = 2, position = Offset(280f, 30f))
+            repeat(2) {
+                updatePointerBy(pointerId = 2, delta = Offset(-30f, 0f))
+                move(delayMillis = 10)
+            }
+            repeat(2) {
+                updatePointerBy(pointerId = 2, delta = Offset(30f, 40f))
+                move(delayMillis = 10)
+            }
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        composeRule.waitForIdle()
+        assertEquals("the first finger still holds the page", 0, outer.value)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 1) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
     @Test
     fun aSlowSwipeWithSidewaysNoiseTurnsThePageWhileAnotherFingerRests() {
         show()
@@ -482,7 +564,7 @@ class RisoNestedSwipeTest {
             down(pointerId = 2, position = Offset(20f, 290f))
             down(pointerId = 1, position = Offset(150f, 180f))
             // Scroll slightly backward, then reverse forward past the end with enough horizontal drift that net
-            // |dy| < |dx|, while cumulative vertical travel is still dominant.
+            // |dy| < |dx|, while the initial vertical travel crosses touch slop first.
             repeat(3) {
                 updatePointerBy(pointerId = 1, delta = Offset(15f, 30f))
                 move()

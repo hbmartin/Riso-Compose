@@ -66,8 +66,8 @@ private class WheelTravel(private val target: SwipeTarget) {
 @Suppress("AvoidVarsExceptWithDelegate")
 private class PanTravel(private val target: SwipeTarget, private val touchSlop: () -> Float) {
     private var travel = Offset.Zero
-    private var farthestY = 0f
     private var isTaken = false
+    private var isLocked = false
 
     private val isVertical: Boolean get() = abs(travel.y) > abs(travel.x)
     private val isHorizontal: Boolean get() = abs(travel.x) > abs(travel.y)
@@ -78,11 +78,11 @@ private class PanTravel(private val target: SwipeTarget, private val touchSlop: 
         val isTakenInside = event.type == PointerEventType.PanMove && event.changes.any { it.isConsumed }
         if (event.type == PointerEventType.PanStart || isTakenInside) reset()
         travel = event.changes.filterNot { it.isConsumed }.fold(travel) { sum, change -> sum + change.totalPan() }
-        farthestY = maxOf(a = farthestY, b = abs(travel.y))
         if (isVertical && target.canSwipe(-travel.y)) isTaken = true
+        if (isTaken && isVertical && abs(travel.y) >= touchSlop()) isLocked = true
         // Tiny initial vertical jitter before a horizontal pan shouldn't starve an enclosing horizontal scrollable. A
-        // pan that went farther stays here when it comes back, or a parent would scroll with the rest of it.
-        if (isHorizontal && farthestY < touchSlop()) isTaken = false
+        // pan that went past touch slop vertically stays here when it comes back, or a parent would scroll with it.
+        if (isHorizontal && !isLocked) isTaken = false
         if (isTaken) event.changes.forEach { it.consume() }
     }
 
@@ -95,8 +95,8 @@ private class PanTravel(private val target: SwipeTarget, private val touchSlop: 
 
     private fun reset() {
         travel = Offset.Zero
-        farthestY = 0f
         isTaken = false
+        isLocked = false
     }
 }
 

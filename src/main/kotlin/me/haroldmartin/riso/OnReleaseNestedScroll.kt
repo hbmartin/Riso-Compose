@@ -2,10 +2,10 @@
 
 package me.haroldmartin.riso
 
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -96,12 +96,25 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
     private var pan = PanState.None
     private var direction = 0f
     private var resetJob: Job? = null
+    private var panJob: Job? = null
 
     // One trackpad pan is one scroll, also when it pauses or turns around.
-    fun onPan(type: PointerEventType) {
-        if (type == PointerEventType.PanStart) clear()
-        pan = if (type == PointerEventType.PanEnd) PanState.None else PanState.Moving
-        scheduleReset()
+    fun onPan(event: PanEvent) {
+        if (event == PanEvent.Start) clear()
+        panJob?.cancel()
+        panJob = null
+        if (event == PanEvent.End) {
+            pan = PanState.None
+            if (state != StepScroll.None) scheduleReset()
+        } else {
+            resetJob?.cancel()
+            resetJob = null
+            pan = PanState.Moving
+            panJob = scope.launch {
+                withFrameNanos { }
+                if (pan == PanState.Moving) pan = PanState.Resting
+            }
+        }
     }
 
     fun take(consumedY: Float, availableY: Float): Float {
@@ -115,7 +128,7 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
             PanState.Resting -> true
         }
         if (isNewScroll) clear()
-        scheduleReset()
+        if (pan == PanState.None) scheduleReset()
         if (state == StepScroll.None) begin(consumedY = consumedY, availableY = availableY, deltaY = deltaY)
         return when {
             state == StepScroll.Turned -> availableY
@@ -127,6 +140,8 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
     fun clear() {
         resetJob?.cancel()
         resetJob = null
+        panJob?.cancel()
+        panJob = null
         state = StepScroll.None
         pan = PanState.None
         direction = 0f
@@ -136,7 +151,7 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
         resetJob?.cancel()
         resetJob = scope.launch {
             awaitSettled()
-            if (pan == PanState.None) clear() else pan = PanState.Resting
+            clear()
         }
     }
 
