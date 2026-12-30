@@ -90,7 +90,7 @@ runs both examples, and its tests check them.
 - Recompile everything that uses Riso. `RisoTypography`, `RisoSpacing` and several composables have new parameters with
   defaults. Pass arguments by name, because some of the new parameters come before existing ones.
 - `RisoDialog` now fits the height of its content. Pass `height = RisoDialogHeight.Fill` to keep the fixed height.
-- Add `ArrowBack` and `ArrowForward` to any exhaustive `when` over `RisoGlyphs`.
+- Add `ArrowBack` and `ArrowForward` to any exhaustive `when` over `RisoGlyphKind`.
 - Inside `RisoTheme`, Material 3's `headlineMedium` and `titleMedium` now use Riso's `heading` and `subheading`.
 - The cursor in text fields no longer blinks.
 
@@ -185,7 +185,7 @@ override the theme when they aren't `null`. The field announces the error either
 - Lists: `RisoPagedColumn`, `RisoListItem`
 - Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
-- Glyphs: `RisoGlyph` with `RisoGlyphs.ArrowUp`, `ArrowDown`, `ArrowBack`, `ArrowForward`, `Close`, `Check`,
+- Glyphs: `RisoGlyph` with `RisoGlyphKind.ArrowUp`, `ArrowDown`, `ArrowBack`, `ArrowForward`, `Close`, `Check`,
   `DisclosureCollapsed`, `DisclosureExpanded`, `Error`, `Ellipsis`
 - Templates: `RisoScaffold`, `RisoTopBar`, `RisoDialog`, `RisoPickerDialog`, `RisoConfirmationDialog`,
   `RisoAdaptivePaneLayout`

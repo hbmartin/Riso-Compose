@@ -16,47 +16,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 
-/** The vector marks [RisoGlyph] can draw. */
-public enum class RisoGlyphs {
-    /** A stroked arrow pointing up, with round caps. */
-    ArrowUp,
-
-    /** A stroked arrow pointing down, with round caps. */
-    ArrowDown,
-
-    /** A stroked arrow pointing toward the start, for Back: left, or right in a right-to-left layout. */
-    ArrowBack,
-
-    /** A stroked arrow pointing toward the end, for Next: right, or left in a right-to-left layout. */
-    ArrowForward,
-
-    /** A stroked X, with round caps. */
-    Close,
-
-    /** A stroked checkmark, with square caps. */
-    Check,
-
-    /**
-     * A filled triangle pointing toward the end, for a closed [RisoDisclosure]: right, or left in a right-to-left
-     * layout.
-     */
-    DisclosureCollapsed,
-
-    /** A filled triangle pointing down, for an open [RisoDisclosure]. */
-    DisclosureExpanded,
-
-    /** A stroked circle around an exclamation mark, for a field in error. */
-    Error,
-
-    /**
-     * Three filled dots in a row, for a control that opens a dialog or another screen, such as a [RisoActionRow], or
-     * for [RisoLoadingState].
-     */
-    Ellipsis,
-}
-
 /**
- * Draws a [RisoGlyphs] mark without any semantics, so callers describe it on the control that contains it.
+ * Draws a [RisoGlyphKind] mark without any semantics, so callers describe it on the control that contains it.
  *
  * The glyph is [RisoLayoutTokens.glyphSize] square unless [modifier] sets a size first, as with Material's `Icon`.
  *
@@ -67,24 +28,24 @@ public enum class RisoGlyphs {
  */
 @Composable
 public fun RisoGlyph(
-    glyph: RisoGlyphs,
+    glyph: RisoGlyphKind,
     modifier: Modifier = Modifier,
     color: Color = LocalContentColor.current,
     strokeWidth: Dp = RisoTheme.borders.strong,
 ) {
     Canvas(modifier = modifier.size(RisoTheme.layout.glyphSize)) {
-        val strokePx = strokeWidth.toPx()
+        val width = strokeWidth.toPx()
         when (glyph) {
-            RisoGlyphs.ArrowUp -> drawArrow(color = color, strokeWidth = strokePx, tip = TOP)
-            RisoGlyphs.ArrowDown -> drawArrow(color = color, strokeWidth = strokePx, tip = BOTTOM)
-            RisoGlyphs.ArrowBack -> drawArrow(color = color, strokeWidth = strokePx, tip = sideTip(isStart = true))
-            RisoGlyphs.ArrowForward -> drawArrow(color = color, strokeWidth = strokePx, tip = sideTip(isStart = false))
-            RisoGlyphs.Close -> drawClose(color = color, strokeWidth = strokePx)
-            RisoGlyphs.Check -> drawCheck(color = color, strokeWidth = strokePx)
-            RisoGlyphs.DisclosureCollapsed -> drawDisclosure(color = color, isExpanded = false)
-            RisoGlyphs.DisclosureExpanded -> drawDisclosure(color = color, isExpanded = true)
-            RisoGlyphs.Error -> drawError(color = color, strokeWidth = strokePx)
-            RisoGlyphs.Ellipsis -> drawEllipsis(color = color)
+            RisoGlyphKind.ArrowUp -> drawArrow(color = color, strokeWidth = width, tip = TOP)
+            RisoGlyphKind.ArrowDown -> drawArrow(color = color, strokeWidth = width, tip = BOTTOM)
+            RisoGlyphKind.ArrowBack -> drawArrow(color = color, strokeWidth = width, tip = sideTip(isStart = true))
+            RisoGlyphKind.ArrowForward -> drawArrow(color = color, strokeWidth = width, tip = sideTip(isStart = false))
+            RisoGlyphKind.Close -> drawClose(color = color, strokeWidth = width)
+            RisoGlyphKind.Check -> drawCheck(color = color, strokeWidth = width)
+            RisoGlyphKind.DisclosureCollapsed -> drawDisclosure(color = color, isExpanded = false)
+            RisoGlyphKind.DisclosureExpanded -> drawDisclosure(color = color, isExpanded = true)
+            RisoGlyphKind.Error -> drawError(color = color, strokeWidth = width)
+            RisoGlyphKind.Ellipsis -> drawEllipsis(color = color)
         }
     }
 }

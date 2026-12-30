@@ -50,7 +50,7 @@ private val NO_SELECTION_COLORS = TextSelectionColors(
  * @param isError Whether the PIN is wrong. The boxes get a strong outline and, unless turned off, an error glyph
  * appears after them.
  * @param supportingText Helper or error text shown below the field, or `null` for none.
- * @param showErrorGlyph Whether an error draws [RisoGlyphs.Error] after the boxes, or `null` for
+ * @param showErrorGlyph Whether an error draws [RisoGlyphKind.Error] after the boxes, or `null` for
  * [RisoFieldTokens.showErrorGlyph].
  * @param showFallbackError Whether an error without [supportingText] shows the generic message, or `null` for
  * [RisoFieldTokens.showFallbackError].

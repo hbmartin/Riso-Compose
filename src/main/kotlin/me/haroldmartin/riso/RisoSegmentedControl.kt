@@ -122,7 +122,7 @@ private fun Segment(label: String, isSelected: Boolean, enabled: Boolean, shape:
     ) {
         if (isSelected) {
             RisoGlyph(
-                glyph = RisoGlyphs.Check,
+                glyph = RisoGlyphKind.Check,
                 modifier = Modifier.padding(end = spacing.extraSmall).size(RisoTheme.layout.checkMarkSize),
                 color = contentColor,
             )

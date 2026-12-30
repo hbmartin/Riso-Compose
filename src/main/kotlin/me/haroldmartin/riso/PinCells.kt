@@ -83,7 +83,7 @@ internal fun PinCells(
             }
             if (display.isGlyphShown) {
                 RisoGlyph(
-                    glyph = RisoGlyphs.Error,
+                    glyph = RisoGlyphKind.Error,
                     modifier = Modifier.clearAndSetSemantics {},
                     color = contentColor,
                 )

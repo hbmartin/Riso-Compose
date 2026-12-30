@@ -282,7 +282,7 @@ class RisoReviewFixesTest {
                     RisoCheckbox(checked = false, onCheckedChange = {}, modifier = Modifier.testTag("checkbox"))
                     RisoRadioButton(selected = false, onClick = {}, modifier = Modifier.testTag("radio"))
                     RisoSwitch(checked = true, onCheckedChange = {}, modifier = Modifier.testTag("switch"))
-                    RisoGlyph(glyph = RisoGlyphs.Check, modifier = Modifier.testTag("glyph"))
+                    RisoGlyph(glyph = RisoGlyphKind.Check, modifier = Modifier.testTag("glyph"))
                     RisoDisclosure(expanded = false, modifier = Modifier.testTag("disclosure"))
                     RisoCheckbox(checked = true, onCheckedChange = {}, modifier = Modifier.testTag("checked"))
                 }
@@ -428,8 +428,8 @@ class RisoReviewFixesTest {
         composeRule.setContent {
             RisoTheme {
                 Row {
-                    RisoGlyph(glyph = RisoGlyphs.Error, modifier = Modifier.size(width = 8.dp, height = 24.dp))
-                    RisoGlyph(glyph = RisoGlyphs.Error, modifier = Modifier.size(2.dp), strokeWidth = 3.dp)
+                    RisoGlyph(glyph = RisoGlyphKind.Error, modifier = Modifier.size(width = 8.dp, height = 24.dp))
+                    RisoGlyph(glyph = RisoGlyphKind.Error, modifier = Modifier.size(2.dp), strokeWidth = 3.dp)
                 }
             }
         }
@@ -443,19 +443,19 @@ class RisoReviewFixesTest {
             RisoTheme {
                 Row {
                     RisoGlyph(
-                        glyph = RisoGlyphs.Ellipsis,
+                        glyph = RisoGlyphKind.Ellipsis,
                         modifier = Modifier.testTag("thin"),
                         color = customColor,
                         strokeWidth = 1.dp,
                     )
                     RisoGlyph(
-                        glyph = RisoGlyphs.Ellipsis,
+                        glyph = RisoGlyphKind.Ellipsis,
                         modifier = Modifier.testTag("thick"),
                         color = customColor,
                         strokeWidth = 10.dp,
                     )
-                    RisoGlyph(glyph = RisoGlyphs.Ellipsis, modifier = Modifier.size(width = 8.dp, height = 24.dp))
-                    RisoGlyph(glyph = RisoGlyphs.Ellipsis, modifier = Modifier.size(2.dp))
+                    RisoGlyph(glyph = RisoGlyphKind.Ellipsis, modifier = Modifier.size(width = 8.dp, height = 24.dp))
+                    RisoGlyph(glyph = RisoGlyphKind.Ellipsis, modifier = Modifier.size(2.dp))
                 }
             }
         }

@@ -26,7 +26,7 @@ import me.haroldmartin.riso.RisoButton
 import me.haroldmartin.riso.RisoCheckbox
 import me.haroldmartin.riso.RisoEmptyState
 import me.haroldmartin.riso.RisoGlyph
-import me.haroldmartin.riso.RisoGlyphs
+import me.haroldmartin.riso.RisoGlyphKind
 import me.haroldmartin.riso.RisoIconButton
 import me.haroldmartin.riso.RisoListItem
 import me.haroldmartin.riso.RisoLoadingState
@@ -62,7 +62,7 @@ internal fun ColumnScope.ListItemDemo() {
         },
         trailing = {
             RisoIconButton(onClick = { message = "More options" }, contentDescription = "More options") {
-                RisoGlyph(RisoGlyphs.Ellipsis)
+                RisoGlyph(RisoGlyphKind.Ellipsis)
             }
         },
     )
@@ -141,7 +141,7 @@ internal fun ColumnScope.EmptyStateDemo() {
             RisoEmptyState(
                 message = "Nothing due today",
                 supporting = "Todos with a date show up here",
-                glyph = RisoGlyphs.Check,
+                glyph = RisoGlyphKind.Check,
             ) { RisoButton(onClick = { isEmpty = false }) { Text("Add a todo") } }
         } else {
             RisoListItem(title = { Text("Water the plants") }, onClick = { isEmpty = true }, onClickLabel = "Remove")

@@ -58,8 +58,8 @@ private const val MIN_SEARCH_FIELD_TOUCH_TARGETS = 2
  * trimming, validation, focus, and keyboard dismissal to the caller. Enter does nothing with Shift or Ctrl, or while
  * the keyboard is still composing text.
  *
- * When [state] has text, a trailing [RisoIconButton] with [RisoGlyphs.Close] appears; when empty, no clear control is
- * exposed to accessibility. Calling [onClear] only **requests** clearing: the caller owns [state] and must clear the
+ * When [state] has text, a trailing [RisoIconButton] with [RisoGlyphKind.Close] appears; when empty, no clear control
+ * is exposed to accessibility. Calling [onClear] only **requests** clearing: the caller owns [state] and must clear the
  * text (for example with `state.clearText()`) and update any applied query together. If clearing removes the focused
  * clear button, focus returns to the input. Side-by-side space is reserved so the label and editable box do not jump
  * when the button appears, and unusually narrow widths place the clear button below without clipping.
@@ -162,7 +162,7 @@ internal fun RisoSearchFieldContent(
                             .focusRequester(clearFocus)
                             .onFocusChanged { isClearFocused = it.hasFocus },
                         enabled = enabled,
-                    ) { RisoGlyph(glyph = RisoGlyphs.Close) }
+                    ) { RisoGlyph(glyph = RisoGlyphKind.Close) }
                 }
             },
         ),

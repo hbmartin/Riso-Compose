@@ -40,7 +40,7 @@ import me.haroldmartin.riso.RisoButtonEmphasis
 import me.haroldmartin.riso.RisoCheckbox
 import me.haroldmartin.riso.RisoConfirmationDialog
 import me.haroldmartin.riso.RisoEmptyState
-import me.haroldmartin.riso.RisoGlyphs
+import me.haroldmartin.riso.RisoGlyphKind
 import me.haroldmartin.riso.RisoLayoutMode
 import me.haroldmartin.riso.RisoListItem
 import me.haroldmartin.riso.RisoLoadingState
@@ -301,7 +301,7 @@ private fun CollectionPrimaryPane(
                 },
             )
             if (state.errorMessage != null && state.articles.isNotEmpty()) {
-                RisoBanner(message = state.errorMessage, glyph = RisoGlyphs.Error) {
+                RisoBanner(message = state.errorMessage, glyph = RisoGlyphKind.Error) {
                     RisoButton(onClick = callbacks.onRetry) { Text(ACTION_RETRY) }
                 }
             }
@@ -342,21 +342,21 @@ private fun CollectionListBody(
             message = state.errorMessage,
             modifier = modifier.fillMaxWidth(),
             supporting = "Could not load your articles.",
-            glyph = RisoGlyphs.Error,
+            glyph = RisoGlyphKind.Error,
         ) { RisoButton(onClick = callbacks.onRetry) { Text(ACTION_RETRY) } }
 
         state.articles.isEmpty() -> RisoEmptyState(
             message = "No articles yet",
             modifier = modifier.fillMaxWidth(),
             supporting = "Load the sample collection to start reading.",
-            glyph = RisoGlyphs.Check,
+            glyph = RisoGlyphKind.Check,
         ) { RisoButton(onClick = callbacks.onLoadSamples) { Text("Load sample articles") } }
 
         filtered.isEmpty() -> RisoEmptyState(
             message = "No matching articles",
             modifier = modifier.fillMaxWidth(),
             supporting = "Change the query or reset the active filter.",
-            glyph = RisoGlyphs.Ellipsis,
+            glyph = RisoGlyphKind.Ellipsis,
         ) {
             RisoButton(
                 onClick = {

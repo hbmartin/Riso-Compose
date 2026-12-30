@@ -60,7 +60,7 @@ private fun Buttons() = Gallery {
     ) {
         RisoLink(text = "OK", onClick = {})
         RisoLink(text = "Help", onClick = {})
-        RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphs.Close) }
+        RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphKind.Close) }
         RisoFloatingActionButton(onClick = {}) { Text("New") }
     }
 }
@@ -132,7 +132,7 @@ private fun TextFieldSlots() = Gallery {
     RisoTextField(
         state = rememberTextFieldState("Groceries"),
         label = "List",
-        leading = { RisoGlyph(glyph = RisoGlyphs.Check) },
+        leading = { RisoGlyph(glyph = RisoGlyphKind.Check) },
         trailing = { RisoLink(text = "Clear", onClick = {}) },
     )
     RisoSecureTextField(state = rememberTextFieldState("hunter2"), label = "Password")
@@ -197,7 +197,7 @@ private fun ListItems() = Gallery {
         supporting = { Text("Today") },
         leading = { RisoCheckbox(checked = false, onCheckedChange = {}) },
         trailing = {
-            RisoIconButton(onClick = {}, contentDescription = "Delete") { RisoGlyph(glyph = RisoGlyphs.Close) }
+            RisoIconButton(onClick = {}, contentDescription = "Delete") { RisoGlyph(glyph = RisoGlyphKind.Close) }
         },
     )
     RisoListItem(
@@ -214,10 +214,10 @@ private fun ListItems() = Gallery {
 @Composable
 private fun Bars() = Gallery {
     RisoTopBar(title = "Groceries", onBack = {}) {
-        RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphs.Close) }
+        RisoIconButton(onClick = {}, contentDescription = "Close") { RisoGlyph(glyph = RisoGlyphKind.Close) }
     }
     RisoTopBar(title = "Settings")
-    RisoBanner(message = "You're offline. Changes sync when you're back.", glyph = RisoGlyphs.Error) {
+    RisoBanner(message = "You're offline. Changes sync when you're back.", glyph = RisoGlyphKind.Error) {
         RisoButton(onClick = {}) { Text("Try again") }
     }
     RisoBanner(message = "Synced")
@@ -232,7 +232,7 @@ private fun States() = Gallery {
         message = "Nothing due today",
         modifier = Modifier.height(280.dp),
         supporting = "Tasks with a due date show up here",
-        glyph = RisoGlyphs.Check,
+        glyph = RisoGlyphKind.Check,
     ) { RisoButton(onClick = {}) { Text("Add a task") } }
     RisoLoadingState(modifier = Modifier.height(160.dp), supporting = "120 of 400")
 }
@@ -296,7 +296,7 @@ private fun Disclosure() = Gallery {
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RisoGlyphs.entries.forEach { glyph -> RisoGlyph(glyph = glyph) }
+        RisoGlyphKind.entries.forEach { glyph -> RisoGlyph(glyph = glyph) }
     }
 }
 

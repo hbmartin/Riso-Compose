@@ -32,7 +32,7 @@ public final class me/haroldmartin/riso/RisoActionRowKt {
 }
 
 public final class me/haroldmartin/riso/RisoBannerKt {
-	public static final fun RisoBanner (Ljava/lang/String;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoGlyphs;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoBanner (Ljava/lang/String;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoGlyphKind;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoBorders {
@@ -131,7 +131,7 @@ public final class me/haroldmartin/riso/RisoDialogKt {
 }
 
 public final class me/haroldmartin/riso/RisoEmptyStateKt {
-	public static final fun RisoEmptyState (Ljava/lang/String;Landroidx/compose/ui/Modifier;Ljava/lang/String;Lme/haroldmartin/riso/RisoGlyphs;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoEmptyState (Ljava/lang/String;Landroidx/compose/ui/Modifier;Ljava/lang/String;Lme/haroldmartin/riso/RisoGlyphKind;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoFieldTokens {
@@ -150,24 +150,24 @@ public final class me/haroldmartin/riso/RisoFieldTokens {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class me/haroldmartin/riso/RisoGlyphs : java/lang/Enum {
-	public static final field ArrowBack Lme/haroldmartin/riso/RisoGlyphs;
-	public static final field ArrowDown Lme/haroldmartin/riso/RisoGlyphs;
-	public static final field ArrowForward Lme/haroldmartin/riso/RisoGlyphs;
-	public static final field ArrowUp Lme/haroldmartin/riso/RisoGlyphs;
-	public static final field Check Lme/haroldmartin/riso/RisoGlyphs;
-	public static final field Close Lme/haroldmartin/riso/RisoGlyphs;
-	public static final field DisclosureCollapsed Lme/haroldmartin/riso/RisoGlyphs;
-	public static final field DisclosureExpanded Lme/haroldmartin/riso/RisoGlyphs;
-	public static final field Ellipsis Lme/haroldmartin/riso/RisoGlyphs;
-	public static final field Error Lme/haroldmartin/riso/RisoGlyphs;
+public final class me/haroldmartin/riso/RisoGlyphKind : java/lang/Enum {
+	public static final field ArrowBack Lme/haroldmartin/riso/RisoGlyphKind;
+	public static final field ArrowDown Lme/haroldmartin/riso/RisoGlyphKind;
+	public static final field ArrowForward Lme/haroldmartin/riso/RisoGlyphKind;
+	public static final field ArrowUp Lme/haroldmartin/riso/RisoGlyphKind;
+	public static final field Check Lme/haroldmartin/riso/RisoGlyphKind;
+	public static final field Close Lme/haroldmartin/riso/RisoGlyphKind;
+	public static final field DisclosureCollapsed Lme/haroldmartin/riso/RisoGlyphKind;
+	public static final field DisclosureExpanded Lme/haroldmartin/riso/RisoGlyphKind;
+	public static final field Ellipsis Lme/haroldmartin/riso/RisoGlyphKind;
+	public static final field Error Lme/haroldmartin/riso/RisoGlyphKind;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lme/haroldmartin/riso/RisoGlyphs;
-	public static fun values ()[Lme/haroldmartin/riso/RisoGlyphs;
+	public static fun valueOf (Ljava/lang/String;)Lme/haroldmartin/riso/RisoGlyphKind;
+	public static fun values ()[Lme/haroldmartin/riso/RisoGlyphKind;
 }
 
-public final class me/haroldmartin/riso/RisoGlyphsKt {
-	public static final fun RisoGlyph-MBs18nI (Lme/haroldmartin/riso/RisoGlyphs;Landroidx/compose/ui/Modifier;JFLandroidx/compose/runtime/Composer;II)V
+public final class me/haroldmartin/riso/RisoGlyphKt {
+	public static final fun RisoGlyph-MBs18nI (Lme/haroldmartin/riso/RisoGlyphKind;Landroidx/compose/ui/Modifier;JFLandroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoLayoutMode : java/lang/Enum {

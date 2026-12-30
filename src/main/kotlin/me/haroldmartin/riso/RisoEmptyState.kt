@@ -20,7 +20,7 @@ public fun RisoEmptyState(
     message: String,
     modifier: Modifier = Modifier,
     supporting: String? = null,
-    glyph: RisoGlyphs? = null,
+    glyph: RisoGlyphKind? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
     StateMessage(

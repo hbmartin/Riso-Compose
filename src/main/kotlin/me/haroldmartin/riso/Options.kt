@@ -42,7 +42,7 @@ public fun RisoChoiceButton(
     ) {
         if (selected) {
             RisoGlyph(
-                glyph = RisoGlyphs.Check,
+                glyph = RisoGlyphKind.Check,
                 modifier = Modifier
                     .padding(end = RisoTheme.spacing.extraSmall)
                     .size(RisoTheme.layout.checkMarkSize),

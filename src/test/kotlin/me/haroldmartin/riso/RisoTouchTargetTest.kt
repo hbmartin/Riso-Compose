@@ -38,7 +38,7 @@ class RisoTouchTargetTest {
         composeRule.setContent {
             RisoTheme(shapes = roundControls) {
                 RisoIconButton(onClick = { clicks++ }, contentDescription = null, modifier = Modifier.testTag("button")) {
-                    RisoGlyph(glyph = RisoGlyphs.Check)
+                    RisoGlyph(glyph = RisoGlyphKind.Check)
                 }
             }
         }
@@ -69,7 +69,7 @@ class RisoTouchTargetTest {
         composeRule.setContent {
             RisoTheme(shapes = RisoShapes(surface = CircleShape)) {
                 RisoCard(onClick = { clicks++ }, modifier = Modifier.testTag("card")) {
-                    RisoGlyph(glyph = RisoGlyphs.Check)
+                    RisoGlyph(glyph = RisoGlyphKind.Check)
                 }
             }
         }

@@ -15,8 +15,8 @@ import androidx.compose.ui.Modifier
  * pads its text by at least [RisoSpacing.small] plus corner clearance for fixed corners in [RisoShapes.control]
  * (percentage corners widen only the sides, by what they need in a one-line box, because the box wraps its text height;
  * use fixed corners for rounded or pill fields with several lines). An error shows a strong outline and, unless turned
- * off, [RisoGlyphs.Error] at the end of the input box. A narrow field gives up corner clearance to leave room for its
- * text and the glyph beside it, and hides the glyph when there still isn't enough. The error is announced on the
+ * off, [RisoGlyphKind.Error] at the end of the input box. A narrow field gives up corner clearance to leave room for
+ * its text and the glyph beside it, and hides the glyph when there still isn't enough. The error is announced on the
  * editable field with [supportingText], or with a generic localized message when there is none, which is also shown
  * below the box unless turned off. The label is announced with the editable field whenever any part of the field is on
  * screen, whether or not the field has text. The caret stays steady, because every blink would refresh the display.
@@ -29,7 +29,7 @@ import androidx.compose.ui.Modifier
  * @param label The label shown above the field, or `null` for none.
  * @param isError Whether the current text is invalid.
  * @param supportingText Helper or error text shown below the field, or `null` for none.
- * @param showErrorGlyph Whether an error draws [RisoGlyphs.Error] where the field has room for it, or `null` for
+ * @param showErrorGlyph Whether an error draws [RisoGlyphKind.Error] where the field has room for it, or `null` for
  * [RisoFieldTokens.showErrorGlyph].
  * @param showFallbackError Whether an error without [supportingText] shows the generic message, or `null` for
  * [RisoFieldTokens.showFallbackError].

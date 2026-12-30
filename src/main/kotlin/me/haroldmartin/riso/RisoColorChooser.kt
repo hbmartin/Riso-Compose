@@ -236,7 +236,7 @@ private fun RandomSwatch(selected: Boolean, enabled: Boolean, onClick: () -> Uni
 @Composable
 private fun SelectedCheckmark(color: Color) {
     RisoGlyph(
-        glyph = RisoGlyphs.Check,
+        glyph = RisoGlyphKind.Check,
         modifier = Modifier.size(RisoTheme.layout.checkMarkSize),
         color = color,
     )

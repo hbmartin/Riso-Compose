@@ -28,7 +28,7 @@ import me.haroldmartin.riso.RisoButtonEmphasis
 import me.haroldmartin.riso.RisoCheckbox
 import me.haroldmartin.riso.RisoDatePicker
 import me.haroldmartin.riso.RisoEmptyState
-import me.haroldmartin.riso.RisoGlyphs
+import me.haroldmartin.riso.RisoGlyphKind
 import me.haroldmartin.riso.RisoListItem
 import me.haroldmartin.riso.RisoPageKeys
 import me.haroldmartin.riso.RisoPagedColumn
@@ -197,7 +197,7 @@ private fun TodoListScreen(
         primaryPane = {
             Column(verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.smallMedium)) {
                 if (isOffline) {
-                    RisoBanner(message = "You're offline. Changes sync later.", glyph = RisoGlyphs.Error) {
+                    RisoBanner(message = "You're offline. Changes sync later.", glyph = RisoGlyphKind.Error) {
                         RisoButton(onClick = onReconnect) { Text("Try again") }
                     }
                 }
@@ -251,7 +251,7 @@ private fun TodoList(
     modifier: Modifier = Modifier,
 ) {
     if (todos.isEmpty()) {
-        RisoEmptyState(message = "Nothing here", modifier = modifier, glyph = RisoGlyphs.Check)
+        RisoEmptyState(message = "Nothing here", modifier = modifier, glyph = RisoGlyphKind.Check)
     } else {
         Column(modifier = modifier) {
             PositionText(listState)

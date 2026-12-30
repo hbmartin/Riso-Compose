@@ -26,7 +26,7 @@ import me.haroldmartin.riso.RisoDisclosureRow
 import me.haroldmartin.riso.RisoExpandableSection
 import me.haroldmartin.riso.RisoFloatingActionButton
 import me.haroldmartin.riso.RisoGlyph
-import me.haroldmartin.riso.RisoGlyphs
+import me.haroldmartin.riso.RisoGlyphKind
 import me.haroldmartin.riso.RisoIconButton
 import me.haroldmartin.riso.RisoLink
 import me.haroldmartin.riso.RisoMarkPosition
@@ -55,10 +55,10 @@ internal fun ColumnScope.IconButtonDemo() {
     )
     Row(horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
         RisoIconButton(onClick = { isMarked = true }, contentDescription = "Mark") {
-            RisoGlyph(RisoGlyphs.Check)
+            RisoGlyph(RisoGlyphKind.Check)
         }
         RisoIconButton(onClick = { isMarked = false }, contentDescription = "Clear mark", enabled = isMarked) {
-            RisoGlyph(RisoGlyphs.Close)
+            RisoGlyph(RisoGlyphKind.Close)
         }
     }
 }
@@ -157,7 +157,7 @@ internal fun ColumnScope.GlyphDemo() {
     var isStrong by rememberSaveable { mutableStateOf(true) }
     RisoSwitchRow(checked = isStrong, onCheckedChange = { isStrong = it }) { Text("Strong strokes") }
     val stroke = if (isStrong) RisoTheme.borders.strong else RisoTheme.borders.standard
-    RisoGlyphs.entries.forEach { glyph ->
+    RisoGlyphKind.entries.forEach { glyph ->
         Row(
             horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium),
             verticalAlignment = Alignment.CenterVertically,

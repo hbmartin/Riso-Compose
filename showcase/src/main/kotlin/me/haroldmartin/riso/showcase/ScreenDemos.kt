@@ -15,7 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import me.haroldmartin.riso.RisoBanner
 import me.haroldmartin.riso.RisoButton
 import me.haroldmartin.riso.RisoGlyph
-import me.haroldmartin.riso.RisoGlyphs
+import me.haroldmartin.riso.RisoGlyphKind
 import me.haroldmartin.riso.RisoIconButton
 import me.haroldmartin.riso.RisoTopBar
 import me.haroldmartin.riso.RisoUndoBar
@@ -28,7 +28,7 @@ internal fun ColumnScope.TopBarDemo() {
     Text(message, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     RisoTopBar(title = "Groceries", onBack = { message = "Went back" }) {
         RisoIconButton(onClick = { message = "More options" }, contentDescription = "More options") {
-            RisoGlyph(RisoGlyphs.Ellipsis)
+            RisoGlyph(RisoGlyphKind.Ellipsis)
         }
     }
     RisoTopBar(title = "Settings")
@@ -38,7 +38,7 @@ internal fun ColumnScope.TopBarDemo() {
 internal fun ColumnScope.BannerDemo() {
     var isOffline by rememberSaveable { mutableStateOf(true) }
     if (isOffline) {
-        RisoBanner(message = "You're offline", glyph = RisoGlyphs.Error) {
+        RisoBanner(message = "You're offline", glyph = RisoGlyphKind.Error) {
             RisoButton(onClick = { isOffline = false }) { Text("Try again") }
         }
     } else {
