@@ -1082,6 +1082,48 @@ class RisoFocusRingTest {
         assertTrue("ring still drawn after focus moved on", unfocused.buffer.contentEquals(control.pixels().buffer))
     }
 
+    // Switching between one and two panes keeps a control in place, so its focus ring stays drawn and resizes with it.
+    @Test
+    @Config(qualifiers = "w480dp-h800dp-xxxhdpi")
+    fun buttonKeepsAndResizesItsRingWhenThePaneArrangementChanges() {
+        val layoutMode = mutableStateOf(RisoLayoutMode.SinglePane)
+        val focus = showFocusable(host = Color.White) { focusModifier ->
+            RisoTheme(layout = RisoLayoutTokens(singlePaneMaxWidth = 150.dp, paneGap = 12.dp)) {
+                RisoAdaptivePaneLayout(
+                    modifier = Modifier.size(width = 200.dp, height = 64.dp),
+                    layoutMode = layoutMode.value,
+                    primaryPane = { RisoButton(onClick = {}, modifier = focusModifier.fillMaxWidth()) { Text("Go") } },
+                    secondaryPane = { Text("Details") },
+                )
+            }
+        }
+        val control = composeRule.onNodeWithTag("control")
+        val unfocusedSingle = control.pixels()
+        focus.focusControl()
+        assertRingDrawn(control = control, unfocused = unfocusedSingle, ring = INSET_RING)
+
+        composeRule.runOnIdle { layoutMode.value = RisoLayoutMode.TwoPane }
+        val focusedTwoPane = control.assertIsFocused().pixels()
+        assertTrue(
+            "expected button to narrow in two-pane mode (${focusedTwoPane.width} >= ${unfocusedSingle.width})",
+            focusedTwoPane.width < unfocusedSingle.width,
+        )
+        assertBands(focused = focusedTwoPane, ring = INSET_RING)
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        val blurredTwoPane = control.assertIsNotFocused().pixels()
+        assertStandsOut(unfocused = blurredTwoPane, focused = focusedTwoPane, ring = INSET_RING)
+        assertContentUnchanged(control = control, unfocused = blurredTwoPane, focused = focusedTwoPane)
+
+        focus.focusControl()
+        composeRule.runOnIdle { layoutMode.value = RisoLayoutMode.SinglePane }
+        val focusedSingle = control.assertIsFocused().pixels()
+        assertEquals(unfocusedSingle.width, focusedSingle.width)
+        assertRingDrawn(control = control, unfocused = unfocusedSingle, ring = INSET_RING)
+        composeRule.runOnIdle { focus.other.requestFocus() }
+        control.assertIsNotFocused()
+        assertTrue("ring still drawn after focus moved on", unfocusedSingle.buffer.contentEquals(control.pixels().buffer))
+    }
+
     // The input box is the field's bottom touch target when there's no supporting text below it.
     private fun inputBoxPixels(): PixelMap {
         val image = composeRule.onNodeWithTag("control").captureToImage()
@@ -1325,11 +1367,11 @@ class RisoFocusRingTest {
     // Moves the content to another parent, the way an app's own movable content does, keeping its state and its nodes.
     @Composable
     private fun Movable(isMoved: Boolean, content: @Composable () -> Unit) {
-        val movable = remember { movableContentOf { content() } }
+        val movable = remember { movableContentOf { body: @Composable () -> Unit -> body() } }
         if (isMoved) {
-            Row { movable() }
+            Row { movable(content) }
         } else {
-            Box { movable() }
+            Box { movable(content) }
         }
     }
 

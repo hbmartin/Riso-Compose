@@ -58,9 +58,9 @@ class RisoPaneChangesTest {
     @Test
     fun secondaryPaneGainsATextFieldAsItBecomesTwoPane() {
         showPanes(
-            activePane = RisoPane.Secondary,
             primaryPane = { Text("Main") },
             secondaryPane = { PageOrForm(tag = "secondary") },
+            activePane = RisoPane.Secondary,
         )
 
         changeTo(isForm = true, layoutMode = RisoLayoutMode.TwoPane)
@@ -157,20 +157,126 @@ class RisoPaneChangesTest {
         composeRule.onNodeWithText("Side").assertIsDisplayed()
     }
 
-    // Rotating the device must not interrupt typing.
     @Test
-    fun focusedFieldKeepsItsFocusAndTextWhenTheArrangementChanges() {
+    fun autoModePaneGainsATextFieldAsWidthReachesBreakpoint() {
+        var width by mutableStateOf(600.dp)
+        composeRule.setContent {
+            RisoTheme {
+                RisoAdaptivePaneLayout(
+                    modifier = Modifier.size(width = width, height = 500.dp),
+                    layoutMode = RisoLayoutMode.Auto,
+                    primaryPane = { PageOrForm(tag = "primary") },
+                    secondaryPane = { Text("Side") },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Side").assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            isForm = true
+            width = 900.dp
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("primary").assertIsDisplayed()
+        composeRule.onNodeWithText("Side").assertIsDisplayed()
+    }
+
+    @Test
+    fun autoModeFocusedFieldKeepsItsFocusAndTextAcrossBreakpoint() {
+        var width by mutableStateOf(600.dp)
         isForm = true
-        showPanes(primaryPane = { PageOrForm(tag = "primary") }, secondaryPane = { Text("Side") })
+        composeRule.setContent {
+            RisoTheme {
+                RisoAdaptivePaneLayout(
+                    modifier = Modifier.size(width = width, height = 500.dp),
+                    layoutMode = RisoLayoutMode.Auto,
+                    primaryPane = { PageOrForm(tag = "primary") },
+                    secondaryPane = { Text("Side") },
+                )
+            }
+        }
         val field = composeRule.onNodeWithTag("primary")
         field.requestFocus()
         field.performTextInput("Milk")
 
+        composeRule.runOnIdle { width = 900.dp }
+        composeRule.onNodeWithText("Side").assertIsDisplayed()
+        field.assertIsFocused().performTextInput(" and eggs")
+        field.assertTextContains("Milk and eggs")
+
+        composeRule.runOnIdle { width = 600.dp }
+        composeRule.onNodeWithText("Side").assertDoesNotExist()
+        field.assertIsFocused().assertTextContains("Milk and eggs")
+    }
+
+    @Test
+    fun appearingSecondaryPaneKeepsPrimaryFieldFocusedAndDoesNotCrash() {
+        var hasSecondary by mutableStateOf(false)
+        composeRule.setContent {
+            RisoTheme {
+                RisoAdaptivePaneLayout(
+                    layoutMode = RisoLayoutMode.TwoPane,
+                    primaryPane = { PageOrForm(tag = "primary") },
+                    secondaryPane = if (hasSecondary) {
+                        { Text("Side") }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+
+        composeRule.runOnIdle {
+            isForm = true
+            hasSecondary = true
+        }
+        composeRule.waitForIdle()
+
+        val field = composeRule.onNodeWithTag("primary")
+        field.assertIsDisplayed()
+        composeRule.onNodeWithText("Side").assertIsDisplayed()
+        field.requestFocus()
+        field.performTextInput("Tea")
+
+        composeRule.runOnIdle { hasSecondary = false }
+        composeRule.onNodeWithText("Side").assertDoesNotExist()
+        field.assertIsFocused().performTextInput(" and toast")
+        field.assertTextContains("Tea and toast")
+
+        composeRule.runOnIdle { hasSecondary = true }
+        composeRule.onNodeWithText("Side").assertIsDisplayed()
+        field.assertIsFocused().assertTextContains("Tea and toast")
+    }
+
+    // Rotating the device must not interrupt typing.
+    @Test
+    fun focusedFieldKeepsItsFocusAndTextWhenTheArrangementChanges() =
+        checkFocusedFieldKeepsFocus(pane = RisoPane.Primary)
+
+    // Shifting the secondary pane after an appearing primary pane must keep its focus too.
+    @Test
+    fun secondaryFocusedFieldKeepsItsFocusAndTextWhenTheArrangementChanges() =
+        checkFocusedFieldKeepsFocus(pane = RisoPane.Secondary)
+
+    private fun checkFocusedFieldKeepsFocus(pane: RisoPane) {
+        isForm = true
+        showPanes(
+            primaryPane = { if (pane == RisoPane.Primary) PageOrForm(tag = "field") else Text("Side") },
+            secondaryPane = { if (pane == RisoPane.Secondary) PageOrForm(tag = "field") else Text("Side") },
+            activePane = pane,
+        )
+        val field = composeRule.onNodeWithTag("field")
+        field.requestFocus()
+        field.performTextInput("Milk")
+
         changeTo(isForm = true, layoutMode = RisoLayoutMode.TwoPane)
+        composeRule.onNodeWithText("Side").assertIsDisplayed()
         field.assertIsFocused().performTextInput(" and eggs")
         field.assertTextContains("Milk and eggs")
 
         changeTo(isForm = true, layoutMode = RisoLayoutMode.SinglePane)
+        composeRule.onNodeWithText("Side").assertDoesNotExist()
         field.assertIsFocused().assertTextContains("Milk and eggs")
     }
 
@@ -186,6 +292,22 @@ class RisoPaneChangesTest {
         direction = LayoutDirection.Rtl,
         primary = DpRect(left = 261.dp, top = 0.dp, right = 501.dp, bottom = 300.dp),
         secondary = DpRect(left = 0.dp, top = 0.dp, right = 240.dp, bottom = 300.dp),
+    )
+
+    @Test
+    fun shortPaneContentStaysAtTopStartInLtr() = checkShortContentBounds(
+        direction = LayoutDirection.Ltr,
+        centered = DpRect(left = 151.dp, top = 0.dp, right = 231.dp, bottom = 40.dp),
+        primary = DpRect(left = 0.dp, top = 0.dp, right = 80.dp, bottom = 40.dp),
+        secondary = DpRect(left = 261.dp, top = 0.dp, right = 341.dp, bottom = 40.dp),
+    )
+
+    @Test
+    fun shortPaneContentStaysAtTopStartInRtl() = checkShortContentBounds(
+        direction = LayoutDirection.Rtl,
+        centered = DpRect(left = 271.dp, top = 0.dp, right = 351.dp, bottom = 40.dp),
+        primary = DpRect(left = 421.dp, top = 0.dp, right = 501.dp, bottom = 40.dp),
+        secondary = DpRect(left = 160.dp, top = 0.dp, right = 240.dp, bottom = 40.dp),
     )
 
     // The odd width leaves a single pane half a pixel off center, so this also pins how that rounds.
@@ -215,6 +337,42 @@ class RisoPaneChangesTest {
         composeRule.runOnIdle { layoutMode = RisoLayoutMode.TwoPane }
         assertEquals(primary, paneBounds("primary"))
         assertEquals(secondary, paneBounds("secondary"))
+
+        composeRule.runOnIdle { layoutMode = RisoLayoutMode.SinglePane }
+        assertEquals(centered, paneBounds("secondary"))
+        composeRule.onNodeWithTag("primary").assertDoesNotExist()
+
+        composeRule.runOnIdle { activePane = RisoPane.Primary }
+        assertEquals(centered, paneBounds("primary"))
+        composeRule.onNodeWithTag("secondary").assertDoesNotExist()
+    }
+
+    private fun checkShortContentBounds(
+        direction: LayoutDirection,
+        centered: DpRect,
+        primary: DpRect,
+        secondary: DpRect,
+    ) {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                RisoTheme(layout = RisoLayoutTokens(singlePaneMaxWidth = 200.dp, paneGap = 21.dp)) {
+                    RisoAdaptivePaneLayout(
+                        modifier = Modifier.size(width = 501.dp, height = 300.dp).testTag("layout"),
+                        layoutMode = layoutMode,
+                        primaryPane = { Box(modifier = Modifier.size(width = 80.dp, height = 40.dp).testTag("primary")) },
+                        secondaryPane = { Box(modifier = Modifier.size(width = 80.dp, height = 40.dp).testTag("secondary")) },
+                    )
+                }
+            }
+        }
+        assertEquals(centered, paneBounds("primary"))
+
+        composeRule.runOnIdle { layoutMode = RisoLayoutMode.TwoPane }
+        assertEquals(primary, paneBounds("primary"))
+        assertEquals(secondary, paneBounds("secondary"))
+
+        composeRule.runOnIdle { layoutMode = RisoLayoutMode.SinglePane }
+        assertEquals(centered, paneBounds("primary"))
     }
 
     // Relative to the layout, which the test's root can place anywhere.
@@ -231,8 +389,8 @@ class RisoPaneChangesTest {
 
     private fun showPanes(
         primaryPane: @Composable () -> Unit,
-        activePane: RisoPane = RisoPane.Primary,
         secondaryPane: @Composable () -> Unit,
+        activePane: RisoPane = RisoPane.Primary,
     ) {
         composeRule.setContent {
             RisoTheme {

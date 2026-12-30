@@ -87,7 +87,7 @@ public fun RisoAdaptivePaneLayout(
                     paneStates.SaveableStateProvider(key = RisoPane.Primary.name, content = primaryPane)
                 }
             }
-            if (secondaryPane != null && (isTwoPane || lonePane == RisoPane.Secondary)) {
+            if (secondaryPane != null && (isTwoPane || activePane == RisoPane.Secondary)) {
                 PaneBox(isTwoPane = isTwoPane) {
                     paneStates.SaveableStateProvider(key = RisoPane.Secondary.name, content = secondaryPane)
                 }
@@ -98,13 +98,17 @@ public fun RisoAdaptivePaneLayout(
 
 @Composable
 @ReadOnlyComposable
-private fun BoxWithConstraintsScope.isTwoPane(layoutMode: RisoLayoutMode): Boolean {
+private fun BoxWithConstraintsScope.isTwoPane(layoutMode: RisoLayoutMode): Boolean = when (layoutMode) {
+    RisoLayoutMode.Auto -> fitsTwoPanes()
+    RisoLayoutMode.SinglePane -> false
+    RisoLayoutMode.TwoPane -> true
+}
+
+@Composable
+@ReadOnlyComposable
+private fun BoxWithConstraintsScope.fitsTwoPanes(): Boolean {
     val layout = RisoTheme.layout
-    return when (layoutMode) {
-        RisoLayoutMode.Auto -> maxWidth >= layout.twoPaneBreakpoint && maxHeight >= layout.twoPaneMinimumHeight
-        RisoLayoutMode.SinglePane -> false
-        RisoLayoutMode.TwoPane -> true
-    }
+    return maxWidth >= layout.twoPaneBreakpoint && maxHeight >= layout.twoPaneMinimumHeight
 }
 
 @Composable
