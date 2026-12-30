@@ -115,8 +115,12 @@ public final class me/haroldmartin/riso/RisoConfirmationDialogKt {
 }
 
 public final class me/haroldmartin/riso/RisoDatePickerKt {
-	public static final fun RisoDatePicker (Ljava/time/LocalDate;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/LocalDate;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
-	public static final fun RisoDatePicker (Ljava/time/LocalDate;Lkotlin/jvm/functions/Function1;Ljava/time/YearMonth;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/LocalDate;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoDatePicker (Ljava/time/LocalDate;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/DayOfWeek;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoDatePicker (Ljava/time/LocalDate;Lkotlin/jvm/functions/Function1;Ljava/time/YearMonth;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/DayOfWeek;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class me/haroldmartin/riso/RisoDayCellKt {
+	public static final fun RisoDayCell (Ljava/time/LocalDate;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function0;ZZZZLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoDialogHeight : java/lang/Enum {
@@ -272,6 +276,10 @@ public final class me/haroldmartin/riso/RisoMarkPosition : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lme/haroldmartin/riso/RisoMarkPosition;
 	public static fun values ()[Lme/haroldmartin/riso/RisoMarkPosition;
+}
+
+public final class me/haroldmartin/riso/RisoMonthGridKt {
+	public static final fun RisoMonthGrid (Ljava/time/YearMonth;Landroidx/compose/ui/Modifier;Ljava/time/DayOfWeek;ZZZLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoPageButtonsKt {

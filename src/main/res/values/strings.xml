@@ -25,6 +25,7 @@
     <string name="riso_previous_month">Previous month</string>
     <string name="riso_next_month">Next month</string>
     <string name="riso_today_named">%1$s, today</string>
+    <string name="riso_week_named">Week %1$s</string>
     <string name="riso_hour">Hour</string>
     <string name="riso_minute">Minute</string>
     <string name="riso_hour_named">Hour %1$s</string>

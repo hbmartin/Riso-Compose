@@ -57,6 +57,13 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/DatePicker_ltr_dbcad07b_0.png" width="400" alt="RisoDatePicker">
 
+### `RisoMonthGrid` with `RisoDayCell`
+
+A month with week numbers, the days of the months around it and something on a few days, and a month that shares a
+fixed height among its weeks.
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/MonthGrid_ltr_dbcad07b_0.png" width="400" alt="RisoMonthGrid with RisoDayCell">
+
 ### `RisoTimePicker` with 12 and 24 hours
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/TimePickers_ltr_dbcad07b_0.png" width="400" alt="RisoTimePicker with 12 and 24 hours">

@@ -34,6 +34,7 @@ internal enum class Demo(
     PinField("RisoPinField", { PinFieldDemo() }),
     DatePicker("RisoDatePicker", { DatePickerDemo() }),
     TimePicker("RisoTimePicker", { TimePickerDemo() }),
+    MonthGrid("RisoMonthGrid", { MonthGridDemo() }),
     Stepper("RisoStepper", { StepperDemo() }),
     ColorChooser("RisoColorChooser", { ColorChooserDemo() }),
     ListItem("RisoListItem", { ListItemDemo() }),

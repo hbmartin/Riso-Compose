@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +25,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 // One short choice in a grid of them, such as a day or an hour. The key tells it apart from every other choice.
 @Immutable
@@ -63,34 +66,64 @@ internal fun ChoiceGrid(
     }
 }
 
-// The selected choice is filled, and the marked one has an outline. A choice that can't be picked is struck through,
-// since its gray text alone could pass for a rendering artifact.
 @Composable
 private fun GridCell(choice: GridChoice, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = RisoTheme.colors
-    val shape = RisoTheme.shapes.control
-    val inkColor = if (choice.isEnabled) colors.content else colors.disabled
-    val outline = when {
-        choice.isSelected -> Modifier.background(color = inkColor, shape = shape)
-        choice.isMarked -> Modifier.border(width = RisoTheme.borders.standard, color = inkColor, shape = shape)
-        else -> Modifier
-    }
-    Box(
+    ChoiceMark(
+        text = choice.text,
+        look = ChoiceLook(isSelected = choice.isSelected, isMarked = choice.isMarked, isEnabled = choice.isEnabled),
         modifier = modifier
-            .risoClickable(enabled = choice.isEnabled, role = Role.RadioButton, outline = shape, onClick = onClick)
+            .risoClickable(
+                enabled = choice.isEnabled,
+                role = Role.RadioButton,
+                outline = RisoTheme.shapes.control,
+                onClick = onClick,
+            )
             .semantics {
                 contentDescription = choice.description
                 selected = choice.isSelected
                 if (!choice.isEnabled) disabled()
-            }
-            .then(outline),
+            },
+    )
+}
+
+// How a choice is drawn, whether it is one of a grid or a day of a month.
+@Immutable
+internal data class ChoiceLook(
+    val isSelected: Boolean = false,
+    val isMarked: Boolean = false,
+    val isEnabled: Boolean = true,
+    val isFaint: Boolean = false,
+)
+
+// The selected choice is filled, and the marked one has an outline. A choice that can't be picked is struck through,
+// since its gray text alone could pass for a rendering artifact. A faint choice is gray and nothing more: its place
+// already sets it apart, as with a day of the month before.
+@Composable
+internal fun ChoiceMark(
+    text: String,
+    look: ChoiceLook,
+    modifier: Modifier = Modifier,
+    textModifier: Modifier = Modifier,
+    verticalPadding: Dp = 0.dp,
+) {
+    val colors = RisoTheme.colors
+    val shape = RisoTheme.shapes.control
+    val inkColor = if (look.isEnabled && !look.isFaint) colors.content else colors.disabled
+    val outline = when {
+        look.isSelected -> Modifier.background(color = inkColor, shape = shape)
+        look.isMarked -> Modifier.border(width = RisoTheme.borders.standard, color = inkColor, shape = shape)
+        else -> Modifier
+    }
+    Box(
+        modifier = modifier.then(outline).padding(vertical = verticalPadding),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = choice.text,
-            color = if (choice.isSelected) colors.surface else inkColor,
-            fontWeight = if (choice.isSelected || choice.isMarked) FontWeight.Bold else null,
-            textDecoration = if (choice.isEnabled) null else TextDecoration.LineThrough,
+            text = text,
+            modifier = textModifier,
+            color = if (look.isSelected) colors.surface else inkColor,
+            fontWeight = if (look.isSelected || look.isMarked) FontWeight.Bold else null,
+            textDecoration = if (look.isEnabled) null else TextDecoration.LineThrough,
             softWrap = false,
             maxLines = 1,
             style = RisoTheme.typography.label,

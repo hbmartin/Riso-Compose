@@ -25,6 +25,7 @@
     <string name="riso_previous_month">上个月</string>
     <string name="riso_next_month">下个月</string>
     <string name="riso_today_named">%1$s，今天</string>
+    <string name="riso_week_named">第 %1$s 周</string>
     <string name="riso_hour">小时</string>
     <string name="riso_minute">分钟</string>
     <string name="riso_hour_named">%1$s时</string>

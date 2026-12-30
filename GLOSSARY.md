@@ -98,6 +98,19 @@ _Avoid_: lazy column, pager
 A column of the app's own content that scrolls a **Page** at a time and can show **Page buttons**.
 _Avoid_: scroll view, scroll area
 
+**Month grid**:
+A month laid out as six weeks of seven days, each drawn by the app. A date picker is built on one.
+_Avoid_: calendar view, month view
+
+**Day cell**:
+One day of a **Month grid**: its number, filled when chosen and outlined for today, with the app's content below it.
+_Avoid_: day view, date cell
+
+**Adjacent days**:
+The days of the months before and after that fall in a **Month grid's** six weeks. A **Day cell** writes their
+numbers in gray.
+_Avoid_: overflow days, out-of-month days
+
 **List item**:
 A row with a title, and optionally supporting text and a control at either end. Its body and its controls are separate
 **Touch targets**.

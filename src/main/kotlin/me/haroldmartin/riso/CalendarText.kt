@@ -20,6 +20,7 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 
 private const val MONTH_SKELETON = "yMMMM"
 private const val TIME_24_SKELETON = "Hm"
@@ -27,8 +28,11 @@ private const val TIME_12_SKELETON = "hm"
 
 // The names, numerals and patterns dates and times are written with in one language and region.
 @Stable
-internal class CalendarText(private val region: Locale) {
+internal class CalendarText(val region: Locale) {
     val firstDayOfWeek: DayOfWeek = WeekFields.of(region).firstDayOfWeek
+
+    // How many days of a week must fall in a year for it to be the year's first week: four in most of Europe.
+    val daysInFirstWeek: Int = WeekFields.of(region).minimalDaysInFirstWeek
 
     private val fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).localized()
     private val monthTitle = pattern(MONTH_SKELETON)
@@ -76,6 +80,12 @@ internal class CalendarText(private val region: Locale) {
         withLocale(region).withDecimalStyle(DecimalStyle.of(region))
 }
 
+// The one made last. The days of a month each ask for the same one, and making it reads the region's patterns.
+private val lastCalendarText = AtomicReference<CalendarText?>(null)
+
+private fun calendarText(locale: Locale): CalendarText =
+    lastCalendarText.get()?.takeIf { it.region == locale } ?: CalendarText(locale).also(lastCalendarText::set)
+
 // Takes the language from where stringResource does. LocalLocale would take it from the view instead, and miss the one
 // an app provides.
 @Composable
@@ -87,5 +97,5 @@ internal fun rememberCalendarText(): CalendarText {
         !configLocales.isEmpty -> configLocales[0]
         else -> LocalLocale.current.platformLocale
     }
-    return remember(locale) { CalendarText(locale) }
+    return remember(locale) { calendarText(locale) }
 }

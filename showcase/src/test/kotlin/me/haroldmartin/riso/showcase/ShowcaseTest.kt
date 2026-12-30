@@ -84,6 +84,7 @@ class ShowcaseTest {
             Demo.PinField to "Enter 4 digits",
             Demo.DatePicker to "No date chosen",
             Demo.TimePicker to "Reminder at 09:30",
+            Demo.MonthGrid to "Chosen: 2026-12-10",
             Demo.TextField to "Notebook title",
             Demo.SearchField to "No search submitted",
             Demo.Stepper to "Copies",

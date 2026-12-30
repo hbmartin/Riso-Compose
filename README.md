@@ -199,6 +199,7 @@ override the theme when they aren't `null`. The field announces the error either
 - Forms: `RisoTextField`, `RisoSearchField`, and `RisoSecureTextField` (backed by `TextFieldState`; `RisoTextField`
   also takes a `String` and a callback), `RisoPinField`, `RisoStepper`, `RisoDatePicker`, `RisoTimePicker`,
   `RisoColorChooser`
+- Calendars: `RisoMonthGrid`, `RisoDayCell`
 - Lists: `RisoPagedColumn`, `RisoListItem`, `RisoPagedScroll`
 - Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
@@ -431,10 +432,24 @@ RisoTextField(value = event.title, onValueChange = { title -> event = event.copy
 `RisoToggleButton` is a button that stays on, for a row of choices that can each be on: the days an alarm repeats.
 It is always as wide as its checked form, so checking one moves none of the others.
 
-`RisoDatePicker` and `RisoTimePicker` follow the device locale for names, numerals, first day of the week, and 12/24-hour
-formatting (overridable via `is24Hour`). Both keep caller-owned values and work cleanly with draft state inside
-`RisoPickerDialog`; see [`TodosExample.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/TodosExample.kt) for
-a complete working due-date dialog.
+`RisoDatePicker` and `RisoTimePicker` follow the device locale for names, numerals, first day of the week
+(overridable via `firstDayOfWeek`), and 12/24-hour formatting (overridable via `is24Hour`). Both keep caller-owned
+values and work cleanly with draft state inside `RisoPickerDialog`; see
+[`TodosExample.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/TodosExample.kt) for a complete working
+due-date dialog.
+
+`RisoMonthGrid` lays out a month for a calendar of your own: seven equal columns and always six weeks, with optional
+weekday names, week numbers and the days of the months around it. It places the days and you draw them, usually with
+`RisoDayCell`, which puts your content below the day's number and writes an `adjacent` day's number in gray. With a fixed height the weeks share it, so a month
+fills a window. Otherwise each week is as tall as its tallest day.
+
+```kotlin
+RisoMonthGrid(month = month, modifier = Modifier.fillMaxSize(), showWeekNumbers = true) { day ->
+    RisoDayCell(date = day, onClick = { onDayClick(day) }, selected = day == selectedDay, today = day == today) {
+        events(day).forEach { event -> Text(text = event.title, softWrap = false, maxLines = 1) }
+    }
+}
+```
 
 `RisoColorChooser` scrolls when it gets less height than its rows need, so every choice stays reachable at large text
 sizes. `RisoOptionGroup` does the same. The chooser needs a color display: several palette colors look alike in

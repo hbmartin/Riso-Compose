@@ -25,12 +25,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.android.tools.screenshot.PreviewTest
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
+
+private val COMPACT_MONTH_HEIGHT = 200.sp
 
 // Every screenshot renders left to right and right to left, at the default font scale and at twice that.
 @Preview(name = "ltr", showBackground = true, widthDp = 400)
@@ -267,6 +273,34 @@ private fun DatePicker() = Gallery {
         today = LocalDate.of(2026, 9, 24),
         minDate = LocalDate.of(2026, 9, 7),
     )
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun MonthGrid() = Gallery {
+    val month = YearMonth.of(2026, 9)
+    val notes = mapOf(3 to "Rent", 10 to "Dentist", 11 to "Gym", 24 to "Library", 29 to "Gym")
+    RisoMonthGrid(month = month, showWeekNumbers = true, showAdjacentDays = true) { day ->
+        val isInMonth = YearMonth.from(day) == month
+        RisoDayCell(
+            date = day,
+            onClick = {},
+            selected = isInMonth && day.dayOfMonth == 10,
+            today = isInMonth && day.dayOfMonth == 24,
+            enabled = !isInMonth || day.dayOfMonth != 7,
+            adjacent = !isInMonth,
+        ) {
+            notes[day.dayOfMonth]?.takeIf { isInMonth }?.let { note ->
+                Text(text = note, softWrap = false, maxLines = 1, style = RisoTheme.typography.supporting)
+            }
+        }
+    }
+    // A fixed height, shared by the weeks. It grows with the text, which a fixed height in dp wouldn't.
+    val height = with(LocalDensity.current) { COMPACT_MONTH_HEIGHT.toDp() }
+    RisoMonthGrid(month = month, modifier = Modifier.height(height), firstDayOfWeek = DayOfWeek.MONDAY) { day ->
+        RisoDayCell(date = day, today = day.dayOfMonth == 24)
+    }
 }
 
 @PreviewTest

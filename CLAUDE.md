@@ -116,5 +116,12 @@ showcase app. Use the terms in `GLOSSARY.md`.
   `PickerLayout.kt` in start-relative pixels. Use `placeRelative` once. Use `RisoDialog` for a custom title, footer or
   layout. With `onBack`, the system's Back goes to it through a `BackHandler` on the dialog window's own dispatcher.
   Escape needs the dialog's key listener: Compose's dialog answers Escape by asking for dismissal, past the dispatcher.
+- `RisoMonthGrid` splits its width the way a `Row` of equal weights does, so `RisoDatePicker`, which is built on it,
+  keeps its reference images. With a fixed height its weeks share it, and a Compose test's root fixes the height: a
+  test that wants the grid's own height puts it in a scrolling parent. A week with nothing drawn takes the height of
+  the shortest week that has something, so every month takes six weeks' room. `RisoDayCell` places its content with a
+  layout of its own: a `Column` whose height is unbounded gives a weighted child only what its least height leaves.
+- detekt allows no `CompositionLocal` that isn't private. Pass what a child needs as a parameter, as `adjacent` on
+  `RisoDayCell`.
 - Library string resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.
