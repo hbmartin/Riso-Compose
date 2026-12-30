@@ -368,6 +368,60 @@ class RisoSwipeInputTest {
     @Test
     fun aTrackpadPanWithTinyVerticalJitterStillScrollsAHorizontalParent() {
         val row = ScrollState(initial = 0)
+        showInsideHorizontalRow(row)
+
+        composeRule.onNodeWithTag("scroll").performTrackpadInput {
+            moveTo(center)
+            panStart()
+            panMoveBy(Offset(0f, -1f))
+            repeat(4) { panMoveBy(Offset(-40f, 0f)) }
+            panEnd()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("horizontal parent must have scrolled: ${row.value}", row.value > 0)
+        assertEquals(0, state.value)
+    }
+
+    @Test
+    fun aTrackpadPanWithBlockedVerticalTravelStillScrollsAHorizontalParent() {
+        val row = ScrollState(initial = 0)
+        showInsideHorizontalRow(row)
+
+        composeRule.onNodeWithTag("scroll").performTrackpadInput {
+            moveTo(center)
+            panStart()
+            // Pulls past touch slop in a blocked direction, reverses by 1px, then pans sideways.
+            panMoveBy(Offset(0f, 30f))
+            panMoveBy(Offset(0f, -31f))
+            repeat(4) { panMoveBy(Offset(-40f, 0f)) }
+            panEnd()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("horizontal parent must have scrolled: ${row.value}", row.value > 0)
+        assertEquals(0, state.value)
+    }
+
+    @Test
+    fun aFastAngledHorizontalPanAfterVerticalJitterStillScrollsAHorizontalParent() {
+        val row = ScrollState(initial = 0)
+        showInsideHorizontalRow(row)
+
+        composeRule.onNodeWithTag("scroll").performTrackpadInput {
+            moveTo(center)
+            panStart()
+            panMoveBy(Offset(0f, -1f))
+            repeat(3) { panMoveBy(Offset(-100f, -20f)) }
+            panEnd()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("horizontal parent must have scrolled: ${row.value}", row.value > 0)
+        assertEquals(0, state.value)
+    }
+
+    private fun showInsideHorizontalRow(row: ScrollState) {
         composeRule.setContent {
             RisoTheme {
                 Row(
@@ -383,18 +437,6 @@ class RisoSwipeInputTest {
             }
         }
         composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("scroll").performTrackpadInput {
-            moveTo(center)
-            panStart()
-            panMoveBy(Offset(0f, -1f))
-            repeat(4) { panMoveBy(Offset(-40f, 0f)) }
-            panEnd()
-        }
-        composeRule.waitForIdle()
-
-        assertTrue("horizontal parent must have scrolled: ${row.value}", row.value > 0)
-        assertEquals(0, state.value)
     }
 
     private fun show(

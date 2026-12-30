@@ -3,8 +3,8 @@
 package me.haroldmartin.riso
 
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.MutableRect
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
@@ -25,7 +25,7 @@ internal class NestedTouches(
     private val scope: CoroutineScope,
     private val touchSlop: () -> Float,
     private val onReset: () -> Unit,
-    private val onPan: (PointerEventType) -> Unit,
+    private val onPan: (PanEvent) -> Unit,
 ) {
     private val travelByPointer = mutableMapOf<PointerId, FingerTravel>()
     private var hasLifted = false
@@ -41,22 +41,26 @@ internal class NestedTouches(
         when (event.type) {
             PointerEventType.Scroll -> Unit
             PointerEventType.PanStart -> startPan()
-            PointerEventType.PanMove, PointerEventType.PanEnd -> onPan(event.type)
+            PointerEventType.PanMove -> onPan(PanEvent.Move)
+            PointerEventType.PanEnd -> onPan(PanEvent.End)
             else -> onTouchEvent(event)
         }
     }
 
     private fun startPan() {
         if (phase != TouchPhase.Active) reset()
-        onPan(PointerEventType.PanStart)
+        onPan(PanEvent.Start)
     }
 
     private fun onTouchEvent(event: PointerEvent) {
         val isActive = event.changes.any { it.pressed }
         if (isActive && phase != TouchPhase.Active) start()
-        event.changes.forEach { trackTravel(it) }
+        if (phase != TouchPhase.Active) return
+        event.changes.forEach { change ->
+            if (change.pressed || change.changedToUpIgnoreConsumed()) trackTravel(change)
+        }
         // Compose turns a cancelled touch into a lift that is already consumed.
-        if (!isActive && phase == TouchPhase.Active) {
+        if (!isActive) {
             finish(isCancelled = event.changes.any { it.changedToUpIgnoreConsumed() && it.isConsumed })
         }
     }
@@ -111,27 +115,34 @@ internal class NestedTouches(
 }
 
 // The area a finger covered. Adding up its moves instead would turn the noise of a resting finger into travel, and
-// comparing only where it set off and lifted would lose a swipe that turned around. A scrollable that has the finger
-// keeps it however far it drifts sideways, so a swipe stays one.
+// comparing only where it set off and lifted would lose a swipe that turned around. Whichever direction crosses touch
+// slop first keeps the finger, matching how a vertical list or horizontal row locks onto it.
 @Suppress("AvoidVarsExceptWithDelegate")
 private class FingerTravel {
     private var position = Offset.Zero
-    private var covered = Rect.Zero
+    private val covered = MutableRect(left = 0f, top = 0f, right = 0f, bottom = 0f)
+    private var axis = SwipeAxis.None
 
-    var isSwipe = false
-        private set
+    val isSwipe: Boolean get() = axis == SwipeAxis.Vertical
 
     fun move(delta: Offset, touchSlop: Float) {
+        if (axis != SwipeAxis.None) return
         position += delta
-        covered = Rect(
-            left = minOf(a = covered.left, b = position.x),
-            top = minOf(a = covered.top, b = position.y),
-            right = maxOf(a = covered.right, b = position.x),
-            bottom = maxOf(a = covered.bottom, b = position.y),
-        )
-        if (covered.height >= touchSlop && covered.height > covered.width) isSwipe = true
+        covered.left = minOf(a = covered.left, b = position.x)
+        covered.top = minOf(a = covered.top, b = position.y)
+        covered.right = maxOf(a = covered.right, b = position.x)
+        covered.bottom = maxOf(a = covered.bottom, b = position.y)
+        axis = when {
+            covered.height >= touchSlop && covered.height > covered.width -> SwipeAxis.Vertical
+            covered.width >= touchSlop && covered.width > covered.height -> SwipeAxis.Horizontal
+            else -> SwipeAxis.None
+        }
     }
 }
+
+private enum class SwipeAxis { None, Vertical, Horizontal }
+
+internal enum class PanEvent { Start, Move, End }
 
 internal enum class TouchPhase { None, Active, Lifted, Cancelled }
 
