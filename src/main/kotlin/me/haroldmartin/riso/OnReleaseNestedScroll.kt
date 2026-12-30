@@ -5,6 +5,7 @@ package me.haroldmartin.riso
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -34,21 +35,14 @@ internal class OnReleaseNestedScroll(
             clearSpill()
             step.clear()
         },
-        onPanStart = step::clear,
-        onPanEnd = step::scheduleReset,
+        onPan = step::onPan,
     )
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val isDrag = source == NestedScrollSource.UserInput && touches.phase != TouchPhase.Cancelled
         val takenY = when {
             !isDrag -> takeUnused(available.y)
-
-            touches.phase == TouchPhase.None -> step.take(
-                consumedY = consumed.y,
-                availableY = available.y,
-                isPanning = touches.isPanning,
-            )
-
+            touches.phase == TouchPhase.None -> step.take(consumedY = consumed.y, availableY = available.y)
             else -> takeSpill(consumedY = consumed.y, availableY = available.y)
         }
         return Offset(x = 0f, y = takenY)
@@ -99,14 +93,29 @@ internal class OnReleaseNestedScroll(
 @Suppress("AvoidVarsExceptWithDelegate")
 private class StepScrollTracker(private val target: SwipeTarget, private val scope: CoroutineScope) {
     private var state = StepScroll.None
+    private var pan = PanState.None
     private var direction = 0f
     private var resetJob: Job? = null
 
-    fun take(consumedY: Float, availableY: Float, isPanning: Boolean): Float {
+    // One trackpad pan is one scroll, also when it pauses or turns around.
+    fun onPan(type: PointerEventType) {
+        if (type == PointerEventType.PanStart) clear()
+        pan = if (type == PointerEventType.PanEnd) PanState.None else PanState.Moving
+        scheduleReset()
+    }
+
+    fun take(consumedY: Float, availableY: Float): Float {
         if (consumedY == 0f && availableY == 0f) return 0f
         val deltaY = if (availableY != 0f) availableY else consumedY
-        if (!isPanning && state != StepScroll.None && direction * deltaY < 0f) clear()
-        updateReset(isPanning)
+        // A pan scrolls right after it moves, so while it rests, this is something else. The pan may even be over:
+        // Compose doesn't report its end to a container that is no longer under the cursor.
+        val isNewScroll = when (pan) {
+            PanState.None -> direction * deltaY < 0f
+            PanState.Moving -> false
+            PanState.Resting -> true
+        }
+        if (isNewScroll) clear()
+        scheduleReset()
         if (state == StepScroll.None) begin(consumedY = consumedY, availableY = availableY, deltaY = deltaY)
         return when {
             state == StepScroll.Turned -> availableY
@@ -115,27 +124,19 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
         }
     }
 
-    fun scheduleReset() {
-        resetJob?.cancel()
-        resetJob = scope.launch {
-            awaitSettled()
-            clear()
-        }
-    }
-
     fun clear() {
         resetJob?.cancel()
         resetJob = null
         state = StepScroll.None
+        pan = PanState.None
         direction = 0f
     }
 
-    private fun updateReset(isPanning: Boolean) {
-        if (isPanning) {
-            resetJob?.cancel()
-            resetJob = null
-        } else {
-            scheduleReset()
+    private fun scheduleReset() {
+        resetJob?.cancel()
+        resetJob = scope.launch {
+            awaitSettled()
+            if (pan == PanState.None) clear() else pan = PanState.Resting
         }
     }
 
@@ -148,3 +149,5 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
 }
 
 private enum class StepScroll { None, Moved, Turned }
+
+private enum class PanState { None, Moving, Resting }

@@ -4,6 +4,7 @@ package me.haroldmartin.riso
 
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
@@ -14,7 +15,6 @@ import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 private const val SETTLE_FRAMES = 2
 
@@ -25,17 +25,13 @@ internal class NestedTouches(
     private val scope: CoroutineScope,
     private val touchSlop: () -> Float,
     private val onReset: () -> Unit,
-    private val onPanStart: () -> Unit = {},
-    private val onPanEnd: () -> Unit = {},
+    private val onPan: (PointerEventType) -> Unit,
 ) {
-    private val travelByPointer = mutableMapOf<PointerId, Offset>()
+    private val travelByPointer = mutableMapOf<PointerId, FingerTravel>()
     private var hasLifted = false
     private var settling: Job? = null
 
     var phase = TouchPhase.None
-        private set
-
-    var isPanning = false
         private set
 
     // Whether the finger that swiped is up. Another one may still rest on the screen.
@@ -43,22 +39,16 @@ internal class NestedTouches(
 
     fun onPointerEvent(event: PointerEvent) {
         when (event.type) {
-            PointerEventType.Scroll, PointerEventType.PanMove -> Unit
+            PointerEventType.Scroll -> Unit
             PointerEventType.PanStart -> startPan()
-            PointerEventType.PanEnd -> endPan()
+            PointerEventType.PanMove, PointerEventType.PanEnd -> onPan(event.type)
             else -> onTouchEvent(event)
         }
     }
 
     private fun startPan() {
         if (phase != TouchPhase.Active) reset()
-        isPanning = true
-        onPanStart()
-    }
-
-    private fun endPan() {
-        isPanning = false
-        onPanEnd()
+        onPan(PointerEventType.PanStart)
     }
 
     private fun onTouchEvent(event: PointerEvent) {
@@ -84,7 +74,6 @@ internal class NestedTouches(
         settling = null
         phase = TouchPhase.None
         hasLifted = false
-        isPanning = false
         travelByPointer.clear()
         onReset()
     }
@@ -109,19 +98,36 @@ internal class NestedTouches(
     // A finger that only rested, wobbled within slop, or moved sideways can't be the one that swiped.
     private fun trackTravel(change: PointerInputChange) {
         if (change.changedToDownIgnoreConsumed()) {
-            travelByPointer[change.id] = Offset.Zero
+            travelByPointer[change.id] = FingerTravel()
             return
         }
-        val previous = travelByPointer[change.id] ?: Offset.Zero
-        val delta = change.positionChangeIgnoreConsumed()
-        val total = Offset(x = previous.x + abs(delta.x), y = previous.y + abs(delta.y))
+        val travel = travelByPointer.getOrPut(change.id) { FingerTravel() }
+        travel.move(change.positionChangeIgnoreConsumed())
         if (change.changedToUpIgnoreConsumed()) {
             travelByPointer.remove(change.id)
-            if (total.y >= touchSlop() && total.y > total.x) hasLifted = true
-        } else {
-            travelByPointer[change.id] = total
+            if (travel.isSwipe(touchSlop())) hasLifted = true
         }
     }
+}
+
+// The area a finger covered. Adding up its moves instead would turn the noise of a resting finger into travel, and
+// comparing only where it set off and lifted would lose a swipe that turned around.
+@Suppress("AvoidVarsExceptWithDelegate")
+private class FingerTravel {
+    private var position = Offset.Zero
+    private var covered = Rect.Zero
+
+    fun move(delta: Offset) {
+        position += delta
+        covered = Rect(
+            left = minOf(a = covered.left, b = position.x),
+            top = minOf(a = covered.top, b = position.y),
+            right = maxOf(a = covered.right, b = position.x),
+            bottom = maxOf(a = covered.bottom, b = position.y),
+        )
+    }
+
+    fun isSwipe(touchSlop: Float): Boolean = covered.height >= touchSlop && covered.height > covered.width
 }
 
 internal enum class TouchPhase { None, Active, Lifted, Cancelled }
