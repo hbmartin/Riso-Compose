@@ -131,11 +131,20 @@ class RisoPaneChangesTest {
     }
 
     @Test
-    fun scaffoldPaneGainsATextFieldAsItBecomesTwoPane() {
+    fun scaffoldPaneGainsATextFieldAsItBecomesTwoPane() = checkScaffoldPaneGainsATextField(scrollPanes = true)
+
+    // The scaffold composes the content of a pane it scrolls separately, but a pane that scrolls itself is composed
+    // together with the layout.
+    @Test
+    fun selfScrollingScaffoldPaneGainsATextFieldAsItBecomesTwoPane() =
+        checkScaffoldPaneGainsATextField(scrollPanes = false)
+
+    private fun checkScaffoldPaneGainsATextField(scrollPanes: Boolean) {
         composeRule.setContent {
             RisoTheme {
                 RisoScaffold(
                     layoutMode = layoutMode,
+                    scrollPanes = scrollPanes,
                     primaryPane = { PageOrForm(tag = "primary") },
                     secondaryPane = { Text("Side") },
                 )
