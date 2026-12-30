@@ -345,6 +345,26 @@ class RisoSwipeInputTest {
         assertEquals("inner must stay on page 1 once outer owns the pan", 0, state.value)
     }
 
+    // Coming back with a little sideways drift makes the pan's net travel sideways, but it's still the same pan.
+    @Test
+    fun aTrackpadPanThatComesBackWithSidewaysDriftLeavesTheContainerAroundItAlone() {
+        showInside(outerMode = RisoPageSwipeMode.FollowFinger)
+
+        composeRule.onNodeWithTag("scroll").performTrackpadInput {
+            moveTo(center)
+            panStart()
+            repeat(4) { panMoveBy(Offset(3f, -30f)) }
+            repeat(3) { panMoveBy(Offset(3f, 30f)) }
+            panMoveBy(Offset(3f, 25f))
+            repeat(2) { panMoveBy(Offset(0f, 12f)) }
+            panEnd()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("the page around it", 300, outer.value)
+        assertEquals("the inner page", 0, state.value)
+    }
+
     @Test
     fun aTrackpadPanWithTinyVerticalJitterStillScrollsAHorizontalParent() {
         val row = ScrollState(initial = 0)
