@@ -71,9 +71,21 @@ internal class MonthGridMeasurePolicy(
             shares = shares,
         )
         val tops = heights.runningFold(initial = headerHeight) { top, height -> top + height }
-        val numbers = weeks.map { it.measure(Constraints.fixedWidth(weekWidth)) }
+        // A number is no taller than its week, and stays inside it wherever the days' line is. Weeks that share a
+        // fixed height can be shorter than a line of text, and a number that reached past its week would cover the
+        // next one.
+        val numbers = weeks.mapIndexed { row, number ->
+            number.measure(
+                Constraints(minWidth = weekWidth, maxWidth = weekWidth, maxHeight = heights.getOrElse(row) { 0 }),
+            )
+        }
         val numberTops = numbers.mapIndexed { row, number ->
-            tops[row] + number.topBeside(cells = rows.getOrNull(row).orEmpty(), height = heights.getOrElse(row) { 0 })
+            val weekHeight = heights.getOrElse(row) { 0 }
+            val top = number.topBeside(cells = rows.getOrNull(row).orEmpty(), height = weekHeight)
+            tops[row] + top.coerceIn(
+                minimumValue = 0,
+                maximumValue = (weekHeight - number.height).coerceAtLeast(minimumValue = 0),
+            )
         }
 
         val height = constraints.constrainHeight(layoutSize(total = heights.sumOf { it.toLong() } + headerHeight))

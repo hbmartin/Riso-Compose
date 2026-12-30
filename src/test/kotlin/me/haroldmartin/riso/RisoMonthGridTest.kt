@@ -230,6 +230,25 @@ class RisoMonthGridTest {
         composeRule.onNodeWithContentDescription("Week 2").assertDoesNotExist()
     }
 
+    // Weeks that share a fixed height can be shorter than a line of text. A number is cut off at its week's edge
+    // then, as the days are, and doesn't reach into the week above or below.
+    @Test
+    fun weekNumbersStayInWeeksThatAreShorterThanTheirText() {
+        setGrid(
+            modifier = Modifier.size(width = 320.dp, height = 120.dp).testTag("grid"),
+            showWeekdayNames = false,
+            showWeekNumbers = true,
+        )
+
+        val numbers = listOf("Week 49", "Week 50", "Week 51", "Week 52", "Week 1").map { name(it) }
+        val firstDays = listOf(1, 6, 13, 20, 27).map { day(it).getUnclippedBoundsInRoot() }
+        numbers.zip(firstDays).forEach { (number, firstDay) ->
+            val bounds = number.getUnclippedBoundsInRoot()
+            assertEquals(20.dp, firstDay.height)
+            assertTrue("$bounds leaves $firstDay", bounds.top >= firstDay.top && bounds.bottom <= firstDay.bottom)
+        }
+    }
+
     @Test
     fun adjacentDaysAreDrawnOnlyWhenAsked() {
         var showsAdjacent by mutableStateOf(false)
