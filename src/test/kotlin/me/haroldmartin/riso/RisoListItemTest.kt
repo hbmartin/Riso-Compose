@@ -1,9 +1,16 @@
 package me.haroldmartin.riso
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -17,8 +24,11 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -34,6 +44,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 class RisoListItemTest {
@@ -104,4 +115,107 @@ class RisoListItemTest {
         assertEquals(plain.left, clickable.left)
         assertEquals(plain.height, clickable.height)
     }
+
+    @Test
+    fun aSelectedItemIsAnnouncedAndTakesNoMoreRoom() {
+        var selected by mutableStateOf(false)
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.width(320.dp)) {
+                    RisoListItem(
+                        title = { Text("Groceries", modifier = Modifier.testTag("title")) },
+                        modifier = Modifier.testTag("row"),
+                        onClick = {},
+                        selected = selected,
+                        supporting = { Text("12 notes") },
+                    )
+                    RisoListItem(title = { Text("Work") }, onClick = {})
+                }
+            }
+        }
+        val row = composeRule.onNodeWithTag("row")
+        val title = composeRule.onNodeWithTag("title", useUnmergedTree = true)
+        val next = composeRule.onNodeWithText("Work")
+        val before = listOf(row, next).map { it.getUnclippedBoundsInRoot() }
+        val titleBefore = title.getUnclippedBoundsInRoot()
+        val body = composeRule.onNodeWithText("Groceries")
+        assertEquals(null, body.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+
+        selected = true
+        composeRule.waitForIdle()
+
+        body.assertIsSelected()
+        assertEquals(before, listOf(row, next).map { it.getUnclippedBoundsInRoot() })
+        assertEquals(titleBefore.left, title.getUnclippedBoundsInRoot().left)
+        assertEquals(titleBefore.top, title.getUnclippedBoundsInRoot().top)
+        // A row that isn't selected says nothing about it: most lists have nothing to select.
+        assertEquals(null, next.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+    }
+
+    // The outline is on the row's edge, where the focus ring would be. The ring moves inside it above and below,
+    // and stays off the place where the title starts.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theFocusRingOfASelectedItemShowsInsideItsOutline() {
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                Column(modifier = Modifier.width(320.dp).background(Color.White)) {
+                    RisoListItem(title = {}, modifier = Modifier.testTag("row"), onClick = {}, selected = true)
+                }
+            }
+        }
+        val row = composeRule.onNodeWithTag("row")
+        val unfocused = row.captureToImage().toPixelMap()
+        val middle = unfocused.width / 2
+        val halfway = unfocused.height / 2
+        assertTrue("the outline", unfocused[middle, 0].isInk() && unfocused[middle, 1].isInk())
+        assertTrue("nothing inside the outline", (2..8).none { y -> unfocused[middle, y].isInk() })
+
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNode(hasClickAction()).requestFocus().assertIsFocused()
+        val focused = row.captureToImage().toPixelMap()
+
+        assertEquals(unfocused.height, focused.height)
+        assertTrue("the outline stays", focused[middle, 0].isInk() && focused[middle, 1].isInk())
+        assertTrue("a gap below the outline", !focused[middle, 2].isInk())
+        assertTrue("the ring above", focused[middle, 3].isInk() && focused[middle, 4].isInk())
+        assertTrue("the ring below", focused[middle, focused.height - 4].isInk())
+        assertTrue("the title's place stays clear", (3..12).none { x -> focused[x, halfway].isInk() })
+    }
+
+    // A control at the row's edge has three sides of its ring on the outline. The fourth still shows, and closes a
+    // box around the control.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theFocusRingOfAControlInASelectedItemStillShows() {
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                Column(modifier = Modifier.width(320.dp).background(Color.White)) {
+                    RisoListItem(
+                        title = {},
+                        modifier = Modifier.testTag("row"),
+                        onClick = {},
+                        selected = true,
+                        leading = { RisoCheckbox(checked = false, onCheckedChange = {}) },
+                    )
+                }
+            }
+        }
+        val row = composeRule.onNodeWithTag("row")
+        val unfocused = row.captureToImage().toPixelMap()
+        val halfway = unfocused.height / 2
+        val ringSide = with(composeRule.density) { RisoThemeDefaults.layout.minimumTouchTarget.roundToPx() } - 1
+        assertTrue("nothing beside the checkbox", !unfocused[ringSide, halfway].isInk())
+
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNode(isToggleable()).requestFocus().assertIsFocused()
+
+        assertTrue("the ring's side", row.captureToImage().toPixelMap()[ringSide, halfway].isInk())
+    }
+
+    private fun Color.isInk(): Boolean = luminance() < 0.5f
 }

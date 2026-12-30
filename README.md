@@ -192,7 +192,7 @@ override the theme when they aren't `null`. The field announces the error either
 
 [See what they look like](docs/components.md).
 
-- Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`
+- Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`, `RisoValueRow`
 - Selection: `RisoCheckbox`, `RisoCheckboxRow`, `RisoSwitch`, `RisoSwitchRow`, `RisoRadioButton`, `RisoRadioRow`,
   `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`, `RisoToggleButton`, `RisoSegmentedControl`,
   `RisoSelectField`
@@ -200,7 +200,7 @@ override the theme when they aren't `null`. The field announces the error either
   also takes a `String` and a callback), `RisoPinField`, `RisoStepper`, `RisoDatePicker`, `RisoTimePicker`,
   `RisoColorChooser`
 - Calendars: `RisoMonthGrid`, `RisoDayCell`
-- Lists: `RisoPagedColumn`, `RisoListItem`, `RisoPagedScroll`
+- Lists: `RisoPagedColumn`, `RisoListItem`, `RisoSectionHeading`, `RisoPagedScroll`
 - Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
 - Glyphs: `RisoGlyph` with `RisoGlyphKind.ArrowUp`, `ArrowDown`, `ArrowBack`, `ArrowForward`, `Close`, `Check`,
@@ -296,6 +296,18 @@ RisoActionRow(onClick = { showPatterns = true }) {
     Text("Pattern: ${pattern.name}")
 }
 ```
+
+`RisoValueRow` is an action row for a setting: its name, and the value it has now at the row's far end. When the two
+don't fit on one line, the value goes below the name, so neither is cut short. `RisoSectionHeading` names a group of
+rows and is announced as a heading.
+
+```kotlin
+RisoSectionHeading(text = "Calendar")
+RisoValueRow(label = "Week starts on", value = weekStart.name, onClick = { showWeekStarts = true })
+```
+
+Pass `selected = true` to the `RisoListItem` that the rest of the screen is about, such as the note a second pane
+shows. It gets a strong outline and a bold title, and takes no more room than before.
 
 Use `RisoDialog` for custom titles, scrolling footers or other controls. Back and outside taps request dismissal. The
 caller controls visibility and scrolling. The surface fills the theme's dialog width within its cap and, by default

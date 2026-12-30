@@ -243,7 +243,7 @@ public final class me/haroldmartin/riso/RisoLayoutTokens {
 }
 
 public final class me/haroldmartin/riso/RisoListItemKt {
-	public static final fun RisoListItem (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function0;Ljava/lang/String;ZLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoListItem (Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function0;Ljava/lang/String;ZZLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoListPosition {
@@ -477,6 +477,10 @@ public final class me/haroldmartin/riso/RisoSearchFieldKt {
 	public static final fun RisoSearchField (Landroidx/compose/foundation/text/input/TextFieldState;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLjava/lang/String;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
 }
 
+public final class me/haroldmartin/riso/RisoSectionHeadingKt {
+	public static final fun RisoSectionHeading (Ljava/lang/String;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+}
+
 public final class me/haroldmartin/riso/RisoSecureTextFieldKt {
 	public static final fun RisoSecureTextField (Landroidx/compose/foundation/text/input/TextFieldState;Landroidx/compose/ui/Modifier;ZZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Boolean;Ljava/lang/Boolean;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Landroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/input/KeyboardActionHandler;Landroidx/compose/foundation/text/input/InputTransformation;Landroidx/compose/runtime/Composer;III)V
 }
@@ -605,6 +609,10 @@ public final class me/haroldmartin/riso/RisoTypography {
 
 public final class me/haroldmartin/riso/RisoUndoBarKt {
 	public static final fun RisoUndoBar (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function0;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class me/haroldmartin/riso/RisoValueRowKt {
+	public static final fun RisoValueRow (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLme/haroldmartin/riso/RisoMarkPosition;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/ScrollingKt {

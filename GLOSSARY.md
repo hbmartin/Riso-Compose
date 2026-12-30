@@ -63,6 +63,15 @@ _Avoid_: icon
 The triangle **Glyph** that shows whether an **Expandable section** is open.
 _Avoid_: chevron, caret
 
+**Section heading**:
+The name above a group of rows, announced as a heading.
+_Avoid_: list header, subheader, divider title
+
+**Selected item**:
+The **List item** that the rest of the screen is about, such as the one a second **Pane** shows. It has a strong
+outline and a bold title. A selected item isn't a checked one: a checkbox says whether an item is included or done.
+_Avoid_: active item, highlighted item, current row
+
 **Expandable section**:
 An outlined block whose content is revealed through its **Disclosure** row.
 _Avoid_: accordion, collapsible
@@ -72,6 +81,10 @@ A full-width row that opens a dialog or another screen, such as a **Picker dialo
 before its content or at its far end. It is announced as a button, never as expanded or collapsed, which sets it apart
 from a **Disclosure** row.
 _Avoid_: launcher, navigation row
+
+**Value row**:
+An **Action row** for a setting: its name, and the value it has now at the row's far end or below the name.
+_Avoid_: setting row, preference row
 
 **Option group**:
 A labeled set of separate, mutually exclusive choice buttons that wrap onto more lines.

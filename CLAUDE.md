@@ -121,6 +121,12 @@ showcase app. Use the terms in `GLOSSARY.md`.
   test that wants the grid's own height puts it in a scrolling parent. A week with nothing drawn takes the height of
   the shortest week that has something, so every month takes six weeks' room. `RisoDayCell` places its content with a
   layout of its own: a `Column` whose height is unbounded gives a weighted child only what its least height leaves.
+- A selected `RisoListItem` draws its outline on the row's edge, where the body keeps room for its focus ring, so
+  selecting moves nothing. The ring would lie on that outline, so it moves inside it above and below and stays on the
+  body's edge at the sides (`SidewaysOutline`): the body has room for it there, and none beside the title.
+  `RisoValueRow` asks its two texts for their widths to decide between one line and two, and its intrinsic sizes ask
+  the same way. Row tests that need text to wrap run with `@GraphicsMode(NATIVE)`: Robolectric's own text is one
+  pixel wide for each letter.
 - detekt allows no `CompositionLocal` that isn't private. Pass what a child needs as a parameter, as `adjacent` on
   `RisoDayCell`.
 - Library string resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.

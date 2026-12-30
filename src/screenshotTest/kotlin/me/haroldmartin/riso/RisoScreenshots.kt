@@ -458,6 +458,31 @@ private fun ActionRows() = Gallery {
     RisoActionRow(onClick = {}, enabled = false) { Text("Calendars") }
 }
 
+// A value that fits beside its name and one that doesn't, then a list whose second item is the selected one.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Rows() = Gallery {
+    RisoSectionHeading(text = "Calendar")
+    RisoValueRow(label = "Week starts on", value = "Monday", onClick = {})
+    RisoValueRow(
+        label = "Length of a new event without an end time",
+        value = "One hour and thirty minutes",
+        onClick = {},
+    )
+    RisoValueRow(label = "Time zone", value = "Berlin", onClick = {}, markPosition = RisoMarkPosition.End)
+    RisoValueRow(label = "Account", value = "Signed out", onClick = {}, enabled = false)
+    RisoSectionHeading(text = "Notebooks")
+    RisoListItem(title = { Text("Groceries") }, onClick = {}, supporting = { Text("12 notes") })
+    RisoListItem(title = { Text("Work") }, onClick = {}, selected = true, supporting = { Text("48 notes") })
+    RisoListItem(
+        title = { Text("Travel") },
+        onClick = {},
+        selected = true,
+        leading = { RisoCheckbox(checked = false, onCheckedChange = {}) },
+    )
+}
+
 @PreviewTest
 @RisoPreviews
 @Composable

@@ -13,6 +13,13 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ActionRows_ltr_dbcad07b_0.png" width="400" alt="RisoActionRow">
 
+### `RisoValueRow`, `RisoSectionHeading`, a selected `RisoListItem`
+
+A value row puts the value at the far end, or below the name when the two don't fit on one line. The second and third
+notebooks are selected.
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Rows_ltr_dbcad07b_0.png" width="400" alt="RisoValueRow, RisoSectionHeading, a selected RisoListItem">
+
 ## Selection
 
 ### `RisoCheckboxRow`, `RisoSwitchRow`, `RisoRadioGroup`

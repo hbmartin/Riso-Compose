@@ -56,6 +56,7 @@ private const val PARAGRAPHS = 24
 internal fun ColumnScope.ListItemDemo() {
     var message by rememberSaveable { mutableStateOf("Choose a row") }
     var isDone by rememberSaveable { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableStateOf("Inbox") }
     Text(message, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     RisoListItem(
         title = { Text("Water the plants") },
@@ -77,6 +78,18 @@ internal fun ColumnScope.ListItemDemo() {
     )
     RisoListItem(title = { Text("A row with only a title") }, onClick = { message = "Plain row opened" })
     RisoListItem(title = { Text("Disabled row") }, onClick = {}, enabled = false)
+    // The selected row is the one another pane would show.
+    listOf("Inbox", "Archive").forEach { folder ->
+        RisoListItem(
+            title = { Text(folder) },
+            onClick = {
+                selected = folder
+                message = "$folder selected"
+            },
+            selected = folder == selected,
+            supporting = { Text("Selects on a click") },
+        )
+    }
 }
 
 // Thousands of rows of different heights, to try on a device. Adding rows above the page leaves it where it is.
