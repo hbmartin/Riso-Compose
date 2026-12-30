@@ -1,6 +1,7 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
@@ -316,25 +317,11 @@ class RisoNestedSwipeTest {
         assertEquals("a pause inside one pan must not turn the page", 0, outer.value)
     }
 
-    // Compose's lists stop reporting a pan once they are at their edge, but a custom scrollable goes on with what is
-    // left over.
     @Test
     fun aTrackpadPanThatPausesInACustomScrollableIsStillOnePan() {
         var room = 40f
         val custom = ScrollableState { delta -> maxOf(delta, -room).also { room += it } }
-        composeRule.setContent {
-            RisoTheme {
-                Column(
-                    modifier = Modifier
-                        .size(300.dp)
-                        .testTag("outer")
-                        .risoVerticalScroll(state = outer, paging = RisoPaging(overlap = 0.dp)),
-                ) {
-                    Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp).scrollable(custom, Orientation.Vertical))
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        showCustom(custom)
 
         // The first pan reaches the edge, and the second one starts there.
         composeRule.mainClock.autoAdvance = false
@@ -582,19 +569,7 @@ class RisoNestedSwipeTest {
     @Test
     fun immediateBackToBackTrackpadPansEachTurnOnePage() {
         val custom = ScrollableState { 0f }
-        composeRule.setContent {
-            RisoTheme {
-                Column(
-                    modifier = Modifier
-                        .size(300.dp)
-                        .testTag("outer")
-                        .risoVerticalScroll(state = outer, paging = RisoPaging(overlap = 0.dp)),
-                ) {
-                    Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp).scrollable(custom, Orientation.Vertical))
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        showCustom(custom)
 
         composeRule.mainClock.autoAdvance = false
         try {
@@ -611,6 +586,66 @@ class RisoNestedSwipeTest {
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
+    }
+
+    // The pan moves on every frame, so the scroll before it never gets a pause to settle in.
+    @Test
+    fun aTrackpadPanRightAfterAnAccessibilityScrollTurnsItsOwnPage() {
+        showCustom(ScrollableState { 0f })
+
+        listOf(1, 2, 5).forEach { frames ->
+            listOf(-60f to step * 3, 60f to step).forEach { (panY, expected) ->
+                composeRule.runOnIdle { outer.dispatchRawDelta(step - outer.value.toFloat()) }
+                composeRule.mainClock.autoAdvance = false
+                try {
+                    composeRule.onNodeWithTag("custom")
+                        .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, -200f) }
+                    repeat(frames + 1) { composeRule.mainClock.advanceTimeByFrame() }
+                    assertEquals("the accessibility scroll's page", step * 2, outer.value)
+                    composeRule.onNodeWithTag("outer").performTrackpadInput {
+                        moveTo(center, delayMillis = 0)
+                        panStart()
+                        repeat(20) { panMoveBy(Offset(0f, panY), delayMillis = 16) }
+                        panEnd()
+                    }
+                } finally {
+                    composeRule.mainClock.autoAdvance = true
+                }
+                composeRule.waitForIdle()
+                assertEquals("a pan by $panY, $frames frames later", expected, outer.value)
+            }
+        }
+    }
+
+    // Both scroll the same way, but the pan is still a scroll of its own, also once it pauses.
+    @Test
+    fun aTrackpadPanThatPausesRightAfterAnAccessibilityScrollIsStillOnePan() {
+        var room = 40f
+        showCustom(ScrollableState { delta -> maxOf(delta, -room).also { room += it } })
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("custom")
+                .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, -20f) }
+            while (room > 20.5f) composeRule.mainClock.advanceTimeByFrame()
+            repeat(2) {
+                composeRule.onNodeWithTag("outer").performTrackpadInput {
+                    if (it == 0) {
+                        moveTo(center, delayMillis = 0)
+                        panStart()
+                    }
+                    panMoveBy(Offset(0f, -60f), delayMillis = 0)
+                }
+                repeat(10) { composeRule.mainClock.advanceTimeByFrame() }
+                assertEquals("the pan scrolled to the edge first", 0f, room)
+                assertEquals("after ${it + 1} moves", 0, outer.value)
+            }
+            composeRule.onNodeWithTag("outer").performTrackpadInput { panEnd() }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, outer.value)
     }
 
     @Test
@@ -788,6 +823,188 @@ class RisoNestedSwipeTest {
         assertEquals(step, outer.value)
     }
 
+    // A row that a finger catches takes every move of it, also one straight down that doesn't scroll the row.
+    @Test
+    fun aSecondFingerThatOnlyWobblesOnAGlidingRowDoesNotReleaseTheSwipe() {
+        show()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            holdSwipe()
+            composeRule.onNodeWithTag("outer").performTouchInput {
+                down(pointerId = 2, position = Offset(280f, 30f))
+                repeat(4) {
+                    updatePointerBy(pointerId = 2, delta = Offset(-60f, 0f))
+                    move(delayMillis = 10)
+                }
+                up(pointerId = 2)
+            }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("the row must glide", row.isScrollInProgress)
+            composeRule.onNodeWithTag("outer").performTouchInput {
+                down(pointerId = 3, position = Offset(280f, 30f))
+                updatePointerBy(pointerId = 3, delta = Offset(0f, 2f))
+                move(delayMillis = 10)
+                advanceEventTime(500)
+                up(pointerId = 3)
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        assertEquals("the first finger still holds the page", 0, outer.value)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 1) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
+    // A list that a finger catches takes a sideways wobble too, but it's still the list's finger.
+    @Test
+    fun aSwipeThatCatchesTheGlidingListTurnsThePageWhileAnotherFingerRests() {
+        show(listAt = 100)
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("outer").performTouchInput {
+                down(pointerId = 2, position = Offset(20f, 290f))
+                down(pointerId = 1, position = Offset(150f, 240f))
+                repeat(4) {
+                    updatePointerBy(pointerId = 1, delta = Offset(0f, -30f))
+                    move(delayMillis = 10)
+                }
+                up(pointerId = 1)
+            }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("the list must glide", list.isScrollInProgress)
+            composeRule.onNodeWithTag("outer").performTouchInput {
+                down(pointerId = 1, position = Offset(150f, 240f))
+                updatePointerBy(pointerId = 1, delta = Offset(-2f, -1f))
+                move(delayMillis = 10)
+            }
+            composeRule.runOnUiThread { list.dispatchRawDelta(LIST_END.toFloat() - list.value) }
+            composeRule.onNodeWithTag("outer").performTouchInput {
+                repeat(6) {
+                    updatePointerBy(pointerId = 1, delta = Offset(0f, -25f))
+                    move(delayMillis = 10)
+                }
+                up(pointerId = 1)
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        assertEquals(LIST_END, list.value)
+        assertEquals(step, outer.value)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 2) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
+    // Only one of the fingers pulls the list, but both move alike, or the other one as far as the list scrolls once the
+    // first move passed touch slop.
+    @Test
+    fun aSwipeTurnsThePageWhileAnotherFingerMovesAlongNextToTheList() {
+        show()
+        var touchSlop = 0f
+
+        listOf(Offset(20f, 290f), Offset(280f, 30f)).forEach { besideTheList ->
+            listOf(true, false).forEach { isOneMove ->
+                composeRule.runOnIdle { outer.dispatchRawDelta(-outer.value.toFloat()) }
+                composeRule.onNodeWithTag("outer").performTouchInput {
+                    touchSlop = viewConfiguration.touchSlop
+                    down(pointerId = 1, position = Offset(150f, 200f))
+                    down(pointerId = 2, position = besideTheList)
+                    repeat(if (isOneMove) 1 else 6) {
+                        val pull = if (isOneMove) 60f else 25f
+                        updatePointerBy(pointerId = 1, delta = Offset(0f, -pull))
+                        updatePointerBy(pointerId = 2, delta = Offset(0f, if (isOneMove) touchSlop - pull else -pull))
+                        move(delayMillis = 10)
+                    }
+                    up(pointerId = 1)
+                }
+                composeRule.waitForIdle()
+                assertEquals("another finger at $besideTheList, in one move: $isOneMove", step, outer.value)
+
+                composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 2) }
+                composeRule.waitForIdle()
+                assertEquals("after both lifted", step, outer.value)
+            }
+        }
+    }
+
+    // The row leaves the second finger's vertical move alone, although the list scrolls exactly that far with the first.
+    @Test
+    fun aRowSwipeThatFirstMovedAlongWithTheListDoesNotReleaseTheSwipe() {
+        show()
+
+        composeRule.onNodeWithTag("outer").performTouchInput {
+            down(pointerId = 1, position = Offset(150f, 200f))
+            down(pointerId = 2, position = Offset(280f, 35f))
+            updatePointerBy(pointerId = 1, delta = Offset(0f, -viewConfiguration.touchSlop - 22f))
+            updatePointerBy(pointerId = 2, delta = Offset(0f, -22f))
+            move(delayMillis = 10)
+            repeat(4) {
+                updatePointerBy(pointerId = 2, delta = Offset(-50f, 0f))
+                move(delayMillis = 10)
+            }
+            advanceEventTime(500)
+            up(pointerId = 2)
+        }
+        composeRule.waitForIdle()
+        assertTrue("the row must have moved", row.value > 0)
+        assertEquals("the first finger still holds the page", 0, outer.value)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 1) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
+    // A button takes the lift of a tap, and an item that was pressed long takes every move after that, but neither of
+    // them scrolls.
+    @Test
+    fun aSecondFingerThatTapsOrPressesLongDoesNotReleaseTheSwipe() {
+        var clicks = 0
+        var longPresses = 0
+        show(
+            belowTheList = {
+                Box(
+                    modifier = Modifier
+                        .size(width = 100.dp, height = 40.dp)
+                        .combinedClickable(onLongClick = { longPresses++ }) { clicks++ },
+                )
+            },
+        )
+        holdSwipe()
+
+        listOf(50L, 1000L).forEach { pressMillis ->
+            composeRule.onNodeWithTag("outer").performTouchInput { down(pointerId = 2, position = Offset(50f, 280f)) }
+            composeRule.mainClock.advanceTimeBy(pressMillis)
+            composeRule.onNodeWithTag("outer").performTouchInput {
+                updatePointerBy(pointerId = 2, delta = Offset(0f, 2f))
+                if (pressMillis > 500) move()
+                up(pointerId = 2)
+                // Releasing the horizontal row after a pause produces a zero-velocity onPreFling.
+                down(pointerId = 3, position = Offset(280f, 30f))
+                repeat(4) {
+                    updatePointerBy(pointerId = 3, delta = Offset(-50f, 0f))
+                    move(delayMillis = 10)
+                }
+                advanceEventTime(500)
+                up(pointerId = 3)
+            }
+            composeRule.waitForIdle()
+            assertEquals("the first finger still holds the page after $pressMillis ms", 0, outer.value)
+        }
+        assertEquals("taps", 1, clicks)
+        assertEquals("long presses", 1, longPresses)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 1) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
     @Test
     fun aSlowSwipeWithSidewaysNoiseTurnsThePageWhileAnotherFingerRests() {
         show()
@@ -902,18 +1119,19 @@ class RisoNestedSwipeTest {
 
     private fun show(
         listAt: Int = LIST_END,
+        belowTheList: @Composable () -> Unit = {},
         around: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() },
     ) {
         list = ScrollState(initial = listAt)
         composeRule.setContent {
             input = LocalInputModeManager.current
-            RisoTheme { around { Container() } }
+            RisoTheme { around { Container(belowTheList) } }
         }
         composeRule.runOnIdle { assertEquals("the end of the list", LIST_END, list.maxValue) }
     }
 
     @Composable
-    private fun Container() {
+    private fun Container(belowTheList: @Composable () -> Unit) {
         Column(
             modifier = Modifier
                 .size(width = 300.dp, height = 300.dp)
@@ -928,7 +1146,43 @@ class RisoNestedSwipeTest {
                 Box(modifier = Modifier.size(20.dp).testTag("item").focusable())
                 Spacer(modifier = Modifier.height(80.dp))
             }
+            belowTheList()
             Spacer(modifier = Modifier.height(2000.dp))
+        }
+    }
+
+    // Compose's lists stop reporting a pan once they are at their edge, but a custom scrollable goes on with what is
+    // left over.
+    private fun showCustom(custom: ScrollableState) {
+        composeRule.setContent {
+            RisoTheme {
+                Column(
+                    modifier = Modifier
+                        .size(300.dp)
+                        .testTag("outer")
+                        .risoVerticalScroll(state = outer, paging = RisoPaging(overlap = 0.dp)),
+                ) {
+                    Spacer(
+                        modifier = Modifier
+                            .testTag("custom")
+                            .fillMaxWidth()
+                            .height(2000.dp)
+                            .scrollable(custom, Orientation.Vertical),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    // The first finger pulls the list past its end and stays down.
+    private fun holdSwipe() {
+        composeRule.onNodeWithTag("outer").performTouchInput {
+            down(pointerId = 1, position = Offset(150f, 240f))
+            repeat(6) {
+                updatePointerBy(pointerId = 1, delta = Offset(0f, -25f))
+                move()
+            }
         }
     }
 

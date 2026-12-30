@@ -2,7 +2,6 @@
 
 package me.haroldmartin.riso
 
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -12,6 +11,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
+
+// How much the sum of a pan's moves can differ from what it scrolled, in pixels.
+private const val ROUNDING_ERROR = 0.01f
 
 // Handles what a standard Compose scrollable inside an OnRelease container leaves over at its edge: keeps the container
 // still during a drag and turns one page as soon as the finger lifts.
@@ -40,6 +42,7 @@ internal class OnReleaseNestedScroll(
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val isDrag = source == NestedScrollSource.UserInput && touches.phase != TouchPhase.Cancelled
+        if (isDrag) touches.onScroll(consumed.y + available.y)
         val takenY = when {
             !isDrag -> takeUnused(available.y)
             touches.phase == TouchPhase.None -> step.take(consumedY = consumed.y, availableY = available.y)
@@ -88,100 +91,114 @@ internal class OnReleaseNestedScroll(
 }
 
 // A wheel, a trackpad, a key or an accessibility service has no finger to wait for, and Compose spreads one scroll over
-// many frames. It turns one page if the scrollable was at its edge from the start. Otherwise it stops at that edge, so
-// the page doesn't turn away from what just scrolled into view.
+// many frames. A trackpad pan can scroll while something else still does, so each keeps its own state.
 @Suppress("AvoidVarsExceptWithDelegate")
-private class StepScrollTracker(private val target: SwipeTarget, private val scope: CoroutineScope) {
-    private var state = StepScroll.None
-    private var pan = PanState.None
-    private var direction = 0f
-    private var isPanScroll = false
-    private var panJob: Job? = null
+private class StepScrollTracker(target: SwipeTarget, private val scope: CoroutineScope) {
+    private val panScroll = StepScroll(target)
+    private val otherScroll = StepScroll(target)
+    private var settling: Job? = null
+    private var isPanning = false
 
-    // Runs while something other than a pan may still be scrolling, also when a pan moves in the meantime.
-    private var resetJob: Job? = null
+    // How far a pan went up and down since the last frame. The two stay apart, because a scrollable adds up only the
+    // samples it has room for.
+    private var panUpY = 0f
+    private var panDownY = 0f
+    private val endPanFrame = NextFrame(scope = scope) {
+        forgetPanMoves()
+        if (!isPanning) panScroll.clear()
+    }
 
-    // One trackpad pan is one scroll, also when it pauses or turns around.
+    // One trackpad pan is one scroll, also when it pauses or turns around. Its last move can scroll after its end.
     fun onPan(event: PanEvent) {
-        // Only start fresh if no non-pan scroll is actively settling.
-        if (event == PanEvent.Start && (isPanScroll || resetJob == null)) clearScroll()
-        panJob?.cancel()
-        panJob = null
         when (event) {
-            PanEvent.End -> {
-                pan = PanState.None
-                if (state != StepScroll.None) scheduleReset()
-            }
-
             PanEvent.Start -> {
-                pan = PanState.Resting
+                clearPan()
+                isPanning = true
             }
 
-            PanEvent.Move -> {
-                pan = PanState.Moving
-                panJob = scope.launch {
-                    withFrameNanos { }
-                    if (pan == PanState.Moving) pan = PanState.Resting
-                }
+            is PanEvent.Move -> {
+                isPanning = true
+                if (event.deltaY < 0f) panUpY += event.deltaY else panDownY += event.deltaY
+                endPanFrame.request()
+            }
+
+            PanEvent.End -> {
+                isPanning = false
+                endPanFrame.request()
             }
         }
     }
 
     fun take(consumedY: Float, availableY: Float): Float {
-        if (consumedY == 0f && availableY == 0f) return 0f
-        val deltaY = if (availableY != 0f) availableY else consumedY
-        if (isNewScroll(deltaY)) clear()
-        if (pan == PanState.None || resetJob != null) scheduleReset()
-        if (state == StepScroll.None) begin(consumedY = consumedY, availableY = availableY, deltaY = deltaY)
+        val scrolledY = consumedY + availableY
         return when {
-            state == StepScroll.Turned -> availableY
-            target.canSwipe(availableY) -> availableY
-            else -> 0f
+            consumedY == 0f && availableY == 0f -> 0f
+            isPanned(scrolledY) -> panScroll.take(consumedY = consumedY, availableY = availableY)
+            else -> takeOther(consumedY = consumedY, availableY = availableY)
         }
-    }
-
-    // A pan scrolls right after it moves, so while it rests, this is something else: either a new scroll, or one that
-    // was already running when the pan moved. The pan may even be over: Compose doesn't report its end to a container
-    // that is no longer under the cursor.
-    private fun isNewScroll(deltaY: Float): Boolean = when (pan) {
-        PanState.None -> direction * deltaY < 0f
-        PanState.Moving -> false
-        PanState.Resting -> resetJob == null || direction * deltaY < 0f
     }
 
     fun clear() {
-        clearScroll()
-        panJob?.cancel()
-        panJob = null
-        pan = PanState.None
+        settling?.cancel()
+        settling = null
+        otherScroll.clear()
+        clearPan()
     }
 
-    private fun clearScroll() {
-        resetJob?.cancel()
-        resetJob = null
-        state = StepScroll.None
-        direction = 0f
-        isPanScroll = false
+    // A pan scrolls right after it moves, and never farther than that. A parent can take some of it first.
+    private fun isPanned(scrolledY: Float): Boolean {
+        val panY = if (scrolledY < 0f) panUpY else panDownY
+        return panY != 0f && abs(scrolledY) <= abs(panY) + ROUNDING_ERROR
     }
 
-    private fun scheduleReset() {
-        resetJob?.cancel()
-        resetJob = scope.launch {
+    private fun takeOther(consumedY: Float, availableY: Float): Float {
+        if (otherScroll.isReversedBy(consumedY + availableY)) otherScroll.clear()
+        settling?.cancel()
+        settling = scope.launch {
             awaitSettled()
-            // Keep state only while the pan that produced it is still active.
-            if (pan == PanState.None || !isPanScroll) clearScroll() else resetJob = null
+            otherScroll.clear()
         }
+        return otherScroll.take(consumedY = consumedY, availableY = availableY)
     }
 
-    private fun begin(consumedY: Float, availableY: Float, deltaY: Float) {
+    private fun clearPan() {
+        endPanFrame.cancel()
+        isPanning = false
+        forgetPanMoves()
+        panScroll.clear()
+    }
+
+    private fun forgetPanMoves() {
+        panUpY = 0f
+        panDownY = 0f
+    }
+}
+
+// Turns one page if the scrollable was at its edge from the start. Otherwise it stops at that edge, so the page doesn't
+// turn away from what just scrolled into view.
+@Suppress("AvoidVarsExceptWithDelegate")
+private class StepScroll(private val target: SwipeTarget) {
+    private var state = StepState.None
+    private var direction = 0f
+
+    fun isReversedBy(deltaY: Float): Boolean = direction * deltaY < 0f
+
+    fun take(consumedY: Float, availableY: Float): Float {
+        if (state == StepState.None) begin(consumedY = consumedY, availableY = availableY)
+        return if (state == StepState.Turned || target.canSwipe(availableY)) availableY else 0f
+    }
+
+    fun clear() {
+        state = StepState.None
+        direction = 0f
+    }
+
+    private fun begin(consumedY: Float, availableY: Float) {
         val isTurn = consumedY == 0f && target.canSwipe(availableY)
-        state = if (isTurn) StepScroll.Turned else StepScroll.Moved
-        direction = sign(deltaY)
-        isPanScroll = pan == PanState.Moving
+        state = if (isTurn) StepState.Turned else StepState.Moved
+        direction = sign(consumedY + availableY)
         if (isTurn) target.turnPage(isForward = availableY < 0f)
     }
 }
 
-private enum class StepScroll { None, Moved, Turned }
-
-private enum class PanState { None, Moving, Resting }
+private enum class StepState { None, Moved, Turned }

@@ -112,4 +112,4 @@ private class PanTravel(private val target: SwipeTarget, private val touchSlop: 
     }
 }
 
-internal fun PointerInputChange.totalPan(): Offset = historical.fold(panOffset) { sum, past -> sum + past.panOffset }
+private fun PointerInputChange.totalPan(): Offset = historical.fold(panOffset) { sum, past -> sum + past.panOffset }
