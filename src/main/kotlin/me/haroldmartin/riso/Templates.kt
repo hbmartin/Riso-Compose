@@ -67,7 +67,7 @@ public enum class RisoPane {
  * @param layoutMode How to arrange the panes.
  * @param activePane The pane shown when only one fits.
  * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
- * side, or the height when stacked. The secondary pane gets the rest.
+ * side, or the height when stacked. The secondary pane gets the rest. Half by default.
  * @param maxContentWidth The widest the panes get together, centered in the layout. When unspecified, a pane with the
  * full width to itself, which is a single pane or either stacked pane, stops at [RisoLayoutTokens.singlePaneMaxWidth],
  * and panes side by side fill the layout. Pass [Dp.Infinity] to fill the layout in every arrangement.
@@ -147,7 +147,7 @@ internal const val EQUAL_PANES: Float = 0.5f
  * @param onPageTurn Called each time the user or [pagingState] moves a scrolling pane to a different page, for example
  * to ask the device for a full refresh. It isn't called when the content or the pane's size change.
  * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
- * side, or the height when stacked. The secondary pane gets the rest.
+ * side, or the height when stacked. The secondary pane gets the rest. Half by default.
  * @param maxContentWidth The widest the bars, the panes together and the docked action get, centered in the screen.
  * When unspecified, a pane with the full width to itself, which is a single pane or either stacked pane, stops at
  * [RisoLayoutTokens.singlePaneMaxWidth], and panes side by side at [RisoLayoutTokens.dialogMaxWidth]. Pass

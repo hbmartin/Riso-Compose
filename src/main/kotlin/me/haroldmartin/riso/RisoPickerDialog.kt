@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.max
  * The dialog body scrolls when it doesn't fit. A [RisoPagedColumn] needs about three touch targets for a row and its
  * page buttons.
  * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
- * side, or the height when stacked. The secondary pane gets the rest.
+ * side, or the height when stacked. The secondary pane gets the rest. Half by default.
  * @param maxContentWidth The widest the panes get together, centered in the dialog. When unspecified, a pane with the
  * full width to itself, which is a single pane or either stacked pane, stops at [RisoLayoutTokens.singlePaneMaxWidth].
  * Pass [Dp.Infinity] for panes as wide as the dialog. The dialog's own width doesn't change.
