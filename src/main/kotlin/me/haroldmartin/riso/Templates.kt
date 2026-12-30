@@ -83,12 +83,12 @@ public fun RisoAdaptivePaneLayout(
         // crashes when a pane that moves gains movable content, such as a text field's, while the other pane appears.
         Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = paneArrangement(isTwoPane)) {
             if (isTwoPane || lonePane == RisoPane.Primary) {
-                Box(modifier = paneSize(isTwoPane)) {
+                PaneBox(isTwoPane = isTwoPane) {
                     paneStates.SaveableStateProvider(key = RisoPane.Primary.name, content = primaryPane)
                 }
             }
             if (secondaryPane != null && (isTwoPane || lonePane == RisoPane.Secondary)) {
-                Box(modifier = paneSize(isTwoPane)) {
+                PaneBox(isTwoPane = isTwoPane) {
                     paneStates.SaveableStateProvider(key = RisoPane.Secondary.name, content = secondaryPane)
                 }
             }
@@ -113,12 +113,14 @@ private fun paneArrangement(isTwoPane: Boolean): Arrangement.Horizontal =
     if (isTwoPane) Arrangement.spacedBy(RisoTheme.layout.paneGap) else Arrangement.Center
 
 @Composable
-@ReadOnlyComposable
-private fun RowScope.paneSize(isTwoPane: Boolean): Modifier = if (isTwoPane) {
-    Modifier.weight(1f).fillMaxHeight()
-} else {
-    // Cap the width before filling it; filling first would fix the width and ignore the cap.
-    Modifier.widthIn(max = RisoTheme.layout.singlePaneMaxWidth).fillMaxWidth()
+private fun RowScope.PaneBox(isTwoPane: Boolean, content: @Composable () -> Unit) {
+    val size = if (isTwoPane) {
+        Modifier.weight(1f).fillMaxHeight()
+    } else {
+        // Cap the width before filling it; filling first would fix the width and ignore the cap.
+        Modifier.widthIn(max = RisoTheme.layout.singlePaneMaxWidth).fillMaxWidth()
+    }
+    Box(modifier = size) { content() }
 }
 
 /**
