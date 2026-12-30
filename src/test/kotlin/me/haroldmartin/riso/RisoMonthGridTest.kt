@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
@@ -131,6 +133,37 @@ class RisoMonthGridTest {
             assertEquals(height, gridBounds().height)
         }
         assertEquals(namesHeight() + 48.dp * 6, height)
+    }
+
+    // A least height gives every week a share of it, and the empty places of a week without days are as tall as
+    // that share. The week still takes the room of a week with days, so the months don't differ.
+    @Test
+    fun everyMonthTakesTheSameRoomAboveALeastHeight() {
+        var month by mutableStateOf(december)
+        composeRule.setContent {
+            Unbounded { Grid(modifier = wide.heightIn(min = 120.dp), month = month, showWeekdayNames = false) }
+        }
+
+        for (shown in 1..12) {
+            month = YearMonth.of(2026, shown)
+            composeRule.waitForIdle()
+            assertEquals("month $shown", 48.dp * 6, gridBounds().height)
+        }
+    }
+
+    // Three pixels for six weeks: three weeks get one each. No week grows past its share, so the last one ends
+    // where the grid does.
+    @Test
+    fun weeksThatShareAFewPixelsStayInsideThem() {
+        val may = YearMonth.of(2026, 5)
+        composeRule.setContent {
+            val height = with(LocalDensity.current) { 3.toDp() }
+            Grid(modifier = Modifier.width(320.dp).height(height).testTag("grid"), month = may, showWeekdayNames = false)
+        }
+
+        val grid = gridBounds()
+        val lastDay = composeRule.onNodeWithContentDescription(fullDate.format(may.atDay(31))).getUnclippedBoundsInRoot()
+        assertTrue("$lastDay leaves $grid", lastDay.bottom <= grid.bottom)
     }
 
     @Test

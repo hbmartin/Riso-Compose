@@ -71,8 +71,21 @@ public fun RisoMonthGrid(
     val weekStart = firstDayOfWeek ?: text.firstDayOfWeek
     val firstShown = remember(month, weekStart) { firstDayShown(month = month, firstDayOfWeek = weekStart) }
     val column = RisoTheme.layout.minimumTouchTarget
-    val policy = remember(key1 = showWeekdayNames, key2 = showWeekNumbers, key3 = column) {
-        MonthGridMeasurePolicy(hasNames = showWeekdayNames, hasWeekNumbers = showWeekNumbers, unboundedColumn = column)
+    // A month's days are in the first weeks shown: the first week has the first day.
+    val weeksWithDays = if (showAdjacentDays) {
+        WEEKS_SHOWN
+    } else {
+        (0 until WEEKS_SHOWN).count { week ->
+            hasDayOf(month = month, weekFrom = firstShown.plusDays(week.toLong() * DAYS_IN_WEEK))
+        }
+    }
+    val policy = remember(showWeekdayNames, showWeekNumbers, column, weeksWithDays) {
+        MonthGridMeasurePolicy(
+            hasNames = showWeekdayNames,
+            hasWeekNumbers = showWeekNumbers,
+            unboundedColumn = column,
+            weeksWithDays = weeksWithDays,
+        )
     }
     Layout(
         content = {
@@ -81,9 +94,7 @@ public fun RisoMonthGrid(
                 WeekNumbers(
                     // A week with no day to draw has no number either.
                     firstDays = List(WEEKS_SHOWN) { week ->
-                        firstShown.plusDays(week.toLong() * DAYS_IN_WEEK).takeIf { first ->
-                            showAdjacentDays || hasDayOf(month = month, weekFrom = first)
-                        }
+                        firstShown.plusDays(week.toLong() * DAYS_IN_WEEK).takeIf { week < weeksWithDays }
                     },
                     firstDayOfWeek = weekStart,
                     text = text,

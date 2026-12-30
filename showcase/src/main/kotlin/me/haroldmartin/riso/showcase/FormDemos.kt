@@ -71,6 +71,8 @@ internal fun ColumnScope.ChipFieldDemo() {
     var guests by rememberSaveable { mutableStateOf(listOf("Ana", "Ben")) }
     var refused by rememberSaveable { mutableStateOf("") }
     val typed = name.text.toString().trim()
+    // A refused name stops being one when its guest is removed.
+    val isRefused = typed.isNotEmpty() && typed == refused && typed in guests
     Text(
         text = "Guests invited: ${guests.size}",
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -95,8 +97,8 @@ internal fun ColumnScope.ChipFieldDemo() {
             guests = guests + guest
             name.clearText()
         },
-        isError = typed.isNotEmpty() && typed == refused,
-        supportingText = if (typed.isNotEmpty() && typed == refused) "Already invited" else "Enter adds a name",
+        isError = isRefused,
+        supportingText = if (isRefused) "Already invited" else "Enter adds a name",
         placeholder = "A name",
     ) { it }
 }

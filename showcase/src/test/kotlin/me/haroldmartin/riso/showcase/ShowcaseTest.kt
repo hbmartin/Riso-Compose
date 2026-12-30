@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -266,6 +267,20 @@ class ShowcaseTest {
         requiredField.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
         requiredField.performTextInput("Field notes")
         requiredField.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+    }
+
+    @Test
+    fun chipFieldDemoForgetsARefusedNameWhenItsGuestIsRemoved() {
+        composeRule.onNodeWithText("RisoChipField").performScrollTo().performClick()
+        val field = composeRule.onNode(hasSetTextAction())
+        field.performTextInput("Ana")
+        field.performImeAction()
+        field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+
+        composeRule.onNodeWithContentDescription("Remove Ana").performScrollTo().performClick()
+
+        field.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        composeRule.onNodeWithText("Guests invited: 1").assertExists()
     }
 
     @Test

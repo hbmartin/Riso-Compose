@@ -19,7 +19,8 @@ internal const val DAYS_IN_WEEK = 7
 internal const val WEEKS_SHOWN = 6
 
 // Places a month: the weekday names along the top, the week numbers down the start, and six weeks of seven days. It
-// expects the names first when it has them, then a number for each week when it has those, then the days.
+// expects the names first when it has them, then a number for each week when it has those, then the days. The first
+// weeksWithDays weeks have a day to draw, and the places of the rest are empty.
 //
 // The width decides the columns and nothing a day draws does, so every month lines up with the one before. Every day
 // is measured once, at its column's width. With a fixed height the weeks share it equally. Without one, each week is
@@ -31,6 +32,7 @@ internal class MonthGridMeasurePolicy(
     private val hasNames: Boolean,
     private val hasWeekNumbers: Boolean,
     private val unboundedColumn: Dp,
+    private val weeksWithDays: Int,
 ) : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val names = measurables.take(if (hasNames) DAYS_IN_WEEK else 0)
@@ -66,10 +68,12 @@ internal class MonthGridMeasurePolicy(
                 )
             }
         }
-        val heights = weekHeights(
-            drawn = rows.map { cells -> cells.maxOfOrNull { it.height } ?: 0 },
-            shares = shares,
-        )
+        // Weeks that share a fixed height are their shares and nothing more, so together they are that height.
+        val heights = if (isShared) {
+            shares
+        } else {
+            weekHeights(drawn = rows.map { cells -> cells.maxOfOrNull { it.height } ?: 0 }, shares = shares)
+        }
         val tops = heights.runningFold(initial = headerHeight) { top, height -> top + height }
         // A number is no taller than its week, and stays inside it wherever the days' line is. Weeks that share a
         // fixed height can be shorter than a line of text, and a number that reached past its week would cover the
@@ -98,13 +102,15 @@ internal class MonthGridMeasurePolicy(
         }
     }
 
-    // A week is as tall as its tallest day, and at least its share of the height. A week that draws nothing, such
-    // as a sixth week with none of the month's days, is as tall as the shortest week that draws something, so a
-    // month of five weeks takes the room of one with six.
+    // A week is as tall as its tallest day, and at least its share of the least height. A week that draws nothing,
+    // such as a sixth week with none of the month's days, is as tall as the shortest week that draws something, so a
+    // month of five weeks takes the room of one with six. The height of a week without days doesn't say that it is
+    // empty: its places are as tall as its share.
     private fun weekHeights(drawn: List<Int>, shares: List<Int>): List<Int> {
-        val empty = drawn.filter { it > 0 }.minOrNull() ?: 0
+        val drawnWeeks = drawn.mapIndexed { row, height -> row < weeksWithDays && height > 0 }
+        val empty = drawn.filterIndexed { row, _ -> drawnWeeks[row] }.minOrNull() ?: 0
         return drawn.mapIndexed { row, height ->
-            maxOf(a = shares.getOrElse(row) { 0 }, b = if (height > 0) height else empty)
+            maxOf(a = shares.getOrElse(row) { 0 }, b = if (drawnWeeks[row]) height else empty)
         }
     }
 
