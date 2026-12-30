@@ -72,6 +72,7 @@ internal fun ColumnScope.ScaffoldDemo() {
     }
 }
 
+// The preview comes before the options that fine-tune it, so it stays where it is when one of them comes or goes.
 @Composable
 internal fun ColumnScope.AdaptivePaneLayoutDemo() {
     var mode by rememberSaveable { mutableStateOf(RisoLayoutMode.Auto) }
@@ -88,6 +89,13 @@ internal fun ColumnScope.AdaptivePaneLayoutDemo() {
         onSelectionChange = { mode = it },
         label = "Layout mode",
     )
+    AdaptivePanePreview(mode = mode, pane = pane, fraction = fraction)
+    RisoOptionGroup(
+        options = listOf("A third" to ONE_THIRD, "Half" to HALF, "Two thirds" to TWO_THIRDS),
+        selected = fraction,
+        onSelectionChange = { fraction = it },
+        label = "Primary pane's share of two panes",
+    )
     if (mode == RisoLayoutMode.Auto || mode == RisoLayoutMode.SinglePane) {
         RisoOptionGroup(
             options = listOf("Primary" to RisoPane.Primary, "Secondary" to RisoPane.Secondary),
@@ -96,12 +104,10 @@ internal fun ColumnScope.AdaptivePaneLayoutDemo() {
             label = "Active pane in single-pane mode",
         )
     }
-    RisoOptionGroup(
-        options = listOf("A third" to ONE_THIRD, "Half" to HALF, "Two thirds" to TWO_THIRDS),
-        selected = fraction,
-        onSelectionChange = { fraction = it },
-        label = "Primary pane's share of two panes",
-    )
+}
+
+@Composable
+private fun AdaptivePanePreview(mode: RisoLayoutMode, pane: RisoPane, fraction: Float) {
     // Showcase hosts demos inside a single-pane scaffold, so scale the demo's Auto thresholds to fit its preview box.
     RisoTheme(
         colors = RisoTheme.colors,

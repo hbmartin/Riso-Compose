@@ -243,6 +243,9 @@ class ShowcaseTest {
 
         composeRule.onNodeWithText("RisoAdaptivePaneLayout").performScrollTo().performClick()
         composeRule.onNodeWithText("Two panes").performScrollTo().performClick()
+        // Each pane scrolls on its own, so scrolling to its text doesn't move the page. Scrolling to the option group
+        // below the preview does, and brings the preview above it into view.
+        composeRule.onNodeWithText("Primary pane's share of two panes").performScrollTo()
         val primary = composeRule.onNodeWithText("Primary pane").performScrollTo().assertIsDisplayed()
         val secondary = composeRule.onNodeWithText("Secondary pane").performScrollTo().assertIsDisplayed()
         assertTextDoesNotOverflow(primary)
