@@ -97,7 +97,9 @@ private suspend fun AwaitPointerEventScope.dragPage(
         }
         // Moving the finger back to where it set off or turned around takes the swipe back.
         val swipeDelta = if (isFollowing) drag.offset else drag.travel
-        val isTurn = drag.isSwipe(viewConfiguration.touchSlop) && (!isFollowing || drag.crossedPage(flingThreshold))
+        val upMillis = currentEvent.changes.maxOfOrNull { it.uptimeMillis } ?: 0L
+        val isTurn = drag.isSwipe(viewConfiguration.touchSlop) &&
+            (!isFollowing || drag.crossedPage(upMillis = upMillis, flingThreshold = flingThreshold))
         if (isComplete && isTurn && target.canSwipe(swipeDelta)) target.turnPage(isForward = swipeDelta < 0f)
     } finally {
         if (isFollowing) target.onDragOffset(0f)
@@ -124,14 +126,26 @@ private suspend fun AwaitPointerEventScope.dragParents(
         when {
             isComplete && isTurn -> target.turnPage(isForward = parents.travel < 0f)
 
-            isComplete -> velocity = drag.velocity(
-                upMillis = currentEvent.changes.maxOf { it.uptimeMillis },
-                maximum = viewConfiguration.maximumFlingVelocity,
+            isComplete && parents.travel == 0f -> velocity = parentReleaseVelocity(
+                target = target,
+                drag = drag,
+                parents = parents,
             )
         }
     } finally {
         parents.release(velocity)
     }
+}
+
+private fun AwaitPointerEventScope.parentReleaseVelocity(
+    target: SwipeTarget,
+    drag: PageDrag,
+    parents: ParentDrag,
+): Float {
+    val upMillis = currentEvent.changes.maxOfOrNull { it.uptimeMillis } ?: 0L
+    val fling = drag.velocity(upMillis = upMillis, maximum = viewConfiguration.maximumFlingVelocity)
+    // Once the parent is back where it started, don't fling it past a direction this container owns.
+    return if (!parents.isDisplaced && target.canSwipe(fling)) 0f else fling
 }
 
 // Waits for vertical travel in a direction that has a page, or that a parent takes. Once any other pull passes touch
@@ -252,7 +266,7 @@ private class PageDrag(downTimeMillis: Long, viewport: Int, private val parents:
         val isPastSlop = abs(preSlop) >= touchSlop
         val isBlocked = preSlop != 0f && !target.canSwipe(preSlop)
         return when {
-            isBlocked && (isPastSlop || hasPulled) -> {
+            isBlocked && (abs(preSlop) > touchSlop || hasPulled) -> {
                 pull(change = change, touchSlop = touchSlop)
             }
 
@@ -296,16 +310,17 @@ private class PageDrag(downTimeMillis: Long, viewport: Int, private val parents:
     // touch slop counts against the swipe in full, and a longer one counts as touch slop.
     fun isSwipe(touchSlop: Float): Boolean = abs(travel) >= if (hasPulled) touchSlop * TURNAROUND_SLOPS else touchSlop
 
-    fun velocity(upMillis: Long, maximum: Float): Float {
-        val fling = if (upMillis - lastMoveMillis > REST_MILLIS) 0f else tracker.calculateVelocity().y
-        return fling.coerceIn(minimumValue = -maximum, maximumValue = maximum)
-    }
+    fun velocity(upMillis: Long, maximum: Float): Float =
+        flingVelocity(upMillis).coerceIn(minimumValue = -maximum, maximumValue = maximum)
 
-    fun crossedPage(flingThreshold: Float): Boolean {
-        val fling = tracker.calculateVelocity().y
+    fun crossedPage(upMillis: Long, flingThreshold: Float): Boolean {
+        val fling = flingVelocity(upMillis)
         val isFling = abs(fling) >= flingThreshold && fling * offset > 0f
         return abs(offset) >= limit * HALF_PAGE || isFling
     }
+
+    private fun flingVelocity(upMillis: Long): Float =
+        if (upMillis - lastMoveMillis > REST_MILLIS) 0f else tracker.calculateVelocity().y
 
     private fun resetVelocity(timeMillis: Long) {
         tracker.resetTracking()

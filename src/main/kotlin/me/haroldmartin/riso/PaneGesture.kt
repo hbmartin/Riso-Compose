@@ -120,8 +120,11 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
         val job = currentCoroutineContext().job
         val fling = synchronized(flings) { flings.firstOrNull { it.job === job } }
         val isCutOff = fling?.isCutOff == true
+        val isSideways = fling?.isSideways == true
         if (fling != null) finish(fling)
-        if (!isCutOff && hasDragged) flungTo = place()
+        val current = place()
+        val isSettling = !isSideways || current.isSnapped
+        if (!isCutOff && hasDragged && isSettling) flungTo = current
         return Velocity.Zero
     }
 
@@ -177,10 +180,10 @@ internal class PaneGesture(private val place: () -> PanePlace, private val isSna
         @Volatile
         var completion: DisposableHandle? = null
 
-        fun canGlide(deltaY: Float): Boolean {
-            val isSideways = velocity.x != 0f && velocity.y == 0f
-            return !isSideways && velocity.y * deltaY >= 0f
-        }
+        val isSideways: Boolean get() = velocity.x != 0f && velocity.y == 0f
+
+        // Zero-velocity snap flings have velocity.y == 0f and can still glide either way.
+        fun canGlide(deltaY: Float): Boolean = !isSideways && velocity.y * deltaY >= 0f
 
         fun dispose() {
             completion?.dispose()

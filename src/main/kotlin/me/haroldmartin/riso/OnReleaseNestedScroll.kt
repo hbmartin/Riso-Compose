@@ -17,24 +17,38 @@ import kotlin.math.sign
 @Suppress("AvoidVarsExceptWithDelegate")
 internal class OnReleaseNestedScroll(
     private val target: SwipeTarget,
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
     private val touchSlop: () -> Float,
     private val flingThreshold: () -> Float,
 ) : NestedScrollConnection {
-    val touches = NestedTouches(scope = scope, onReset = ::clearSpill)
+    private val step = StepScrollTracker(target = target, scope = scope)
 
     // How far the drag went past the nested scrollable's edge, and which way it first went there.
     private var spilledY = 0f
     private var spillDirection = 0f
 
-    private var step = StepScroll.None
-    private var stepEnd: Job? = null
+    val touches = NestedTouches(
+        scope = scope,
+        touchSlop = touchSlop,
+        onReset = {
+            clearSpill()
+            step.clear()
+        },
+        onPanStart = step::clear,
+        onPanEnd = step::scheduleReset,
+    )
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val isDrag = source == NestedScrollSource.UserInput && touches.phase != TouchPhase.Cancelled
         val takenY = when {
             !isDrag -> takeUnused(available.y)
-            touches.phase == TouchPhase.None -> takeStep(consumedY = consumed.y, availableY = available.y)
+
+            touches.phase == TouchPhase.None -> step.take(
+                consumedY = consumed.y,
+                availableY = available.y,
+                isPanning = touches.isPanning,
+            )
+
             else -> takeSpill(consumedY = consumed.y, availableY = available.y)
         }
         return Offset(x = 0f, y = takenY)
@@ -64,24 +78,6 @@ internal class OnReleaseNestedScroll(
 
     private fun takeUnused(deltaY: Float): Float = if (target.canSwipe(deltaY)) deltaY else 0f
 
-    // A wheel, a trackpad, a key or an accessibility service has no finger to wait for, and Compose spreads one scroll
-    // over many frames. It turns one page if the scrollable was at its edge from the start. Otherwise it stops at that
-    // edge, so the page doesn't turn away from what just scrolled into view.
-    private fun takeStep(consumedY: Float, availableY: Float): Float {
-        if (consumedY == 0f && availableY == 0f) return 0f
-        stepEnd?.cancel()
-        stepEnd = scope.launch {
-            awaitSettled()
-            step = StepScroll.None
-        }
-        if (step == StepScroll.None) {
-            val isTurn = consumedY == 0f && target.canSwipe(availableY)
-            step = if (isTurn) StepScroll.Turned else StepScroll.Moved
-            if (isTurn) target.turnPage(isForward = availableY < 0f)
-        }
-        return if (step == StepScroll.Turned) availableY else takeUnused(availableY)
-    }
-
     private fun takeSpill(consumedY: Float, availableY: Float): Float {
         if (consumedY != 0f) clearSpill()
         // Moving back where there is no page undoes the spill and leaves the rest for the parents.
@@ -94,6 +90,60 @@ internal class OnReleaseNestedScroll(
     private fun clearSpill() {
         spilledY = 0f
         spillDirection = 0f
+    }
+}
+
+// A wheel, a trackpad, a key or an accessibility service has no finger to wait for, and Compose spreads one scroll over
+// many frames. It turns one page if the scrollable was at its edge from the start. Otherwise it stops at that edge, so
+// the page doesn't turn away from what just scrolled into view.
+@Suppress("AvoidVarsExceptWithDelegate")
+private class StepScrollTracker(private val target: SwipeTarget, private val scope: CoroutineScope) {
+    private var state = StepScroll.None
+    private var direction = 0f
+    private var resetJob: Job? = null
+
+    fun take(consumedY: Float, availableY: Float, isPanning: Boolean): Float {
+        if (consumedY == 0f && availableY == 0f) return 0f
+        val deltaY = if (availableY != 0f) availableY else consumedY
+        if (!isPanning && state != StepScroll.None && direction * deltaY < 0f) clear()
+        updateReset(isPanning)
+        if (state == StepScroll.None) begin(consumedY = consumedY, availableY = availableY, deltaY = deltaY)
+        return when {
+            state == StepScroll.Turned -> availableY
+            target.canSwipe(availableY) -> availableY
+            else -> 0f
+        }
+    }
+
+    fun scheduleReset() {
+        resetJob?.cancel()
+        resetJob = scope.launch {
+            awaitSettled()
+            clear()
+        }
+    }
+
+    fun clear() {
+        resetJob?.cancel()
+        resetJob = null
+        state = StepScroll.None
+        direction = 0f
+    }
+
+    private fun updateReset(isPanning: Boolean) {
+        if (isPanning) {
+            resetJob?.cancel()
+            resetJob = null
+        } else {
+            scheduleReset()
+        }
+    }
+
+    private fun begin(consumedY: Float, availableY: Float, deltaY: Float) {
+        val isTurn = consumedY == 0f && target.canSwipe(availableY)
+        state = if (isTurn) StepScroll.Turned else StepScroll.Moved
+        direction = sign(deltaY)
+        if (isTurn) target.turnPage(isForward = availableY < 0f)
     }
 }
 

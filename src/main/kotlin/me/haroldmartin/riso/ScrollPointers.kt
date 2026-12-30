@@ -23,7 +23,7 @@ private val PointerEvent.isPanMoving: Boolean
 // Turns one page for a notch of the mouse wheel, and for a two-finger pan on a trackpad when it ends.
 internal fun Modifier.scrollPointers(target: SwipeTarget): Modifier = pointerInput(target) {
     val wheel = WheelTravel(target)
-    val pan = PanTravel(target = target, touchSlop = viewConfiguration.touchSlop)
+    val pan = PanTravel(target = target, touchSlop = { viewConfiguration.touchSlop })
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent()
@@ -43,8 +43,9 @@ private class WheelTravel(private val target: SwipeTarget) {
 
     fun onScroll(event: PointerEvent) {
         val changes = event.changes.filterNot { it.isConsumed }
+        val deltaX = changes.sumOf { it.scrollDelta.x.toDouble() }.toFloat()
         val delta = changes.sumOf { it.scrollDelta.y.toDouble() }.toFloat()
-        if (!target.canSwipe(-delta)) {
+        if (abs(deltaX) > abs(delta) || !target.canSwipe(-delta)) {
             if (delta != 0f) notches = 0f
             return
         }
@@ -63,11 +64,12 @@ private class WheelTravel(private val target: SwipeTarget) {
 
 // Unlike a finger, a pan has no touch slop to wait for: a parent that scrolls would take it at the first move.
 @Suppress("AvoidVarsExceptWithDelegate")
-private class PanTravel(private val target: SwipeTarget, private val touchSlop: Float) {
+private class PanTravel(private val target: SwipeTarget, private val touchSlop: () -> Float) {
     private var travel = Offset.Zero
     private var isTaken = false
 
     private val isVertical: Boolean get() = abs(travel.y) > abs(travel.x)
+    private val isHorizontal: Boolean get() = abs(travel.x) > abs(travel.y)
 
     fun onMove(event: PointerEvent) {
         // Something inside can still take the pan after it turns around, and then this container mustn't turn too. The
@@ -76,12 +78,14 @@ private class PanTravel(private val target: SwipeTarget, private val touchSlop: 
         if (event.type == PointerEventType.PanStart || isTakenInside) reset()
         travel = event.changes.filterNot { it.isConsumed }.fold(travel) { sum, change -> sum + change.totalPan() }
         if (isVertical && target.canSwipe(-travel.y)) isTaken = true
+        // Tiny initial vertical jitter before a horizontal pan shouldn't starve an enclosing horizontal scrollable.
+        if (isHorizontal && abs(travel.y) < touchSlop()) isTaken = false
         if (isTaken) event.changes.forEach { it.consume() }
     }
 
     fun onEnd(event: PointerEvent) {
         onMove(event)
-        val isTurn = isTaken && isVertical && abs(travel.y) >= touchSlop && target.canSwipe(-travel.y)
+        val isTurn = isTaken && isVertical && abs(travel.y) >= touchSlop() && target.canSwipe(-travel.y)
         if (isTurn) target.turnPage(isForward = travel.y > 0f)
         reset()
     }

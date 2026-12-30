@@ -140,6 +140,41 @@ class RisoPaneFlingTest {
         assertEquals(state.primary.page?.number, turns.lastOrNull()?.second ?: 2)
     }
 
+    // A row that stops while a finger holds a nested vertical list spilling into the pane must not mark the drag done.
+    @Test
+    fun aRowThatStopsDuringANestedListSpillDoesNotReportAnExtraTurn() {
+        show {
+            Spacer(modifier = Modifier.height(340.dp))
+            WideRow()
+            List(tag = "list", state = ScrollState(initial = 0), height = 200.dp)
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            onNode("row").performTouchInput { flickSideways() }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("the row must glide", row.isScrollInProgress)
+            onNode("list").performTouchInput {
+                down(Offset(centerX, 20f))
+                repeat(5) { moveBy(Offset(0f, 30f), delayMillis = 10) }
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        assertTrue("the row must have stopped", !row.isScrollInProgress)
+        composeRule.runOnIdle { state.primary.nextPage() }
+        composeRule.waitForIdle()
+        onNode("list").performTouchInput {
+            advanceEventTime(500)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(2 to 3), turns)
+        assertEquals(3, state.primary.page?.number)
+    }
+
     private fun flickThePageMoveAndFlickAgain(flick: () -> Unit) {
         composeRule.mainClock.autoAdvance = false
         try {

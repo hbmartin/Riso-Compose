@@ -100,6 +100,29 @@ class RisoNestedSwipeTest {
         }
     }
 
+    @Test
+    fun pageUpRightAfterPageDownInAListIsNotSwallowed() {
+        show(listAt = LIST_END)
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithTag("item").requestFocus()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { list.dispatchRawDelta(LIST_END.toFloat() - list.value) }
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("item").performKeyInput { pressKey(Key.PageDown) }
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals(step, outer.value)
+            // Pressing Page Up before the 2-frame settle window expires must still move the list back.
+            composeRule.onNodeWithTag("item").performKeyInput { pressKey(Key.PageUp) }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("list must scroll back on immediate Page Up: ${list.value}", list.value < LIST_END)
+    }
+
     // A screen reports a finger's last move together with its lift, and Compose handles that move after the lift.
     @Test
     fun aSwipeThatLiftsWhileMovingTurnsOnePage() {
@@ -262,6 +285,89 @@ class RisoNestedSwipeTest {
             assertEquals(LIST_END, list.value)
             assertEquals(step * index, outer.value)
         }
+    }
+
+    @Test
+    fun aTrackpadPanWithAMidPanPauseStillStopsAtTheListsEnd() {
+        show(listAt = LIST_END - 40)
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("list").performTrackpadInput {
+                moveTo(center)
+                panStart()
+                panMoveBy(Offset(0f, -60f))
+            }
+            repeat(10) { composeRule.mainClock.advanceTimeByFrame() }
+            composeRule.onNodeWithTag("list").performTrackpadInput {
+                panMoveBy(Offset(0f, -60f))
+                panEnd()
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(LIST_END, list.value)
+        assertEquals("a pause inside one pan must not turn the page", 0, outer.value)
+    }
+
+    @Test
+    fun aSecondFingersTinyVerticalTapDoesNotReleaseTheSwipe() {
+        show()
+
+        composeRule.onNodeWithTag("outer").performTouchInput {
+            down(pointerId = 1, position = Offset(150f, 240f))
+            repeat(6) {
+                updatePointerBy(pointerId = 1, delta = Offset(0f, -25f))
+                move()
+            }
+            // A tiny 2px vertical wobble tap by a second finger must not mark the swipe as released.
+            down(pointerId = 2, position = Offset(20f, 290f))
+            updatePointerBy(pointerId = 2, delta = Offset(0f, 2f))
+            move()
+            up(pointerId = 2)
+            // Releasing the horizontal row after a pause produces a zero-velocity onPreFling.
+            down(pointerId = 3, position = Offset(280f, 30f))
+            repeat(4) {
+                updatePointerBy(pointerId = 3, delta = Offset(-50f, 0f))
+                move(delayMillis = 10)
+            }
+            advanceEventTime(500)
+            up(pointerId = 3)
+        }
+        composeRule.waitForIdle()
+        assertEquals("the first finger still holds the page", 0, outer.value)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 1) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
+    @Test
+    fun aNestedSwipeThatReversesWhileAnotherFingerRestsStillTurnsThePage() {
+        show(listAt = LIST_END - 60)
+
+        composeRule.onNodeWithTag("outer").performTouchInput {
+            down(pointerId = 2, position = Offset(20f, 290f))
+            down(pointerId = 1, position = Offset(150f, 180f))
+            // Scroll slightly backward, then reverse forward past the end with enough horizontal drift that net
+            // |dy| < |dx|, while cumulative vertical travel is still dominant.
+            repeat(3) {
+                updatePointerBy(pointerId = 1, delta = Offset(15f, 30f))
+                move()
+            }
+            repeat(5) {
+                updatePointerBy(pointerId = 1, delta = Offset(10f, -35f))
+                move()
+            }
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 2) }
+        composeRule.waitForIdle()
     }
 
     private fun show(listAt: Int = LIST_END) {

@@ -522,6 +522,23 @@ class RisoPagedColumnTest {
     }
 
     @Test
+    fun followFingerDoesNotFlingAfterRestingBeforeLift() {
+        showRows(heights = List(2) { 60 }, swipeMode = RisoPageSwipeMode.FollowFinger)
+        val list = composeRule.onNodeWithTag("list")
+
+        // Pull quickly less than half a page, then rest for 500ms before lifting: must settle back to page 0.
+        list.performTouchInput {
+            down(Offset(center.x, 90f))
+            moveTo(Offset(center.x, 55f), delayMillis = 10)
+            advanceEventTime(500)
+            up()
+        }
+
+        assertShown(0)
+        assertTrue(turns.isEmpty())
+    }
+
+    @Test
     fun followFingerFlingsAfterABlockedPull() {
         showRows(heights = List(2) { 60 }, swipeMode = RisoPageSwipeMode.FollowFinger)
         val list = composeRule.onNodeWithTag("list")
