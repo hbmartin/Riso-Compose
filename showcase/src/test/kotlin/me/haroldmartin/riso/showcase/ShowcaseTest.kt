@@ -88,6 +88,7 @@ class ShowcaseTest {
             Demo.MonthGrid to "Chosen: 2026-12-10",
             Demo.TextField to "Notebook title",
             Demo.SearchField to "No search submitted",
+            Demo.ChipField to "Guests invited: 2",
             Demo.Stepper to "Copies",
             Demo.ColorChooser to "Choose a color",
             Demo.ListItem to "Choose a row",

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import me.haroldmartin.riso.RisoChipField
 import me.haroldmartin.riso.RisoColorChoice
 import me.haroldmartin.riso.RisoColorChooser
 import me.haroldmartin.riso.RisoPaletteColor
@@ -28,6 +29,7 @@ import me.haroldmartin.riso.displayName
 
 private const val MAX_COPIES = 5
 private const val RANDOM_COLOR = "random"
+private val recentGuests = listOf("Chidi", "Dana", "Dario", "Eleanor")
 
 @Composable
 internal fun ColumnScope.TextFieldDemo() {
@@ -60,6 +62,43 @@ internal fun ColumnScope.TextFieldDemo() {
         enabled = false,
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+// The app takes a name once. A name that is a guest already stays in the field with an error.
+@Composable
+internal fun ColumnScope.ChipFieldDemo() {
+    val name = rememberTextFieldState()
+    var guests by rememberSaveable { mutableStateOf(listOf("Ana", "Ben")) }
+    var refused by rememberSaveable { mutableStateOf("") }
+    val typed = name.text.toString().trim()
+    Text(
+        text = "Guests invited: ${guests.size}",
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    RisoChipField(
+        entries = guests,
+        onAdd = { text ->
+            val guest = text.trim()
+            if (guest in guests) {
+                refused = guest
+            } else {
+                guests = guests + guest
+                name.clearText()
+            }
+        },
+        onRemove = { guests = guests - it },
+        state = name,
+        label = "Guests",
+        modifier = Modifier.fillMaxWidth(),
+        suggestions = recentGuests.filter { it !in guests && it.startsWith(prefix = typed, ignoreCase = true) },
+        onSuggestionClick = { guest ->
+            guests = guests + guest
+            name.clearText()
+        },
+        isError = typed.isNotEmpty() && typed == refused,
+        supportingText = if (typed.isNotEmpty() && typed == refused) "Already invited" else "Enter adds a name",
+        placeholder = "A name",
+    ) { it }
 }
 
 @Composable

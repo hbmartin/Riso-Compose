@@ -99,6 +99,19 @@ _Avoid_: chip, pill, filter
 Two to four mutually exclusive choices joined in one outline. It usually changes what a screen shows.
 _Avoid_: tabs, toggle group
 
+**Chip field**:
+A text field for a list of **Entries**, which stand above it as **Chips**, with suggestions below it.
+_Avoid_: tag input, token field, multi-select
+
+**Entry**:
+One item of the list a **Chip field** edits, such as a guest or a tag.
+_Avoid_: token, tag, item
+
+**Chip**:
+The button that shows an **Entry** of a **Chip field** and removes it on a click. A suggestion is a chip with a plus
+that adds an entry.
+_Avoid_: pill, badge, tag
+
 **Select field**:
 A form field that shows the chosen option and opens a **Picker dialog** to choose another.
 _Avoid_: dropdown, spinner, menu

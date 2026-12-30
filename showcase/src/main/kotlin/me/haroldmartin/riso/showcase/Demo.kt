@@ -31,6 +31,7 @@ internal enum class Demo(
     SelectField("RisoSelectField", { SelectFieldDemo() }),
     TextField("RisoTextField", { TextFieldDemo() }),
     SearchField("RisoSearchField", { SearchFieldDemo() }),
+    ChipField("RisoChipField", { ChipFieldDemo() }),
     SecureTextField("RisoSecureTextField", { SecureTextFieldDemo() }),
     PinField("RisoPinField", { PinFieldDemo() }),
     DatePicker("RisoDatePicker", { DatePickerDemo() }),

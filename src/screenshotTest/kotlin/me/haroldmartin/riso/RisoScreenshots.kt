@@ -164,6 +164,39 @@ private fun TextFieldSlots() = Gallery {
     RisoSecureTextField(state = rememberTextFieldState("hunter2"), label = "Password")
 }
 
+// Entries above the field with a suggestion below, then a name the app refused, then a disabled field.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun ChipFields() = Gallery {
+    RisoChipField(
+        entries = listOf("Ana", "Ben", "Chidi Anagonye"),
+        onAdd = {},
+        onRemove = {},
+        state = rememberTextFieldState("Da"),
+        label = "Guests",
+        suggestions = listOf("Dana", "Dario"),
+    ) { it }
+    RisoChipField(
+        entries = listOf("Ana"),
+        onAdd = {},
+        onRemove = {},
+        state = rememberTextFieldState("Ana"),
+        label = "Guests",
+        isError = true,
+        supportingText = "Already invited",
+    ) { it }
+    RisoChipField(
+        entries = listOf("Ana", "Ben"),
+        onAdd = {},
+        onRemove = {},
+        state = rememberTextFieldState(),
+        label = "Guests",
+        enabled = false,
+        placeholder = "A name",
+    ) { it }
+}
+
 @PreviewTest
 @RisoPreviews
 @Composable

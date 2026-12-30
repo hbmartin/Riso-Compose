@@ -197,8 +197,8 @@ override the theme when they aren't `null`. The field announces the error either
   `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`, `RisoToggleButton`, `RisoSegmentedControl`,
   `RisoSelectField`
 - Forms: `RisoTextField`, `RisoSearchField`, and `RisoSecureTextField` (backed by `TextFieldState`; `RisoTextField`
-  also takes a `String` and a callback), `RisoPinField`, `RisoStepper`, `RisoDatePicker`, `RisoTimePicker`,
-  `RisoColorChooser`
+  also takes a `String` and a callback), `RisoChipField`, `RisoPinField`, `RisoStepper`, `RisoDatePicker`,
+  `RisoTimePicker`, `RisoColorChooser`
 - Calendars: `RisoMonthGrid`, `RisoDayCell`
 - Lists: `RisoPagedColumn`, `RisoListItem`, `RisoSectionHeading`, `RisoPagedScroll`
 - Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`
@@ -439,6 +439,27 @@ for example, loses what was typed in the meantime, so use the `TextFieldState` o
 
 ```kotlin
 RisoTextField(value = event.title, onValueChange = { title -> event = event.copy(title = title) }, label = "Title")
+```
+
+`RisoChipField` is a text field for a list of entries, such as the guests of an event. The entries stand above the
+field as chips, and a click on a chip removes its entry. The keyboard's action button and Enter call `onAdd` with the
+text: add the entry and clear the field there, or leave the text and set `isError`. Suggestions stand below the field,
+each a button that adds one.
+
+```kotlin
+val name = rememberTextFieldState()
+RisoChipField(
+    entries = guests,
+    onAdd = { text ->
+        guests += text.trim()
+        name.clearText()
+    },
+    onRemove = { guests -= it },
+    state = name,
+    label = "Guests",
+    suggestions = recentGuests - guests.toSet(),
+    onSuggestionClick = { guests += it },
+) { it }
 ```
 
 `RisoToggleButton` is a button that stays on, for a row of choices that can each be on: the days an alarm repeats.

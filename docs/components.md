@@ -56,6 +56,12 @@ notebooks are selected.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SearchFields_ltr_dbcad07b_0.png" width="400" alt="RisoSearchField">
 
+### `RisoChipField`
+
+A chip with a cross removes its entry, and one with a plus is a suggestion that adds one.
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ChipFields_ltr_dbcad07b_0.png" width="400" alt="RisoChipField">
+
 ### `RisoPinField`
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/PinFields_ltr_dbcad07b_0.png" width="400" alt="RisoPinField">

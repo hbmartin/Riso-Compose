@@ -31,4 +31,6 @@
     <string name="riso_hour_named">Hour %1$s</string>
     <string name="riso_minute_named">Minute %1$s</string>
     <string name="riso_clear_search">Clear search</string>
+    <string name="riso_remove_named">Remove %1$s</string>
+    <string name="riso_add_named">Add %1$s</string>
 </resources>
