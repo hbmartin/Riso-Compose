@@ -226,6 +226,39 @@ class RisoTextFieldValueTest {
         composeRule.runOnIdle { assertEquals("12", text) }
     }
 
+    // A refused edit that was a step of its own comes out of the history without a write, and stays behind as a redo.
+    @Test
+    fun redoOfARefusedEditIsRefusedAgainAndEndsTheHistory() {
+        var text by mutableStateOf("")
+        val reports = mutableListOf<String>()
+        lateinit var controlled: ControlledText
+        composeRule.setContent {
+            RisoTheme {
+                controlled = rememberControlledText(
+                    value = text,
+                    onValueChange = { proposed ->
+                        reports += proposed
+                        if (proposed.all(Char::isDigit)) text = proposed
+                    },
+                )
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
+            }
+        }
+        field.performTextInput("x")
+        assertEquals("", shownText())
+
+        composeRule.runOnIdle {
+            assertFalse(controlled.field.undoState.canUndo)
+            controlled.field.undoState.redo()
+        }
+        assertEquals("", shownText())
+        composeRule.runOnIdle {
+            assertEquals(listOf("x", "x"), reports)
+            assertFalse(controlled.field.undoState.canUndo)
+            assertFalse(controlled.field.undoState.canRedo)
+        }
+    }
+
     @Test
     fun callersTransformationRunsBeforeTheReport() {
         var text by mutableStateOf("")
