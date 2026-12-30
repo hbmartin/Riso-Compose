@@ -428,9 +428,9 @@ action rather than running the same query twice.
 overload always shows the value you pass: an edit that `onValueChange` doesn't answer with the new text is taken back.
 Set the value inside `onValueChange`, in Compose state or a `StateFlow`. A value that arrives later, from a database
 for example, loses what was typed in the meantime, so use the `TextFieldState` overload with a holder like that.
-Refusing typed input leaves the cursor in place. When a rewrite changes the length, a cursor in the unchanged
-suffix keeps its distance from the end. For precise control of selection during formatting, use an
-`InputTransformation`.
+Leaving the value unchanged restores the previous selection. When a rewrite changes the length, a cursor in the
+unchanged suffix keeps its distance from the end. Use an `InputTransformation` for formatting that can leave the
+text unchanged while moving the cursor.
 
 ```kotlin
 RisoTextField(value = event.title, onValueChange = { title -> event = event.copy(title = title) }, label = "Title")

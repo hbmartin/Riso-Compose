@@ -7,6 +7,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -205,6 +206,19 @@ class ShowcaseTest {
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.onNodeWithText("Paper size").assertDoesNotExist()
         composeRule.onNodeWithText("A4").assertIsDisplayed()
+    }
+
+    @Test
+    fun choosingANewPaperSizeKeepsFocusOnIt() {
+        composeRule.onNodeWithText("RisoPickerDialog").performScrollTo().performClick()
+        composeRule.onNodeWithText("Choose paper size").performClick()
+        composeRule.onNodeWithText("A4").performClick()
+        composeRule.onNodeWithText("More sizes").performClick()
+        val size = composeRule.onNodeWithText("B5")
+        val root = size.fetchSemanticsNode().root as ViewRootForTest
+        composeRule.runOnIdle { root.view.requestFocusFromTouch() }
+        size.requestFocus().assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        size.assertIsSelected().assertIsFocused()
     }
 
     @Test

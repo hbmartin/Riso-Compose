@@ -99,9 +99,8 @@ internal class ControlledText(initial: String) {
     // the caller took. With the edit left in, undo would stop at the text the caller changed, the caller would
     // change it again as a new step, and no undo would ever get past it. Typing joins one step, so taking the step
     // out can take earlier typing with it: writing the caller's whole text puts that back. A refused edit that was a
-    // step of its own needs no writing, and stays behind as a redo for the caller to refuse again. Taking the step
-    // out also puts the selection back as it was before the edit, so the edit's own goes in again either way: text
-    // the user typed over would stay selected.
+    // step of its own needs no writing, and stays behind as a redo for the caller to refuse again. Restore the
+    // selection explicitly because undo can move it back past earlier accepted typing.
     private fun replaceEdit(value: String, edit: Source.Edit) {
         val kept = edit.selectionFor(proposal = field.text, cursor = field.selection, value = value)
         val history = field.undoState
@@ -130,10 +129,10 @@ internal class ControlledText(initial: String) {
 
         class Edit(private val before: String, private val selection: TextRange) : Source {
             fun selectionFor(proposal: CharSequence, cursor: TextRange, value: String): TextRange {
-                // Refused typing must leave the insertion point alone, even when undo also removed earlier typing.
-                // A replacement of selected text can normalize to the same text. Leave that replacement collapsed.
+                // An unchanged value is the caller's only signal of refusal. A collapsed cursor at the end of a
+                // replacement does not tell us whether a same-length replacement was accepted.
                 return when {
-                    value == before && (selection.collapsed || cursor.start != selection.max) -> selection
+                    value == before -> selection
 
                     proposal.length == value.length -> cursor
 

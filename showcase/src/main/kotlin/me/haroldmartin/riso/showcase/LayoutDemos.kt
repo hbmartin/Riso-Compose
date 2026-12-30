@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -219,8 +220,10 @@ internal fun ColumnScope.PickerDialogDemo() {
             onDismissRequest = { isOpen = false },
             title = if (isShowingMore) "More paper sizes" else "Paper size",
             primaryPane = {
+                // Keep the rows in place while the page is open, even after the user selects another size.
+                val sizes = remember(isShowingMore) { paperSizes(isShowingMore = isShowingMore, draft = draft) }
                 RisoRadioGroup(
-                    options = paperSizes(isShowingMore = isShowingMore, draft = draft),
+                    options = sizes,
                     selected = draft,
                     onSelectionChange = { draft = it },
                     modifier = Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState()),

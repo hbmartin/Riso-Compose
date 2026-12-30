@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.allCaps
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
@@ -17,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.intl.Locale
 import me.haroldmartin.riso.RisoColorChoice
 import me.haroldmartin.riso.RisoColorChooser
 import me.haroldmartin.riso.RisoPaletteColor
@@ -28,6 +31,7 @@ import me.haroldmartin.riso.displayName
 
 private const val MAX_COPIES = 5
 private const val RANDOM_COLOR = "random"
+private val SHELF_CODE_CAPITALS = InputTransformation.allCaps(Locale(java.util.Locale.ROOT))
 
 @Composable
 internal fun ColumnScope.TextFieldDemo() {
@@ -46,10 +50,11 @@ internal fun ColumnScope.TextFieldDemo() {
         isError = requiredTitle.text.isBlank(),
         modifier = Modifier.fillMaxWidth(),
     )
-    // The overload that takes a String always shows the value it's given, here in capitals.
+    // Transform before reporting so typing a over a selected A still moves the cursor past it.
     RisoTextField(
         value = shelfCode,
-        onValueChange = { shelfCode = it.uppercase() },
+        onValueChange = { shelfCode = it },
+        inputTransformation = SHELF_CODE_CAPITALS,
         label = "Shelf code",
         supportingText = "Shown in capitals",
         modifier = Modifier.fillMaxWidth(),

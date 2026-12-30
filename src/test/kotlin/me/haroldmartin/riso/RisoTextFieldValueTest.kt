@@ -1,6 +1,7 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.allCaps
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.intl.Locale
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,6 +134,22 @@ class RisoTextFieldValueTest {
         composeRule.runOnIdle { assertEquals("123", value) }
         field.performTextInput("9")
         composeRule.runOnIdle { assertEquals("1923", value) }
+    }
+
+    @Test
+    fun aRefusedReplacementLeavesTheOriginalRangeSelected() {
+        var value by mutableStateOf("123")
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(value = value, onValueChange = { if (it.all(Char::isDigit)) value = it })
+            }
+        }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { assertTrue(it(1, 2, true)) }
+        field.performTextInput("x")
+        assertEquals("123", shownText())
+        assertEquals(TextRange(1, 2), selection())
+        field.performTextInput("9")
+        assertEquals("193", shownText())
     }
 
     @Test
@@ -307,14 +325,19 @@ class RisoTextFieldValueTest {
         composeRule.runOnIdle { assertEquals("12", text) }
     }
 
-    // Taking the edit out of the undo history puts the old selection back, which must not stay.
     @Test
-    fun typingOverSelectedTextThatComesBackTheSameLeavesTheCursorAfterIt() {
+    fun transformingAReplacementToTheSameTextLeavesTheCursorAfterIt() {
         var text by mutableStateOf("A")
         composeRule.setContent {
-            RisoTheme { RisoTextField(value = text, onValueChange = { text = it.uppercase() }) }
+            RisoTheme {
+                RisoTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    inputTransformation = InputTransformation.allCaps(Locale(java.util.Locale.ROOT)),
+                )
+            }
         }
-        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 1, true) }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { assertTrue(it(0, 1, true)) }
 
         field.performTextInput("a")
         assertEquals("A", shownText())
