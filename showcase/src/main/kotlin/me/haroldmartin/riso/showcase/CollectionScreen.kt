@@ -146,6 +146,7 @@ internal fun CollectionScreen(
         isSecondaryAttached = isSecondaryAttached,
         pagingTarget = pagingTarget,
         isEditing = isEditing,
+        activePane = state.activePane,
         isDialogVisible = pendingRemoval != null || isControlsDialogVisible,
         isHardwarePagingEnabled = state.isHardwarePagingEnabled,
     )
@@ -155,7 +156,7 @@ internal fun CollectionScreen(
     RisoScaffold(
         modifier = modifier,
         layoutMode = layoutMode,
-        activePane = state.activePane,
+        activePane = routing.visiblePane,
         scrollPanes = false,
         topBar = {
             CollectionTopBar(
@@ -227,9 +228,12 @@ private data class PaneRouting(
     val isSecondaryAttached: Boolean,
     val pagingTarget: RisoPane,
     val isEditing: Boolean,
+    val activePane: RisoPane,
     val isDialogVisible: Boolean,
     val isHardwarePagingEnabled: Boolean,
 ) {
+    // The keyboard can shrink a stacked layout to one pane while search still has focus.
+    val visiblePane: RisoPane get() = if (isEditing) RisoPane.Primary else activePane
     val isKeysAllowed: Boolean get() = !isEditing && !isDialogVisible && isHardwarePagingEnabled
     val isCompactReader: Boolean get() = hasSelection && !isPrimaryAttached
     private val isTwoPaneSecondary: Boolean get() = isSecondaryAttached && pagingTarget == RisoPane.Secondary

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -204,6 +205,18 @@ class ShowcaseTest {
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.onNodeWithText("Paper size").assertDoesNotExist()
         composeRule.onNodeWithText("A4").assertIsDisplayed()
+    }
+
+    @Test
+    fun paperChosenOnTheSecondPageStaysVisibleAfterBack() {
+        composeRule.onNodeWithText("RisoPickerDialog").performScrollTo().performClick()
+        composeRule.onNodeWithText("Choose paper size").performClick()
+        composeRule.onNodeWithText("More sizes").performClick()
+        composeRule.onNodeWithText("B5").performClick()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithText("B5").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithText("Apply").performClick()
+        composeRule.onNodeWithText("B5").assertIsDisplayed()
     }
 
     @Test

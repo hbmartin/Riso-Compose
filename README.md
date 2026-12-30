@@ -90,8 +90,8 @@ runs both examples, and its tests check them.
 - Add `Plus`, `Search`, `Settings`, `Calendar`, `Edit`, `Delete` and `Refresh` to any exhaustive `when` over
   `RisoGlyphKind`, and `Stacked` to any over `RisoLayoutMode`.
 - `RisoLayoutMode.Auto` now stacks the panes, the primary one above the secondary, in an area that is taller than wide,
-  at least 840dp high and at least 480dp wide. It showed one pane there before. To keep one pane, set
-  `stackedPaneBreakpoint = Dp.Infinity` in `RisoLayoutTokens`.
+  at least 840dp high and at least 480dp wide. Set `stackedPaneBreakpoint = Dp.Infinity` in `RisoLayoutTokens` to
+  disable stacking. Wide screens can still show panes side by side. Use `RisoLayoutMode.SinglePane` to keep one pane.
 - `RisoScaffold` chooses its arrangement from all the room it has, before its bars take theirs, so a bar that appears
   can't change the arrangement. Its bars and docked action are as wide as its panes in every arrangement.
 - Recompile everything that uses Riso. `RisoLayoutTokens` has two new properties, and `RisoAdaptivePaneLayout`,
@@ -241,15 +241,19 @@ the passive `RisoCard`, which adds no internal padding), and lets the caller own
 change.
 
 Adaptive templates default to `RisoLayoutMode.Auto` and can be forced to `SinglePane`, `TwoPane` or `Stacked`. `Auto`
-stacks the panes, the primary one on top, in an area that is taller than wide and at least
-`RisoLayoutTokens.stackedPaneBreakpoint` high. It puts them side by side in an area at least `twoPaneBreakpoint` wide,
-and shows one pane anywhere else. Callers own the active pane and all navigation state. A pane hidden in single-pane
+stacks the panes, primary on top, when the area is taller than wide, at least `RisoLayoutTokens.stackedPaneBreakpoint`
+high and at least `stackedPaneMinimumWidth` wide. Otherwise, it puts them side by side if the area is at least
+`twoPaneBreakpoint` wide and `twoPaneMinimumHeight` high. In less space it shows one pane.
+
+Callers own the active pane and all navigation state. A pane hidden in single-pane
 mode keeps only its `rememberSaveable` state, such as the scaffold's scroll position, so hoist anything else it must
 keep. Changing between side by side and stacked keeps all of a pane's state, and its focus.
 
 `primaryPaneFraction` is the primary pane's share of the width side by side, or of the height when stacked. A pane
 with the full width to itself, alone or stacked, is centered and stops at `RisoLayoutTokens.singlePaneMaxWidth`. Pass
-`maxContentWidth` for another limit, or `Dp.Infinity` to fill the window.
+`maxContentWidth` for another limit, or `Dp.Infinity` to fill the window. The scaffold chooses the arrangement before
+applying this cap or the theme's width limits. For example, a 400dp cap on a wide screen leaves two equal panes
+188dp each after the default 24dp gap. Use `SinglePane` when the cap would make the panes too narrow.
 
 ```kotlin
 // A list that takes two fifths of a window, which a month or a map fills beside it or below it.
@@ -346,9 +350,10 @@ RisoPickerDialog(
 The picker fixes the pane area's height and passes bounded constraints to each pane, so don't give a pane an
 explicit height of its own. Give it its own scrolling content: `RisoPagedColumn` for a list, or
 `Modifier.risoVerticalScroll` for a form. `RisoDatePicker` and `RisoTimePicker` scroll on their own. The picker's
-`paging` covers only its body. The picker reserves at least one touch target of height for the panes, or
-`minimumPaneHeight` if that's more. If the title, panes, buttons and padding exceed the available height, the whole
-body scrolls so every section is reachable. `Auto` uses the available pane area.
+`paging` covers only its body. Each pane gets at least one touch target of height, or `minimumPaneHeight` if that's
+more. A stack reserves the gap and enough height for the smaller share to reach that minimum. If the title, panes,
+buttons and padding exceed the available height, the whole body scrolls. `Auto` uses the available pane area.
+Adding `onBack` opens the nested page at the top. Removing it restores the previous page's scroll position.
 
 ```kotlin
 RisoPickerDialog(
@@ -423,6 +428,9 @@ action rather than running the same query twice.
 overload always shows the value you pass: an edit that `onValueChange` doesn't answer with the new text is taken back.
 Set the value inside `onValueChange`, in Compose state or a `StateFlow`. A value that arrives later, from a database
 for example, loses what was typed in the meantime, so use the `TextFieldState` overload with a holder like that.
+Refusing typed input leaves the cursor in place. When a rewrite changes the length, a cursor in the unchanged
+suffix keeps its distance from the end. For precise control of selection during formatting, use an
+`InputTransformation`.
 
 ```kotlin
 RisoTextField(value = event.title, onValueChange = { title -> event = event.copy(title = title) }, label = "Title")
@@ -537,6 +545,9 @@ Give each physical key press one owner across panes, text editors, and dialogs:
 - **Text input and dialogs**: Disable both `RisoPageKeys(enabled = ...)` and `RisoPagedColumn(keys = ...)` (or use
   `RisoPaging(keys = false)` on scaffold-scrolled panes) while a search field or editor holds focus or while a modal
   dialog is open.
+- **Standalone page buttons** handle keys independently while focused. Pass the same flag to
+  `RisoPageButtons(keys = ...)`. Disabling its keys still allows taps and consumes the release of a key that already
+  turned a page.
 - **Mixed scrolling panes**: With `scrollPanes = false`, a `RisoPagedColumn` beside a form scrolled with
   `Modifier.risoVerticalScroll` needs a pager for each. Pass the form's scroll a `RisoPageState` from
   `rememberRisoPageState()`, and point `RisoPageKeys` at it while the form is the active pane.

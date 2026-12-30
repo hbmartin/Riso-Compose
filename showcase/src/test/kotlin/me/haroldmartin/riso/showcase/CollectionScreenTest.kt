@@ -385,6 +385,27 @@ class CollectionScreenTest {
         composeRule.onNode(isDialog()).assertDoesNotExist()
     }
 
+    @Test
+    @Config(qualifiers = "w720dp-h1160dp-port-mdpi")
+    fun stackedReaderSearchSurvivesKeyboard() {
+        openCollection()
+        composeRule.onAllNodes(isRow).onFirst().performClick()
+        composeRule.onNodeWithText("Remove").assertIsDisplayed()
+        searchField.performClick().assertIsFocused()
+        showKeyboard(height = 400)
+        searchField.assertIsFocused().assertIsDisplayed().performTextInput("ink")
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1160dp-port-mdpi")
+    fun stackedReaderSearchSurvivesKeyboardResize() {
+        var size by mutableStateOf(DpSize(width = 700.dp, height = 1000.dp))
+        showScreen(size = { size }, selectedId = sampleArticles().first().id)
+        searchField.performClick().assertIsFocused()
+        composeRule.runOnIdle { size = size.copy(height = 700.dp) }
+        searchField.assertIsFocused().assertIsDisplayed().performTextInput("ink")
+    }
+
     private fun showKeyboard(height: Int) {
         composeRule.runOnUiThread {
             val insets = WindowInsetsCompat.Builder()

@@ -149,6 +149,7 @@ internal const val EQUAL_PANES: Float = 0.5f
  * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
  * side, or the height when stacked. The secondary pane gets the rest. Half by default.
  * @param maxContentWidth The widest the bars, the panes together and the docked action get, centered in the screen.
+ * [RisoLayoutMode.Auto] chooses the arrangement before this limit applies, so two panes can share a narrow cap.
  * When unspecified, a pane with the full width to itself, which is a single pane or either stacked pane, stops at
  * [RisoLayoutTokens.singlePaneMaxWidth], and panes side by side at [RisoLayoutTokens.dialogMaxWidth]. Pass
  * [Dp.Infinity] to fill the screen in every arrangement.

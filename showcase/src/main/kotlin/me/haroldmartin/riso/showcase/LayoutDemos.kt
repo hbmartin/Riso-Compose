@@ -190,6 +190,12 @@ internal fun ColumnScope.DialogDemo() {
     }
 }
 
+// Always show what Apply will commit, including a choice made on the other page.
+private fun paperSizes(isShowingMore: Boolean, draft: String): List<String> {
+    val sizes = if (isShowingMore) MORE_PAPER_SIZES else COMMON_PAPER_SIZES
+    return if (draft.isEmpty() || draft in sizes) sizes else listOf(draft) + sizes
+}
+
 @Composable
 internal fun ColumnScope.PickerDialogDemo() {
     var isOpen by rememberSaveable { mutableStateOf(false) }
@@ -214,7 +220,7 @@ internal fun ColumnScope.PickerDialogDemo() {
             title = if (isShowingMore) "More paper sizes" else "Paper size",
             primaryPane = {
                 RisoRadioGroup(
-                    options = if (isShowingMore) MORE_PAPER_SIZES else COMMON_PAPER_SIZES,
+                    options = paperSizes(isShowingMore = isShowingMore, draft = draft),
                     selected = draft,
                     onSelectionChange = { draft = it },
                     modifier = Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState()),
