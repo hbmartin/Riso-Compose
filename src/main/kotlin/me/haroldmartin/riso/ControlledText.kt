@@ -26,7 +26,7 @@ internal class ControlledText(initial: String) {
     private var told = initial
 
     // What brought the text the caller was last told about, until it has answered.
-    private var asked = Source.None
+    private var asked: Source = Source.None
 
     // Changed to have composition look again, when nothing else it reads has changed.
     private var looks by mutableIntStateOf(0)
@@ -37,7 +37,7 @@ internal class ControlledText(initial: String) {
         val proposed = asCharSequence().toString()
         if (proposed != told) {
             told = proposed
-            asked = Source.Edit
+            asked = Source.Edit(before = originalText.toString(), selection = originalSelection)
             onValueChange(proposed)
         }
     }
@@ -78,8 +78,8 @@ internal class ControlledText(initial: String) {
     // Shows the caller's text in place of the one it was told about and didn't take.
     private fun answer(source: Source, value: String) {
         when (source) {
-            Source.Edit -> {
-                replaceEdit(value = value)
+            is Source.Edit -> {
+                replaceEdit(value = value, edit = source)
             }
 
             // The step back to a text the caller no longer takes would bring that text up again, so the steps go.
@@ -99,28 +99,72 @@ internal class ControlledText(initial: String) {
     // the caller took. With the edit left in, undo would stop at the text the caller changed, the caller would
     // change it again as a new step, and no undo would ever get past it. Typing joins one step, so taking the step
     // out can take earlier typing with it: writing the caller's whole text puts that back. A refused edit that was a
-    // step of its own needs no writing, and stays behind as a redo for the caller to refuse again.
-    private fun replaceEdit(value: String) {
-        val kept = field.selection
+    // step of its own needs no writing, and stays behind as a redo for the caller to refuse again. Taking the step
+    // out also puts the selection back as it was before the edit, so the edit's own goes in again either way: text
+    // the user typed over would stay selected.
+    private fun replaceEdit(value: String, edit: Source.Edit) {
+        val kept = edit.selectionFor(proposal = field.text, cursor = field.selection, value = value)
         val history = field.undoState
         val hasStep = history.canUndo
         if (hasStep) history.undo()
-        if (field.text.toString() != value) write(value = value, kept = kept)
+        write(value = value, kept = kept)
         // The edit left no step to take out, so writing made one that leads back to the user's text.
         if (!hasStep) history.clearHistory()
     }
 
+    // Leaves text that is already the caller's alone, so writing it makes no undo step.
     private fun write(value: String, kept: TextRange) {
         field.edit {
-            replace(start = 0, end = length, text = value)
+            if (asCharSequence().toString() != value) replace(start = 0, end = length, text = value)
             selection = TextRange(
-                start = kept.start.coerceAtMost(maximumValue = length),
-                end = kept.end.coerceAtMost(maximumValue = length),
+                start = value.boundary(kept.start),
+                end = value.boundary(kept.end),
             )
         }
     }
 
-    private enum class Source { None, Edit, History }
+    private sealed interface Source {
+        data object None : Source
+
+        data object History : Source
+
+        class Edit(private val before: String, private val selection: TextRange) : Source {
+            fun selectionFor(proposal: CharSequence, cursor: TextRange, value: String): TextRange {
+                // Refused typing must leave the insertion point alone, even when undo also removed earlier typing.
+                // A replacement of selected text can normalize to the same text. Leave that replacement collapsed.
+                return when {
+                    value == before && (selection.collapsed || cursor.start != selection.max) -> selection
+
+                    proposal.length == value.length -> cursor
+
+                    else -> TextRange(
+                        start = value.rewrittenOffset(proposal = proposal, offset = cursor.start),
+                        end = value.rewrittenOffset(proposal = proposal, offset = cursor.end),
+                    )
+                }
+            }
+        }
+    }
+}
+
+// Keep the distance from the end for a cursor in the unchanged suffix, including at the end of the rewrite.
+private fun String.rewrittenOffset(proposal: CharSequence, offset: Int): Int {
+    val remaining = proposal.length - offset
+    val moved = length - remaining
+    val hasSuffix = moved >= 0 && regionMatches(
+        thisOffset = moved,
+        other = proposal,
+        otherOffset = offset,
+        length = remaining,
+    )
+    return if (hasSuffix) moved else offset
+}
+
+// Clamping to the length alone can put the next insertion between the two halves of a supplementary character.
+private fun String.boundary(offset: Int): Int {
+    val index = offset.coerceAtMost(maximumValue = length)
+    val isInsidePair = index in 1 until length && this[index - 1].isHighSurrogate() && this[index].isLowSurrogate()
+    return if (isInsidePair) index + 1 else index
 }
 
 // The state for a field that shows [value]. It brings its caller's composition back after every edit, to compare the

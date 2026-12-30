@@ -114,8 +114,9 @@ public fun RisoTextField(
  * loses what the user typed in the meantime and restarts the keyboard's suggestions on every key. With a holder like
  * that, use the [TextFieldState] overload.
  *
- * The cursor and the selection stay with the field. A value set from outside leaves them where they were, as far as
- * the new text reaches.
+ * Refused typing leaves the cursor where it started. When the caller rewrites an edit, a cursor in the unchanged
+ * suffix keeps its distance from the end. A value set from outside keeps the selection offsets as far as the new
+ * text reaches. An offset between the halves of a surrogate pair moves past the pair.
  *
  * Undo and redo step through the texts you passed, and [onValueChange] hears of each step as it does of an edit. One
  * it refuses ends the history.

@@ -17,6 +17,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -103,6 +104,86 @@ class RisoTextFieldValueTest {
         assertEquals("to", shownText())
         assertEquals("the cursor goes no further than the text", TextRange(2), selection())
         assertEquals(emptyList<String>(), reports)
+    }
+
+    @Test
+    fun replacingTheValueCannotSplitASurrogatePair() {
+        var value by mutableStateOf("a")
+        composeRule.setContent { RisoTheme { RisoTextField(value = value, onValueChange = { value = it }) } }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { assertTrue(it(1, 1, true)) }
+        composeRule.runOnIdle { value = "🙂" }
+        composeRule.waitForIdle()
+        field.performTextInput("x")
+        composeRule.runOnIdle {
+            assertEquals("🙂x", value)
+        }
+    }
+
+    @Test
+    fun rejectedCharacterDoesNotMoveTheCaretPastAcceptedText() {
+        var value by mutableStateOf("123")
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(value = value, onValueChange = { if (it.all(Char::isDigit)) value = it })
+            }
+        }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { assertTrue(it(1, 1, true)) }
+        field.performTextInput("x")
+        composeRule.runOnIdle { assertEquals("123", value) }
+        field.performTextInput("9")
+        composeRule.runOnIdle { assertEquals("1923", value) }
+    }
+
+    @Test
+    fun rejectedCharacterAfterAcceptedTypingPreservesTheInsertionPoint() {
+        var value by mutableStateOf("23")
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(value = value, onValueChange = { if (it.all(Char::isDigit)) value = it })
+            }
+        }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { assertTrue(it(0, 0, true)) }
+        field.performTextInput("1")
+        composeRule.runOnIdle { assertEquals("123", value) }
+        field.performTextInput("x")
+        composeRule.runOnIdle { assertEquals("123", value) }
+        field.performTextInput("9")
+        composeRule.runOnIdle { assertEquals("1923", value) }
+    }
+
+    @Test
+    fun typingContinuesAfterAnExpandedShelfCodeLetter() {
+        var value by mutableStateOf("")
+        composeRule.setContent {
+            RisoTheme { RisoTextField(value = value, onValueChange = { value = it.uppercase() }) }
+        }
+        field.performTextInput("ß")
+        composeRule.runOnIdle { assertEquals("SS", value) }
+        field.performTextInput("a")
+        composeRule.runOnIdle { assertEquals("SSA", value) }
+    }
+
+    @Test
+    fun bothEndsOfAReversedSelectionStayOnCharacterBoundaries() {
+        var value by mutableStateOf("abcd")
+        composeRule.setContent { RisoTheme { RisoTextField(value = value, onValueChange = { value = it }) } }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { assertTrue(it(3, 1, true)) }
+        composeRule.runOnIdle { value = "🙂🙃" }
+        assertEquals(TextRange(4, 2), selection())
+        field.performTextInput("x")
+        assertEquals("🙂x", shownText())
+    }
+
+    @Test
+    fun expandingALetterBeforeAnUnchangedSuffixKeepsTheCursorBeforeTheSuffix() {
+        var value by mutableStateOf("AB")
+        composeRule.setContent {
+            RisoTheme { RisoTextField(value = value, onValueChange = { value = it.uppercase() }) }
+        }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { assertTrue(it(1, 1, true)) }
+        field.performTextInput("ß")
+        assertEquals("ASSB", shownText())
+        assertEquals(TextRange(3), selection())
     }
 
     @Test
@@ -224,6 +305,23 @@ class RisoTextFieldValueTest {
         }
         assertEquals("12", shownText())
         composeRule.runOnIdle { assertEquals("12", text) }
+    }
+
+    // Taking the edit out of the undo history puts the old selection back, which must not stay.
+    @Test
+    fun typingOverSelectedTextThatComesBackTheSameLeavesTheCursorAfterIt() {
+        var text by mutableStateOf("A")
+        composeRule.setContent {
+            RisoTheme { RisoTextField(value = text, onValueChange = { text = it.uppercase() }) }
+        }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 1, true) }
+
+        field.performTextInput("a")
+        assertEquals("A", shownText())
+        assertEquals(TextRange(1), selection())
+
+        field.performTextInput("b")
+        assertEquals("AB", shownText())
     }
 
     // A refused edit that was a step of its own comes out of the history without a write, and stays behind as a redo.
