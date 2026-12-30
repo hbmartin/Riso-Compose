@@ -51,7 +51,7 @@ _Avoid_: panel, box
 A **Surface** with default styling.
 
 **Glyph**:
-A vector mark that Riso draws itself, such as an arrow, close mark, check, ellipsis or **Disclosure**.
+A vector mark that Riso draws itself, such as an arrow, close mark, check, ellipsis, gear or **Disclosure**.
 _Avoid_: icon
 
 **Disclosure**:

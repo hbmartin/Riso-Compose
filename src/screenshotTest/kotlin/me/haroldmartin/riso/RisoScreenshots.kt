@@ -6,10 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -292,11 +294,30 @@ private fun Disclosure() = Gallery {
         Text("Section content")
     }
     RisoCard { Text("Card content", modifier = Modifier.padding(RisoTheme.spacing.medium)) }
-    Row(
+}
+
+// Every glyph at its default size, and then at twice that with the standard stroke, in the order of the enum.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Glyphs() = Gallery {
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
     ) {
         RisoGlyphKind.entries.forEach { glyph -> RisoGlyph(glyph = glyph) }
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+        verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small),
+    ) {
+        RisoGlyphKind.entries.forEach { glyph ->
+            RisoGlyph(
+                glyph = glyph,
+                modifier = Modifier.size(RisoTheme.layout.glyphSize * 2),
+                strokeWidth = RisoTheme.borders.standard,
+            )
+        }
     }
 }
 

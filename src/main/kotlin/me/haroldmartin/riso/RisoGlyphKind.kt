@@ -37,4 +37,25 @@ public enum class RisoGlyphKind {
      * for [RisoLoadingState].
      */
     Ellipsis,
+
+    /** A stroked plus, for an action that adds or creates something. */
+    Plus,
+
+    /** A stroked lens with a handle, for Search. */
+    Search,
+
+    /** A stroked gear, for Settings. */
+    Settings,
+
+    /** A stroked calendar page, for a date or an action that goes to one. */
+    Calendar,
+
+    /** A stroked pencil, for Edit. */
+    Edit,
+
+    /** A stroked bin, for Delete. */
+    Delete,
+
+    /** A stroked arrow going around clockwise, for Refresh. */
+    Refresh,
 }

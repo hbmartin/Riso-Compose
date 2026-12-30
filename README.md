@@ -186,7 +186,8 @@ override the theme when they aren't `null`. The field announces the error either
 - Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
 - Glyphs: `RisoGlyph` with `RisoGlyphKind.ArrowUp`, `ArrowDown`, `ArrowBack`, `ArrowForward`, `Close`, `Check`,
-  `DisclosureCollapsed`, `DisclosureExpanded`, `Error`, `Ellipsis`
+  `DisclosureCollapsed`, `DisclosureExpanded`, `Error`, `Ellipsis`, `Plus`, `Search`, `Settings`, `Calendar`, `Edit`,
+  `Delete`, `Refresh`
 - Templates: `RisoScaffold`, `RisoTopBar`, `RisoDialog`, `RisoPickerDialog`, `RisoConfirmationDialog`,
   `RisoAdaptivePaneLayout`
 - Interaction: `Modifier.risoClickable`, `Modifier.risoFocusRing` and `Modifier.risoFocusRingPadding` for
