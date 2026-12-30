@@ -7,7 +7,9 @@ import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.then
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 
 /**
@@ -100,6 +102,90 @@ public fun RisoTextField(
             decorator = style.decorator,
         )
     }
+}
+
+/**
+ * An outlined text field for text the caller holds as a [String]. It looks and works like the [RisoTextField] that
+ * takes a [TextFieldState], and it always shows [value]: an edit that [onValueChange] doesn't answer by passing the
+ * new text is taken back, and a different text replaces it.
+ *
+ * Set the text you pass as [value] inside [onValueChange] itself, in Compose state or a `StateFlow` for example. The
+ * field compares the two before the next frame. A value that arrives later, from a database or over the network,
+ * loses what the user typed in the meantime and restarts the keyboard's suggestions on every key. With a holder like
+ * that, use the [TextFieldState] overload.
+ *
+ * The cursor and the selection stay with the field. A value set from outside leaves them where they were, as far as
+ * the new text reaches.
+ *
+ * @param value The text to show.
+ * @param onValueChange Called with the new text when the user edits it. Pass that text, or the one to show in its
+ * place, as [value].
+ * @param modifier The modifier applied to the whole field, including its label and supporting text.
+ * @param enabled Whether the field accepts input.
+ * @param label The label shown above the field, or `null` for none.
+ * @param isError Whether the current text is invalid.
+ * @param supportingText Helper or error text shown below the field, or `null` for none.
+ * @param showErrorGlyph Whether an error draws [RisoGlyphKind.Error] where the field has room for it, or `null` for
+ * [RisoFieldTokens.showErrorGlyph].
+ * @param showFallbackError Whether an error without [supportingText] shows the generic message, or `null` for
+ * [RisoFieldTokens.showFallbackError].
+ * @param lineLimits Whether the field stays on one line or how many lines it shows.
+ * @param keyboardOptions The software keyboard options.
+ * @param onKeyboardAction Handles the keyboard's action button, or `null` for the default behavior.
+ * @param inputTransformation Filters or changes what the user types before [onValueChange] hears of it, or `null` for
+ * none. An edit it refuses doesn't disturb the keyboard, as one that [onValueChange] refuses does.
+ * @param outputTransformation Changes how the text is displayed without changing [value], for example to format a
+ * number, or `null` for none.
+ * @param readOnly Whether the text can be focused, selected and copied but not edited.
+ * @param placeholder An example or hint shown in italics while [value] is empty, or `null` for none.
+ * @param leading Content before the text, such as a search glyph or a currency sign, or `null` for none.
+ * @param trailing Content after the text, such as a unit or a button that clears the field, or `null` for none. An
+ * error glyph goes after it.
+ */
+@Composable
+@Suppress("LongParameterList")
+public fun RisoTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: String? = null,
+    isError: Boolean = false,
+    supportingText: String? = null,
+    showErrorGlyph: Boolean? = null,
+    showFallbackError: Boolean? = null,
+    lineLimits: TextFieldLineLimits = TextFieldLineLimits.Default,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
+    inputTransformation: InputTransformation? = null,
+    outputTransformation: OutputTransformation? = null,
+    readOnly: Boolean = false,
+    placeholder: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val controlled = rememberControlledText(value = value, onValueChange = onValueChange)
+    RisoTextField(
+        state = controlled.field,
+        modifier = modifier,
+        enabled = enabled,
+        label = label,
+        isError = isError,
+        supportingText = supportingText,
+        showErrorGlyph = showErrorGlyph,
+        showFallbackError = showFallbackError,
+        lineLimits = lineLimits,
+        keyboardOptions = keyboardOptions,
+        onKeyboardAction = onKeyboardAction,
+        inputTransformation = remember(key1 = inputTransformation, key2 = controlled) {
+            inputTransformation?.then(controlled.report) ?: controlled.report
+        },
+        outputTransformation = outputTransformation,
+        readOnly = readOnly,
+        placeholder = placeholder,
+        leading = leading,
+        trailing = trailing,
+    )
 }
 
 // The most lines the field shows at a time, however long its text is.
