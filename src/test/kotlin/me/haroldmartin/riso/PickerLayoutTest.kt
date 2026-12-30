@@ -37,6 +37,12 @@ class PickerLayoutTest {
     }
 
     @Test
+    fun aNarrowHeaderStacksTheTitleBelowBack() {
+        val header = pickerHeader(back = Button(48, 48), titleHeight = 56, inset = 16, gap = 8, width = 56)
+        assertEquals(PickerLayout.Header(back = Position(16, 16), title = Position(16, 72), height = 112), header)
+    }
+
+    @Test
     fun compactStackKeepsATouchTargetAndScrollsBy84Pixels() {
         val result = layout(Button(90, 48), Button(100, 48))
         assertEquals(PickerLayout(60, 48, listOf(Position(94, 124), Position(84, 180)), 244), result)

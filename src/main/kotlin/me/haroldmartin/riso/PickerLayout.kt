@@ -1,5 +1,9 @@
 package me.haroldmartin.riso
 
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+
 private const val MAX_PICKER_ACTIONS = 3
 
 // All values are pixels. Offsets are relative to the top start of the whole scrollable body.
@@ -13,18 +17,56 @@ internal data class PickerLayout(val paneTop: Int, val paneHeight: Int, val acti
     data class Header(val back: Position?, val title: Position, val height: Int)
 }
 
-// How far the title starts after the start of the first line: past the Back button and a gap, when there is one.
-internal fun pickerTitleInset(backWidth: Int?, gap: Int): Int =
-    if (backWidth == null) 0 else layoutSize(total = backWidth.toLong() + gap)
+// A positive fraction can be so small that even the tallest representable stack gives one pane zero pixels.
+internal fun Density.pickerFraction(
+    layout: RisoLayoutTokens,
+    mode: RisoLayoutMode,
+    minimum: Dp,
+    requested: Float,
+): Float {
+    if (mode == RisoLayoutMode.SinglePane || mode == RisoLayoutMode.TwoPane) return requested
+    val width = layout.dialogMaxWidth.roundToPx().coerceIn(minimumValue = 0, maximumValue = MAX_CONSTRAINTS_DIMENSION)
+    val limit = Constraints.fitPrioritizingWidth(
+        minWidth = 0,
+        maxWidth = width,
+        minHeight = 0,
+        maxHeight = MAX_CONSTRAINTS_DIMENSION,
+    )
+    val required = sharedLength(
+        primary = minimum.roundToPx(),
+        secondary = minimum.roundToPx(),
+        gap = layout.paneGap.roundToPx(),
+        primaryFraction = requested,
+    )
+    return if (required > limit.maxHeight) EQUAL_PANES else requested
+}
 
-// The taller of the Back button and the title sets the height of the first line, and the other is centered on it.
-internal fun pickerHeader(back: PickerLayout.Button?, titleHeight: Int, inset: Int, gap: Int): PickerLayout.Header {
+// Leave at least the width of Back for the title. Below that, the title gets its own line.
+internal fun pickerTitleInset(backWidth: Int?, gap: Int, width: Int = Int.MAX_VALUE): Int =
+    if (backWidth == null || backWidth.toLong() * 2 + gap > width) 0 else backWidth + gap
+
+internal fun pickerHeader(
+    back: PickerLayout.Button?,
+    titleHeight: Int,
+    inset: Int,
+    gap: Int,
+    width: Int = Int.MAX_VALUE,
+): PickerLayout.Header {
+    val titleInset = pickerTitleInset(backWidth = back?.width, gap = gap, width = width)
+    if (back != null && titleInset == 0) {
+        val row = back.height.toLong() + gap
+        return PickerLayout.Header(
+            back = PickerLayout.Position(start = inset, top = inset),
+            title = PickerLayout.Position(start = inset, top = layoutSize(total = inset + row)),
+            height = layoutSize(total = row + titleHeight),
+        )
+    }
     val backHeight = back?.height ?: 0
     val height = maxOf(a = backHeight, b = titleHeight)
     return PickerLayout.Header(
         back = back?.let { PickerLayout.Position(start = inset, top = inset + (height - backHeight) / 2) },
         title = PickerLayout.Position(
-            start = layoutSize(total = inset.toLong() + pickerTitleInset(backWidth = back?.width, gap = gap)),
+            start = layoutSize(total = inset.toLong() + titleInset),
             top = inset + (height - titleHeight) / 2,
         ),
         height = height,

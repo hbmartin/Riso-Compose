@@ -18,10 +18,10 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 // The least length two panes can share so that each still gets the length it asks for.
-private fun sharedLength(primary: Int, secondary: Int, gap: Int, primaryFraction: Float): Long {
+internal fun sharedLength(primary: Int, secondary: Int, gap: Int, primaryFraction: Float): Long {
     val forPrimary = ceil(primary / primaryFraction.toDouble())
     val forSecondary = ceil(secondary / (1.0 - primaryFraction))
-    return maxOf(a = forPrimary, b = forSecondary).toLong() + gap
+    return (maxOf(a = forPrimary, b = forSecondary) + gap).toLong()
 }
 
 // A pane is exactly as wide as its share of a width that has a limit. Only panes that share the area are exactly as

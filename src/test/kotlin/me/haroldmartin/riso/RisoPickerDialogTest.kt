@@ -24,10 +24,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
@@ -83,6 +85,145 @@ import org.robolectric.annotation.GraphicsMode
 class RisoPickerDialogTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun compactStackedPickerPreservesBothTouchTargets() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Options",
+                    primaryPane = { Box(Modifier.fillMaxSize().testTag("first")) },
+                    secondaryPane = { Box(Modifier.fillMaxSize().testTag("second")) },
+                    modifier = Modifier.size(260.dp, 140.dp),
+                    layoutMode = RisoLayoutMode.Stacked,
+                    confirm = RisoPickerAction("Apply", {}),
+                )
+            }
+        }
+        listOf("first", "second").forEach { composeRule.onNodeWithTag(it).assertHeightIsAtLeast(48.dp) }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun nestedPickerStartsWithBackVisibleAfterScrollingToMore() {
+        var nested by mutableStateOf(false)
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = if (nested) "More sizes" else "Paper size",
+                    primaryPane = { Text(if (nested) "More options" else "Options") },
+                    modifier = Modifier.size(260.dp, 160.dp),
+                    minimumPaneHeight = 144.dp,
+                    confirm = RisoPickerAction("Apply", {}),
+                    dismiss = RisoPickerAction("Cancel", {}),
+                    auxiliary = if (nested) null else RisoPickerAction("More", { nested = true }),
+                    onBack = if (nested) { { nested = false } } else null,
+                )
+            }
+        }
+        composeRule.onNodeWithText("More").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("More").assertIsDisplayed()
+        composeRule.onNodeWithText("More").performClick()
+        composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun veryNarrowPickerStillHasAVisibleTitle() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Settings",
+                    primaryPane = { Text("Pane") },
+                    modifier = Modifier.size(88.dp, 340.dp),
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun unequalStackedPanesEachKeepTheirMinimumAndLeaveActionsReachable() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Options",
+                    primaryPane = { Box(Modifier.fillMaxSize().testTag("first")) },
+                    secondaryPane = { Box(Modifier.fillMaxSize().testTag("second")) },
+                    modifier = Modifier.size(260.dp, 220.dp),
+                    layoutMode = RisoLayoutMode.Stacked,
+                    minimumPaneHeight = 144.dp,
+                    primaryPaneFraction = 0.25f,
+                    confirm = RisoPickerAction("Apply", {}),
+                )
+            }
+        }
+        composeRule.onNodeWithTag("first").assertHeightIsEqualTo(144.dp)
+        composeRule.onNodeWithTag("second").assertHeightIsEqualTo(432.dp)
+        composeRule.onNodeWithText("Apply").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun anUnrepresentableSplitKeepsBothTouchTargets() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Options",
+                    primaryPane = { Box(Modifier.fillMaxSize().testTag("first")) },
+                    secondaryPane = { Box(Modifier.fillMaxSize().testTag("second")) },
+                    modifier = Modifier.size(260.dp, 140.dp),
+                    layoutMode = RisoLayoutMode.Stacked,
+                    primaryPaneFraction = Float.MIN_VALUE,
+                )
+            }
+        }
+        listOf("first", "second").forEach { composeRule.onNodeWithTag(it).assertHeightIsAtLeast(48.dp) }
+    }
+
+    @Test
+    fun intrinsicHeightIncludesBothStackedPanesAndANarrowHeader() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Page",
+                    onBack = {},
+                    primaryPane = { Box(Modifier.fillMaxSize().testTag("first")) },
+                    secondaryPane = { Box(Modifier.fillMaxSize().testTag("second")) },
+                    modifier = Modifier.width(88.dp).height(IntrinsicSize.Min),
+                    layoutMode = RisoLayoutMode.Stacked,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("first").assertHeightIsEqualTo(48.dp)
+        composeRule.onNodeWithTag("second").assertHeightIsEqualTo(48.dp)
+        composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
+
+    @Test
+    fun autoStackingAlsoReservesBothPanesMinimumHeight() {
+        composeRule.setContent {
+            RisoTheme(layout = RisoLayoutTokens(stackedPaneBreakpoint = 80.dp, stackedPaneMinimumWidth = 100.dp)) {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Options",
+                    primaryPane = { Box(Modifier.fillMaxSize().testTag("first")) },
+                    secondaryPane = { Box(Modifier.fillMaxSize().testTag("second")) },
+                    modifier = Modifier.size(160.dp, 320.dp),
+                    minimumPaneHeight = 160.dp,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("first").assertHeightIsAtLeast(160.dp)
+        composeRule.onNodeWithTag("second").assertHeightIsAtLeast(160.dp)
+    }
 
     // Text measurement needs native graphics, since whether the actions wrap depends on their real widths.
     @Test

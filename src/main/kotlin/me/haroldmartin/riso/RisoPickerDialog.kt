@@ -21,6 +21,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.MultiContentMeasurePolicy
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -55,17 +56,20 @@ import androidx.compose.ui.unit.max
  * @param auxiliary Optional standard action placed before [dismiss] and [confirm], such as "Clear" or "Today". Its
  * callback decides whether to close the dialog. Disable it rather than removing it when it doesn't apply, so the other
  * buttons don't move.
- * @param minimumPaneHeight The least height the panes get, when it's more than [RisoLayoutTokens.minimumTouchTarget].
+ * @param minimumPaneHeight The least height of each pane, including when stacked. The minimum is always at least
+ * [RisoLayoutTokens.minimumTouchTarget].
  * The dialog body scrolls when it doesn't fit. A [RisoPagedColumn] needs about three touch targets for a row and its
  * page buttons.
  * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
- * side, or the height when stacked. The secondary pane gets the rest. Half by default.
+ * side, or the height when stacked. The secondary pane gets the rest. Half by default. If the requested split
+ * would need a stack taller than Compose can measure, the picker uses equal shares.
  * @param maxContentWidth The widest the panes get together, centered in the dialog. When unspecified, a pane with the
  * full width to itself, which is a single pane or either stacked pane, stops at [RisoLayoutTokens.singlePaneMaxWidth].
  * Pass [Dp.Infinity] for panes as wide as the dialog. The dialog's own width doesn't change.
  * @param onBack Called by a Back button before the title, by the system's Back and by the Escape key, for a picker
  * that was opened from another one: show the other one again. Without it there is no button, and the system's Back
- * and Escape call [onDismissRequest], as a tap outside the surface always does.
+ * and Escape call [onDismissRequest], as a tap outside the surface always does. Adding Back opens the nested
+ * page at the top. Removing it restores the previous page's scroll position.
  * @throws IllegalArgumentException If [minimumPaneHeight] is negative or infinite, [primaryPaneFraction] isn't more
  * than 0 and less than 1, or [maxContentWidth] isn't more than zero.
  */
@@ -98,6 +102,14 @@ public fun RisoPickerDialog(
         modifier = modifier,
         height = RisoDialogHeight.Fill,
     ) {
+        val minimum = max(a = RisoTheme.layout.minimumTouchTarget, b = minimumPaneHeight)
+        val mode = if (secondaryPane == null) RisoLayoutMode.SinglePane else layoutMode
+        val fraction = LocalDensity.current.pickerFraction(
+            layout = RisoTheme.layout,
+            mode = mode,
+            minimum = minimum,
+            requested = primaryPaneFraction,
+        )
         PickerContent(
             title = title,
             onBack = onBack,
@@ -105,13 +117,15 @@ public fun RisoPickerDialog(
             dismiss = dismiss,
             confirm = confirm,
             paging = paging,
-            minimumPaneHeight = max(a = RisoTheme.layout.minimumTouchTarget, b = minimumPaneHeight),
+            minimumPaneHeight = minimum,
+            layoutMode = mode,
+            primaryPaneFraction = fraction,
         ) {
             RisoAdaptivePaneLayout(
                 primaryPane = primaryPane,
                 layoutMode = layoutMode,
                 activePane = activePane,
-                primaryPaneFraction = primaryPaneFraction,
+                primaryPaneFraction = fraction,
                 maxContentWidth = maxContentWidth,
                 secondaryPane = secondaryPane,
             )
@@ -130,16 +144,24 @@ internal fun PickerContent(
     confirm: RisoPickerAction?,
     paging: RisoPaging,
     minimumPaneHeight: Dp,
+    layoutMode: RisoLayoutMode = RisoLayoutMode.SinglePane,
+    primaryPaneFraction: Float = EQUAL_PANES,
     panes: @Composable () -> Unit,
 ) {
     val spacing = RisoTheme.spacing
-    val measurePolicy = remember(key1 = spacing.medium, key2 = spacing.small, key3 = minimumPaneHeight) {
+    val layout = RisoTheme.layout
+    val measurePolicy = remember(spacing, layout, layoutMode, primaryPaneFraction, minimumPaneHeight) {
         PickerContentMeasurePolicy(
             inset = spacing.medium,
             actionGap = spacing.small,
             minimumPaneHeight = minimumPaneHeight,
+            layout = layout,
+            layoutMode = layoutMode,
+            primaryFraction = primaryPaneFraction,
         )
     }
+    val parentScroll = rememberScrollState()
+    val bodyScroll = if (onBack == null) parentScroll else rememberScrollState()
     Layout(
         contents = listOf(
             { PickerHeader(title = title, onBack = onBack) },
@@ -150,7 +172,7 @@ internal fun PickerContent(
             .fillMaxSize()
             .semantics { paneTitle = title }
             .intrinsicLimits()
-            .pagedVerticalScroll(state = rememberScrollState(), paging = paging),
+            .pagedVerticalScroll(state = bodyScroll, paging = paging),
         measurePolicy = measurePolicy,
     )
 }
@@ -161,6 +183,9 @@ private class PickerContentMeasurePolicy(
     private val inset: Dp,
     private val actionGap: Dp,
     private val minimumPaneHeight: Dp,
+    private val layout: RisoLayoutTokens,
+    private val layoutMode: RisoLayoutMode,
+    private val primaryFraction: Float,
 ) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
         val (headerNodes, paneNodes, actionNodes) = measurables
@@ -175,7 +200,7 @@ private class PickerContentMeasurePolicy(
         }
         val natural = Constraints(maxWidth = boundedContentWidth)
         val back = headerNodes.backButton()?.measure(natural)
-        val titleInset = pickerTitleInset(backWidth = back?.width, gap = gapPx)
+        val titleInset = pickerTitleInset(backWidth = back?.width, gap = gapPx, width = boundedContentWidth)
         val heading = headerNodes.title().measure(
             Constraints(maxWidth = widthAfter(inset = titleInset, width = boundedContentWidth)),
         )
@@ -186,17 +211,28 @@ private class PickerContentMeasurePolicy(
             val actionsWidth = actionLineWidth(widths = buttons.map { it.width }, gap = gapPx)
             layoutSize(total = maxOf(a = titleInset.toLong() + heading.width, b = actionsWidth))
         }
-        val header = pickerHeader(back = back?.asButton(), titleHeight = heading.height, inset = insetPx, gap = gapPx)
-        val body = pickerLayout(
+        val header = pickerHeader(
+            back = back?.asButton(),
+            titleHeight = heading.height,
+            inset = insetPx,
+            gap = gapPx,
+            width = boundedContentWidth,
+        )
+        val actions = buttons.map { it.asButton() }
+
+        fun bodyAt(minimum: Int): PickerLayout = pickerLayout(
             contentWidth = width,
             viewportHeight = constraints.minHeight,
             titleHeight = header.height,
-            buttons = buttons.map { it.asButton() },
+            buttons = actions,
             inset = insetPx,
             actionGap = gapPx,
-            minimumPaneHeight = minimumPaneHeight.roundToPx().coerceAtLeast(minimumValue = 0),
+            minimumPaneHeight = minimum,
             isWidthBounded = constraints.hasBoundedWidth,
         )
+        val naturalBody = bodyAt(minimumPaneHeight.roundToPx())
+        val required = paneMinimum(width = width, height = naturalBody.paneHeight)
+        val body = if (required > naturalBody.paneHeight) bodyAt(required) else naturalBody
         val paneWidth = width.coerceAtMost(maximumValue = MAX_CONSTRAINTS_DIMENSION)
         val paneSize = Constraints.fitPrioritizingWidth(
             minWidth = paneWidth,
@@ -229,7 +265,8 @@ private class PickerContentMeasurePolicy(
         val (headerNodes, _, actionNodes) = measurables
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val safeHeight = intrinsicCrossAxis(height)
-        val titleWidth = titleInset(headerNodes) + headerNodes.title().minIntrinsicWidth(safeHeight)
+        val backWidth = headerNodes.backButton()?.minIntrinsicWidth(safeHeight) ?: 0
+        val titleWidth = maxOf(a = backWidth, b = headerNodes.title().minIntrinsicWidth(safeHeight)).toLong()
         val actionsWidth = actionNodes.maxOfOrNull { it.minIntrinsicWidth(safeHeight) } ?: 0
         return pickerWidth(
             contentWidth = maxOf(a = titleWidth, b = actionsWidth.toLong()),
@@ -278,11 +315,20 @@ private class PickerContentMeasurePolicy(
         } else {
             (width - insetPx * 2).coerceAtLeast(minimumValue = 0)
         }
-        val titleWidth = widthAfter(inset = titleInset(headerNodes).toInt(), width = contentWidth)
-        // The Back button's size doesn't depend on the width it's asked about.
-        val titleHeight = maxOf(
-            a = headerNodes.title().measureHeight(intrinsicCrossAxis(titleWidth)),
-            b = headerNodes.backButton()?.measureHeight(Constraints.Infinity) ?: 0,
+        val back = headerNodes.backButton()?.let { button ->
+            PickerLayout.Button(
+                width = button.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = contentWidth),
+                height = button.measureHeight(Constraints.Infinity),
+            )
+        }
+        val titleInset = pickerTitleInset(backWidth = back?.width, gap = gapPx, width = contentWidth)
+        val titleWidth = widthAfter(inset = titleInset, width = contentWidth)
+        val header = pickerHeader(
+            back = back,
+            titleHeight = headerNodes.title().measureHeight(intrinsicCrossAxis(titleWidth)),
+            inset = insetPx,
+            gap = gapPx,
+            width = contentWidth,
         )
         val buttons = actionNodes.map { action ->
             val buttonWidth = action.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = contentWidth)
@@ -290,13 +336,32 @@ private class PickerContentMeasurePolicy(
         }
         val totalHeight = pickerMinimumHeight(
             contentWidth = contentWidth,
-            titleHeight = titleHeight,
+            titleHeight = header.height,
             buttons = buttons,
             inset = insetPx,
             actionGap = gapPx,
-            minimumPaneHeight = minimumPaneHeight.roundToPx().coerceAtLeast(minimumValue = 0),
+            minimumPaneHeight = paneMinimum(width = contentWidth, height = minimumPaneHeight.roundToPx()),
         )
         return intrinsicSize(total = totalHeight, otherAxis = width, isUnbounded = false)
+    }
+
+    // Resolve Auto in the space left by the header and footer before adding any scrollable height for a stack.
+    private fun IntrinsicMeasureScope.paneMinimum(width: Int, height: Int): Int {
+        val minimum = minimumPaneHeight.roundToPx().coerceAtLeast(minimumValue = 0)
+        val arrangement = layout.paneArrangement(
+            layoutMode = layoutMode,
+            hasSecondaryPane = layoutMode != RisoLayoutMode.SinglePane,
+            width = width.toDp(),
+            height = height.toDp(),
+        )
+        if (arrangement != PaneArrangement.Stacked) return minimum
+        val stacked = sharedLength(
+            primary = minimum,
+            secondary = minimum,
+            gap = layout.paneGap.roundToPx().coerceAtLeast(minimumValue = 0),
+            primaryFraction = primaryFraction,
+        )
+        return stacked.coerceAtMost(maximumValue = MAX_CONSTRAINTS_DIMENSION.toLong()).toInt()
     }
 
     // What the Back button and the gap after it take from the title's line.
