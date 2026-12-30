@@ -449,7 +449,7 @@ public final class me/haroldmartin/riso/RisoPickerAction {
 }
 
 public final class me/haroldmartin/riso/RisoPickerDialogKt {
-	public static final fun RisoPickerDialog-MnGoUPE (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPaging;Lme/haroldmartin/riso/RisoPickerAction;FFFLandroidx/compose/runtime/Composer;III)V
+	public static final fun RisoPickerDialog-PTL3G94 (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoLayoutMode;Lme/haroldmartin/riso/RisoPane;Lkotlin/jvm/functions/Function2;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPickerAction;Lme/haroldmartin/riso/RisoPaging;Lme/haroldmartin/riso/RisoPickerAction;FFFLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;III)V
 }
 
 public final class me/haroldmartin/riso/RisoPinFieldKt {

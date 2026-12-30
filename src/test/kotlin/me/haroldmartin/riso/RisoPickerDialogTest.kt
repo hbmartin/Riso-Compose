@@ -1,5 +1,6 @@
 package me.haroldmartin.riso
 
+import android.app.Dialog
 import android.content.pm.ApplicationInfo
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -44,6 +45,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -287,6 +289,90 @@ class RisoPickerDialogTest {
         composeRule.runOnIdle {
             window.tap(x = OUTSIDE_TAP, y = OUTSIDE_TAP)
             assertEquals("outside tap with fillMaxSize", 2, dismissals)
+        }
+    }
+
+    @Test
+    fun backGoesToOnBackWhileAnOutsideTapStillDismisses() {
+        val hasBack = mutableStateOf(true)
+        var backs = 0
+        var dismissals = 0
+        lateinit var window: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = { dismissals++ },
+                    title = "Time zone",
+                    primaryPane = { window = (LocalView.current.parent as DialogWindowProvider).window },
+                    onBack = if (hasBack.value) {
+                        { backs++ }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.runOnIdle {
+            assertEquals("the button", 1, backs)
+            (window.callback as Dialog).onBackPressed()
+            assertEquals("the system's Back", 2, backs)
+            assertEquals(0, dismissals)
+            window.tap(x = OUTSIDE_TAP, y = OUTSIDE_TAP)
+            assertEquals("outside tap", 1, dismissals)
+            hasBack.value = false
+        }
+        // Without it the button goes, and Back dismisses again.
+        composeRule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        composeRule.runOnIdle {
+            (window.callback as Dialog).onBackPressed()
+            assertEquals(2, backs)
+            assertEquals(2, dismissals)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun backButtonComesBeforeTheTitleAndThePanesStartBelowBoth() {
+        showPickerWithBack(direction = LayoutDirection.Ltr)
+        val back = composeRule.onNodeWithContentDescription("Back").getBoundsInRoot()
+        val title = composeRule.onNodeWithText("Time zone").getBoundsInRoot()
+
+        assertEquals(composeRule.onNodeWithTag("picker").getBoundsInRoot().left + 16.dp, back.left)
+        assertEquals(back.right + 8.dp, title.left)
+        // The button is the taller of the two, so the title is centered on it and the panes start below it.
+        assertEquals((back.top + back.bottom).value, (title.top + title.bottom).value, PIXEL * 2)
+        assertEquals(back.bottom + 16.dp, composeRule.onNodeWithTag("pane").getBoundsInRoot().top)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun backButtonStartsFromTheRightInRightToLeft() {
+        showPickerWithBack(direction = LayoutDirection.Rtl)
+        val back = composeRule.onNodeWithContentDescription("Back").getBoundsInRoot()
+        val title = composeRule.onNodeWithText("Time zone").getBoundsInRoot()
+
+        assertEquals(composeRule.onNodeWithTag("picker").getBoundsInRoot().right - 16.dp, back.right)
+        assertEquals(back.left - 8.dp, title.right)
+    }
+
+    private fun showPickerWithBack(direction: LayoutDirection) {
+        composeRule.setContent {
+            // As in showActionsPicker: a dialog only turns right to left in an app that declares RTL support.
+            val applicationInfo = LocalContext.current.applicationInfo
+            applicationInfo.flags = applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                RisoTheme {
+                    RisoPickerDialog(
+                        onDismissRequest = {},
+                        title = "Time zone",
+                        primaryPane = { Text("Pane", modifier = Modifier.fillMaxSize().testTag("pane")) },
+                        modifier = Modifier.testTag("picker"),
+                        onBack = {},
+                    )
+                }
+            }
         }
     }
 
