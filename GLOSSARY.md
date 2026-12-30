@@ -116,6 +116,11 @@ _Avoid_: pill, badge, tag
 A form field that shows the chosen option and opens a **Picker dialog** to choose another.
 _Avoid_: dropdown, spinner, menu
 
+**Search picker**:
+A search field above a **Paged column** of options, one of which is selected, for a choice among too many options to
+page through.
+_Avoid_: autocomplete, combo box, searchable dropdown
+
 **Paged column**:
 A lazy list that shows whole rows a **Page** at a time.
 _Avoid_: lazy column, pager

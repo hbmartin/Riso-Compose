@@ -81,6 +81,7 @@ class ShowcaseTest {
             Demo.OptionGroup to "Print size",
             Demo.SegmentedControl to "Show todos",
             Demo.SelectField to "Choose a notebook",
+            Demo.SearchPicker to "Time zone: Europe/Berlin",
             Demo.SecureTextField to "Password",
             Demo.PinField to "Enter 4 digits",
             Demo.DatePicker to "No date chosen",

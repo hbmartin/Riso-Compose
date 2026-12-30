@@ -1,0 +1,335 @@
+package me.haroldmartin.riso
+
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+class RisoSearchPickerTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val cities = listOf(
+        "Amsterdam", "Athens", "Berlin", "Bern", "Cairo", "Dublin", "Helsinki", "Lisbon", "London", "Madrid",
+        "Oslo", "Paris", "Prague", "Rome", "Stockholm", "Vienna", "Warsaw", "Zurich",
+    )
+    private var city by mutableStateOf<String?>(null)
+    private var enabled by mutableStateOf(true)
+    private val listState = RisoPagedListState()
+    private lateinit var input: InputModeManager
+
+    // The picker that keeps its own query.
+    private fun setPicker(emptyMessage: String? = null) {
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                Box(modifier = Modifier.size(width = 320.dp, height = 320.dp)) {
+                    if (emptyMessage == null) {
+                        RisoSearchPicker(
+                            options = cities,
+                            selected = city,
+                            onSelectionChange = { city = it },
+                            label = "City",
+                            enabled = enabled,
+                        ) { it }
+                    } else {
+                        RisoSearchPicker(
+                            options = cities,
+                            selected = city,
+                            onSelectionChange = { city = it },
+                            label = "City",
+                            emptyMessage = emptyMessage,
+                        ) { it }
+                    }
+                }
+            }
+        }
+    }
+
+    // The picker whose caller holds the query and the list's place, and filters by the first letters.
+    @Composable
+    private fun CallerFiltered(query: TextFieldState) {
+        RisoTheme {
+            Box(modifier = Modifier.size(width = 320.dp, height = 320.dp)) {
+                RisoSearchPicker(
+                    state = query,
+                    options = cities.filter { it.startsWith(prefix = query.text.toString(), ignoreCase = true) },
+                    selected = city,
+                    onSelectionChange = { city = it },
+                    label = "City",
+                    listState = listState,
+                ) { it }
+            }
+        }
+    }
+
+    private fun field(): SemanticsNodeInteraction = composeRule.onNode(hasSetTextAction())
+
+    private fun option(name: String): SemanticsNodeInteraction = composeRule.onNodeWithText(name)
+
+    // The options on the page. The list also holds rows that aren't on it, so being in the tree isn't enough.
+    private fun shown(): List<String> = cities.filter { name ->
+        composeRule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() && option(name).isDisplayed()
+    }
+
+    @Test
+    fun theQueryShowsTheOptionsWhoseLabelContainsItIgnoringCaseAndSpaces() {
+        setPicker()
+
+        field().performTextInput(" BER ")
+
+        assertEquals(listOf("Berlin", "Bern"), shown())
+        field().performTextReplacement("on")
+        assertEquals(listOf("Lisbon", "London"), shown())
+    }
+
+    @Test
+    fun aClickReportsTheOptionAndOnlyTheSelectedOneIsMarked() {
+        setPicker()
+
+        option("Athens").assertIsNotSelected().performClick()
+
+        composeRule.runOnIdle { assertEquals("Athens", city) }
+        option("Athens").assertIsSelected()
+        option("Amsterdam").assertIsNotSelected()
+        // The query and the list stay as they were.
+        composeRule.runOnIdle { assertEquals("", field().fetchSemanticsNode().config[SemanticsProperties.EditableText].text) }
+    }
+
+    @Test
+    fun aQueryWithoutAMatchSaysSoAndTheClearButtonBringsTheOptionsBack() {
+        setPicker()
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+
+        field().performTextInput("xyz")
+
+        composeRule.onNodeWithText("No matches").assertIsDisplayed()
+        assertEquals(emptyList<String>(), shown())
+        composeRule.onNodeWithContentDescription("Clear search").requestFocus().performKeyInput { pressKey(Key.Enter) }
+
+        option("Amsterdam").assertIsDisplayed()
+        composeRule.onNodeWithText("No matches").assertDoesNotExist()
+        field().assertIsFocused()
+    }
+
+    @Test
+    fun theEmptyMessageCanBeTheCallers() {
+        setPicker(emptyMessage = "No city by that name")
+
+        field().performTextInput("xyz")
+
+        composeRule.onNodeWithText("No city by that name").assertIsDisplayed()
+    }
+
+    @Test
+    fun theListOpensOnThePageOfTheSelectedOption() {
+        city = "Madrid"
+        setPicker()
+
+        option("Madrid").assertIsDisplayed().assertIsSelected()
+        option("Amsterdam").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Previous page").assertIsDisplayed()
+
+        // A query starts the list over, and so does clearing it.
+        field().performTextInput("a")
+        option("Amsterdam").assertIsDisplayed()
+        field().performTextReplacement("")
+        option("Amsterdam").assertIsDisplayed()
+    }
+
+    @Test
+    fun aNewQueryReturnsTheCallersListToItsFirstPage() {
+        val query = TextFieldState()
+        composeRule.setContent { CallerFiltered(query = query) }
+
+        composeRule.onNodeWithContentDescription("Next page").performClick()
+        composeRule.runOnIdle { assertTrue(checkNotNull(listState.position).firstIndex > 0) }
+        field().performTextInput("l")
+
+        composeRule.runOnIdle { assertEquals(0, listState.position?.firstIndex) }
+        assertEquals(listOf("Lisbon", "London"), shown())
+        // The caller's filter decides: this one looks at the first letters only.
+        option("Berlin").assertDoesNotExist()
+    }
+
+    @Test
+    fun pageKeysTurnThePageFromTheListAndNotFromTheField() {
+        val query = TextFieldState()
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            CallerFiltered(query = query)
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+
+        field().requestFocus()
+        field().performKeyInput {
+            pressKey(Key.PageDown)
+            pressKey(Key.VolumeDown)
+        }
+        composeRule.runOnIdle { assertEquals(0, listState.position?.firstIndex) }
+
+        option("Amsterdam").requestFocus()
+        option("Amsterdam").performKeyInput { pressKey(Key.PageDown) }
+        composeRule.runOnIdle { assertTrue(checkNotNull(listState.position).firstIndex > 0) }
+        option("Amsterdam").assertIsNotDisplayed()
+    }
+
+    @Test
+    fun theSearchButtonKeepsTheQueryAndTheMatches() {
+        setPicker()
+
+        field().performTextInput("ber")
+        field().performImeAction()
+        field().performKeyInput { pressKey(Key.Enter) }
+
+        assertEquals(listOf("Berlin", "Bern"), shown())
+        composeRule.runOnIdle { assertEquals(null, city) }
+    }
+
+    // The picker has no dialog of its own. Escape and Back go on to whatever holds it, and undo is the query's, so
+    // the matches follow it.
+    @Test
+    fun escapeAndBackGoOnAndUndoBringsBackTheQueryWithItsMatches() {
+        val query = TextFieldState()
+        val parentKeys = mutableListOf<Int>()
+        composeRule.setContent {
+            Box(
+                modifier = Modifier.onKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown) parentKeys += event.nativeKeyEvent.keyCode
+                    false
+                },
+            ) { CallerFiltered(query = query) }
+        }
+
+        field().performTextInput("be")
+        field().performKeyInput {
+            pressKey(Key.Escape)
+            pressKey(Key.Back)
+        }
+        composeRule.runOnIdle {
+            assertEquals(listOf(AndroidKeyEvent.KEYCODE_ESCAPE, AndroidKeyEvent.KEYCODE_BACK), parentKeys)
+            assertEquals("be", query.text.toString())
+        }
+        assertEquals(listOf("Berlin", "Bern"), shown())
+
+        composeRule.onNodeWithContentDescription("Clear search").performClick()
+        composeRule.runOnIdle {
+            assertEquals("", query.text.toString())
+            query.undoState.undo()
+        }
+        composeRule.runOnIdle { assertEquals("be", query.text.toString()) }
+        assertEquals(listOf("Berlin", "Bern"), shown())
+    }
+
+    @Test
+    fun aScreenThatComesBackKeepsItsQueryAndItsPage() {
+        val restoration = StateRestorationTester(composeRule)
+        lateinit var restored: RisoPagedListState
+        restoration.setContent {
+            val query = rememberTextFieldState()
+            val list = rememberRisoPagedListState()
+            restored = list
+            RisoTheme {
+                Box(modifier = Modifier.size(width = 320.dp, height = 320.dp)) {
+                    RisoSearchPicker(
+                        state = query,
+                        options = cities.filter { it.contains(other = query.text, ignoreCase = true) },
+                        selected = city,
+                        onSelectionChange = { city = it },
+                        label = "City",
+                        listState = list,
+                    ) { it }
+                }
+            }
+        }
+        field().performTextInput("a")
+        composeRule.onNodeWithContentDescription("Next page").performClick()
+        val page = composeRule.runOnIdle { checkNotNull(restored.position).firstIndex }
+        assertTrue(page > 0)
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.runOnIdle { assertEquals(page, restored.position?.firstIndex) }
+        assertEquals("a", field().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    @Test
+    fun aDisabledPickerTakesNoTextAndNoClicks() {
+        enabled = false
+        setPicker()
+
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)).assertIsNotEnabled()
+        option("Athens").assertIsNotEnabled().performClick()
+
+        composeRule.runOnIdle { assertEquals(null, city) }
+    }
+
+    @Test
+    fun theFieldStandsAboveTheListAndTheListFillsTheRest() {
+        setPicker()
+
+        val field = field().getUnclippedBoundsInRoot()
+        val first = option("Amsterdam").getUnclippedBoundsInRoot()
+        val next = composeRule.onNodeWithContentDescription("Next page").getUnclippedBoundsInRoot()
+        assertTrue("$first is below $field", first.top >= field.bottom)
+        assertEquals(0.dp, first.left)
+        assertEquals(320.dp, first.right)
+        assertEquals(320.dp, next.bottom)
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun theEmptyMessageIsInTheDevicesLanguage() {
+        setPicker()
+
+        field().performTextInput("xyz")
+
+        composeRule.onNodeWithText("Keine Treffer").assertIsDisplayed()
+    }
+}

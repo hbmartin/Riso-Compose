@@ -42,6 +42,12 @@ notebooks are selected.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SelectFields_ltr_dbcad07b_0.png" width="400" alt="RisoSelectField">
 
+### `RisoSearchPicker`
+
+The matches for a query, and a query that matches nothing.
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SearchPickers_ltr_dbcad07b_0.png" width="400" alt="RisoSearchPicker">
+
 ## Forms
 
 ### `RisoTextField`

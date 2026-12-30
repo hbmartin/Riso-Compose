@@ -33,4 +33,5 @@
     <string name="riso_clear_search">Borrar búsqueda</string>
     <string name="riso_remove_named">Quitar %1$s</string>
     <string name="riso_add_named">Añadir %1$s</string>
+    <string name="riso_no_matches">Sin resultados</string>
 </resources>

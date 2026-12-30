@@ -29,6 +29,7 @@ internal enum class Demo(
     OptionGroup("RisoOptionGroup", { OptionGroupDemo() }),
     SegmentedControl("RisoSegmentedControl", { SegmentedControlDemo() }),
     SelectField("RisoSelectField", { SelectFieldDemo() }),
+    SearchPicker("RisoSearchPicker", { SearchPickerDemo() }),
     TextField("RisoTextField", { TextFieldDemo() }),
     SearchField("RisoSearchField", { SearchFieldDemo() }),
     ChipField("RisoChipField", { ChipFieldDemo() }),

@@ -195,7 +195,7 @@ override the theme when they aren't `null`. The field announces the error either
 - Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`, `RisoValueRow`
 - Selection: `RisoCheckbox`, `RisoCheckboxRow`, `RisoSwitch`, `RisoSwitchRow`, `RisoRadioButton`, `RisoRadioRow`,
   `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`, `RisoToggleButton`, `RisoSegmentedControl`,
-  `RisoSelectField`
+  `RisoSelectField`, `RisoSearchPicker`
 - Forms: `RisoTextField`, `RisoSearchField`, and `RisoSecureTextField` (backed by `TextFieldState`; `RisoTextField`
   also takes a `String` and a callback), `RisoChipField`, `RisoPinField`, `RisoStepper`, `RisoDatePicker`,
   `RisoTimePicker`, `RisoColorChooser`
@@ -227,6 +227,7 @@ override the theme when they aren't `null`. The field announces the error either
 | Any number of a few short choices, such as weekdays | `RisoToggleButton` |
 | One of a few choices that need a line each | `RisoRadioGroup` |
 | One of many, in one line of a form | `RisoSelectField` |
+| One of so many that it has to be searched for, such as a time zone | `RisoSearchPicker` |
 | A number in a small range | `RisoStepper` |
 
 The callbacks follow one rule. A control with its own on and off reports `onCheckedChange(Boolean)`. One option of a
@@ -461,6 +462,24 @@ RisoChipField(
     onSuggestionClick = { guests += it },
 ) { it }
 ```
+
+`RisoSearchPicker` is a search field above a paged list of options, for a choice among too many to page through.
+It fills its space, so give it a bounded height: a pane of a `RisoPickerDialog`, or a `RisoScaffold` with
+`scrollPanes = false`. It keeps the query and shows the options whose label contains it. A new query returns the list
+to its first page, and the list opens on the page of the selected option.
+
+```kotlin
+RisoSearchPicker(
+    options = zones,
+    selected = zone,
+    onSelectionChange = { zone = it },
+    label = "Search time zones",
+) { it.id }
+```
+
+To search more than the labels, to rank the matches or to search a list too long to hold, pass the query's
+`TextFieldState` and the options to show for it. That overload also takes the list's `RisoPagedListState`, for
+`RisoPageKeys`.
 
 `RisoToggleButton` is a button that stays on, for a row of choices that can each be on: the days an alarm repeats.
 It is always as wide as its checked form, so checking one moves none of the others.

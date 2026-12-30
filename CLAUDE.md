@@ -127,6 +127,10 @@ showcase app. Use the terms in `GLOSSARY.md`.
   `RisoValueRow` asks its two texts for their widths to decide between one line and two, and its intrinsic sizes ask
   the same way. Row tests that need text to wrap run with `@GraphicsMode(NATIVE)`: Robolectric's own text is one
   pixel wide for each letter.
+- `RisoChipField`'s chips aren't keyed: the chip after a removed one takes its place and its focus, and only the
+  last chip's focus has to be sent on, to the field. `RisoSearchPicker` keys its rows by their place among the
+  options shown, because options needn't be unique or fit in a `Bundle`. A paged column keeps rows in the tree that
+  aren't on the page, so its tests ask whether a row is displayed, never whether it exists.
 - detekt allows no `CompositionLocal` that isn't private. Pass what a child needs as a parameter, as `adjacent` on
   `RisoDayCell`.
 - Library string resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.

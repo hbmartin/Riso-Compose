@@ -37,6 +37,7 @@ import java.time.LocalTime
 import java.time.YearMonth
 
 private val COMPACT_MONTH_HEIGHT = 200.sp
+private val SEARCH_PICKER_HEIGHT = 340.sp
 
 // Every screenshot renders left to right and right to left, at the default font scale and at twice that.
 @Preview(name = "ltr", showBackground = true, widthDp = 400)
@@ -368,6 +369,32 @@ private fun PagedColumn() = Gallery {
             Text(if (item == 2) "Item 2 has a longer title that wraps onto a second line" else "Item $item")
         }
     }
+}
+
+// The matches for a query with one of them selected, and then a query that matches nothing. The heights follow the
+// text size, so the larger text has room for its rows too.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun SearchPickers() = Gallery {
+    val cities = listOf("Amsterdam", "Berlin", "Bern", "Copenhagen", "Hamburg", "Rotterdam", "Vienna", "Zurich")
+    val listHeight = with(LocalDensity.current) { SEARCH_PICKER_HEIGHT.toDp() }
+    RisoSearchPicker(
+        state = rememberTextFieldState("er"),
+        options = cities.filter { it.contains(other = "er", ignoreCase = true) },
+        selected = "Bern",
+        onSelectionChange = {},
+        label = "City",
+        modifier = Modifier.height(listHeight),
+    ) { it }
+    RisoSearchPicker(
+        state = rememberTextFieldState("Atlantis"),
+        options = emptyList<String>(),
+        selected = "Bern",
+        onSelectionChange = {},
+        label = "City",
+        modifier = Modifier.height(listHeight / 2),
+    ) { it }
 }
 
 // A column of the app's own with the page buttons a scaffold pane shows, and then the same buttons placed by the app
