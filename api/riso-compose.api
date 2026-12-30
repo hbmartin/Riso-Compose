@@ -273,6 +273,10 @@ public final class me/haroldmartin/riso/RisoMarkPosition : java/lang/Enum {
 	public static fun values ()[Lme/haroldmartin/riso/RisoMarkPosition;
 }
 
+public final class me/haroldmartin/riso/RisoPageButtonsKt {
+	public static final fun RisoPageButtons (Lme/haroldmartin/riso/RisoPager;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+}
+
 public final class me/haroldmartin/riso/RisoPageInfo {
 	public static final field $stable I
 	public fun <init> (IIZZ)V
@@ -297,6 +301,7 @@ public final class me/haroldmartin/riso/RisoPageKeysKt {
 
 public final class me/haroldmartin/riso/RisoPageState : me/haroldmartin/riso/RisoPager {
 	public static final field $stable I
+	public fun <init> ()V
 	public fun getHasNext ()Z
 	public fun getHasPrevious ()Z
 	public final fun getPage ()Lme/haroldmartin/riso/RisoPageInfo;
@@ -305,6 +310,7 @@ public final class me/haroldmartin/riso/RisoPageState : me/haroldmartin/riso/Ris
 }
 
 public final class me/haroldmartin/riso/RisoPageStateKt {
+	public static final fun rememberRisoPageState (Landroidx/compose/runtime/Composer;I)Lme/haroldmartin/riso/RisoPageState;
 	public static final fun rememberRisoScaffoldPagingState (Landroidx/compose/runtime/Composer;I)Lme/haroldmartin/riso/RisoScaffoldPagingState;
 }
 
@@ -357,6 +363,10 @@ public final class me/haroldmartin/riso/RisoPagedListState$Companion {
 
 public final class me/haroldmartin/riso/RisoPagedListStateKt {
 	public static final fun rememberRisoPagedListState (ILandroidx/compose/runtime/Composer;II)Lme/haroldmartin/riso/RisoPagedListState;
+}
+
+public final class me/haroldmartin/riso/RisoPagedScrollKt {
+	public static final fun RisoPagedScroll (Landroidx/compose/ui/Modifier;Lme/haroldmartin/riso/RisoPageState;Lme/haroldmartin/riso/RisoPaging;ZLandroidx/compose/foundation/layout/Arrangement$Vertical;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
 public abstract interface class me/haroldmartin/riso/RisoPager {
@@ -587,7 +597,7 @@ public final class me/haroldmartin/riso/RisoUndoBarKt {
 }
 
 public final class me/haroldmartin/riso/ScrollingKt {
-	public static final fun risoVerticalScroll (Landroidx/compose/ui/Modifier;Landroidx/compose/foundation/ScrollState;ZLme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)Landroidx/compose/ui/Modifier;
+	public static final fun risoVerticalScroll (Landroidx/compose/ui/Modifier;Landroidx/compose/foundation/ScrollState;ZLme/haroldmartin/riso/RisoPaging;Lme/haroldmartin/riso/RisoPageState;Landroidx/compose/runtime/Composer;II)Landroidx/compose/ui/Modifier;
 }
 
 public final class me/haroldmartin/riso/SelectionsKt {

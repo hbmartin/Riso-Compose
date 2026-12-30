@@ -11,13 +11,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
 /**
- * Where a scrolling [RisoScaffold] pane is. The numbers can change when the pane's content or size does. Between two
- * page boundaries, as when [RisoPaging.snap] is off, this is the page the top of the pane is in.
+ * Where content that scrolls by pages is: a scrolling [RisoScaffold] pane, a [RisoPagedScroll], or content scrolled
+ * with [Modifier.risoVerticalScroll][risoVerticalScroll]. The numbers can change when the content or its size does.
+ * Between two page boundaries, as when [RisoPaging.snap] is off, this is the page the top of the visible part is in.
  *
  * @property number The current page, starting at one.
  * @property total How many pages the content fills.
- * @property hasPrevious Whether the pane can move toward the start.
- * @property hasNext Whether the pane can move toward the end.
+ * @property hasPrevious Whether the content can move toward the start.
+ * @property hasNext Whether the content can move toward the end.
  */
 @Immutable
 public data class RisoPageInfo(val number: Int, val total: Int, val hasPrevious: Boolean, val hasNext: Boolean)
@@ -33,14 +34,15 @@ public data class RisoPageInfo(val number: Int, val total: Int, val hasPrevious:
 public data class RisoPageTurn(val pane: RisoPane, val previousPage: Int, val currentPage: Int)
 
 /**
- * Observes and controls one scrolling pane of a [RisoScaffold]. Get it from a [RisoScaffoldPagingState]. Calls must run
- * on the UI thread.
+ * Observes and controls one region that scrolls by pages: a pane of a [RisoScaffold], from its
+ * [RisoScaffoldPagingState], or a [RisoPagedScroll] or a [Modifier.risoVerticalScroll][risoVerticalScroll] that you
+ * pass one from [rememberRisoPageState]. Use a separate one for each region. Calls must run on the UI thread.
  */
 @Stable
-public class RisoPageState internal constructor() : RisoPager {
+public class RisoPageState : RisoPager {
     /**
-     * The pane's current page, or `null` while the pane is hidden, not laid out yet, or scrolling itself because the
-     * scaffold's `scrollPanes` is `false`.
+     * The current page, or `null` while the region is hidden or not laid out yet, and for a scaffold pane that scrolls
+     * itself because the scaffold's `scrollPanes` is `false`.
      */
     public var page: RisoPageInfo? by mutableStateOf(null)
         internal set
@@ -62,7 +64,7 @@ public class RisoPageState internal constructor() : RisoPager {
 
     @Suppress("NoCallbacksInFunctions")
     internal fun attach(navigation: (Boolean) -> Unit) {
-        check(navigate == null) { "Use a different RisoScaffoldPagingState for each RisoScaffold." }
+        check(navigate == null) { "A RisoPageState observes one scrolling region. Use a separate one for each." }
         navigate = navigation
     }
 
@@ -94,3 +96,12 @@ public class RisoScaffoldPagingState {
 @Composable
 @Suppress("FunctionNameMaxLength")
 public fun rememberRisoScaffoldPagingState(): RisoScaffoldPagingState = remember { RisoScaffoldPagingState() }
+
+/**
+ * Remembers a [RisoPageState] for a [RisoPagedScroll] or for [Modifier.risoVerticalScroll][risoVerticalScroll]. The
+ * scroll position itself is kept by the scroll.
+ *
+ * @return The remembered state.
+ */
+@Composable
+public fun rememberRisoPageState(): RisoPageState = remember { RisoPageState() }

@@ -24,20 +24,28 @@ import androidx.compose.ui.unit.Constraints
  * further passes on to the enclosing one.
  *
  * Lazy lists don't page: a `LazyColumn` keeps Compose's standard scrolling. This modifier handles paging keys only
- * while focus is inside its subtree and does not expose a [RisoPager] for [RisoPageKeys]. When a screen needs
- * no-focus hardware page buttons—such as a two-pane collection and reader—use [RisoScaffold] with
- * [rememberRisoScaffoldPagingState] or use a [RisoPagedColumn] in each pane with `scrollPanes = false`.
+ * while focus is inside its subtree. Pass a [pageState] to read the page it's on, to turn its pages from your own
+ * controls or from [RisoPageButtons], and to turn them with a device's page buttons through [RisoPageKeys], which
+ * needs no focus. [RisoPagedScroll] does all of that for a plain column.
  *
  * @param state The scroll position, usually from `rememberScrollState()`.
- * @param enabled Whether touch and key scrolling are enabled.
+ * @param enabled Whether touch and key scrolling are enabled. A [pageState] turns pages either way.
  * @param paging How the content moves by pages.
+ * @param pageState Observes the page the content is on and turns its pages, or `null` for neither. Use a separate one
+ * for each scroll.
  */
 @Composable
 public fun Modifier.risoVerticalScroll(
     state: ScrollState,
     enabled: Boolean = true,
     paging: RisoPaging = RisoPaging(),
-): Modifier = pagedVerticalScroll(state = state, paging = paging, enabled = enabled)
+    pageState: RisoPageState? = null,
+): Modifier = if (pageState == null) {
+    pagedVerticalScroll(state = state, paging = paging, enabled = enabled)
+} else {
+    val observed = rememberObservedScroll(scroll = state, paging = paging, state = pageState, onPageTurn = { _, _ -> })
+    forgetKeysWithoutFocus(observed).observedVerticalScroll(observed = observed, paging = paging, enabled = enabled)
+}
 
 // FlowRow leaves out the rows that don't fit a bounded height, so scroll within that height instead. A scroll container
 // can't take an unbounded height, as inside a scrolling pane, so there it gets a finite one it never fills: it is then

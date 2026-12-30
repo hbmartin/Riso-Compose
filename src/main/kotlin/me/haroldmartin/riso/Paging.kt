@@ -273,7 +273,7 @@ private class PageKeysNode(initial: PageKeysElement) :
 internal class PageKeyHandler(
     private val state: ScrollState,
     private val scope: CoroutineScope,
-    private val observation: ScaffoldPageObservation? = null,
+    private val observation: PageObservation? = null,
 ) {
     private val keys = PagingKeys()
 

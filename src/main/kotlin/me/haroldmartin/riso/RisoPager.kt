@@ -3,9 +3,10 @@ package me.haroldmartin.riso
 import androidx.compose.runtime.Stable
 
 /**
- * Content that moves by whole pages: a [RisoPagedColumn] through its [RisoPagedListState], or a [RisoScaffold] pane
- * through its [RisoPageState]. Use it to turn pages from your own controls, and pass it to [RisoPageKeys] to turn them
- * with a device's page buttons.
+ * Content that moves by whole pages: a [RisoPagedColumn] through its [RisoPagedListState], or a [RisoScaffold] pane, a
+ * [RisoPagedScroll] or a [Modifier.risoVerticalScroll][risoVerticalScroll] through its [RisoPageState]. Use it to turn
+ * pages from your own controls, pass it to [RisoPageButtons] for the standard ones, and pass it to [RisoPageKeys] to
+ * turn pages with a device's page buttons.
  */
 @Stable
 public sealed interface RisoPager {
