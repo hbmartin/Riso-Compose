@@ -95,8 +95,10 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
     private var state = StepScroll.None
     private var pan = PanState.None
     private var direction = 0f
-    private var resetJob: Job? = null
     private var panJob: Job? = null
+
+    // Runs while something other than a pan may still be scrolling, also when a pan moves in the meantime.
+    private var resetJob: Job? = null
 
     // One trackpad pan is one scroll, also when it pauses or turns around.
     fun onPan(event: PanEvent) {
@@ -107,8 +109,6 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
             pan = PanState.None
             if (state != StepScroll.None) scheduleReset()
         } else {
-            resetJob?.cancel()
-            resetJob = null
             pan = PanState.Moving
             panJob = scope.launch {
                 withFrameNanos { }
@@ -120,21 +120,23 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
     fun take(consumedY: Float, availableY: Float): Float {
         if (consumedY == 0f && availableY == 0f) return 0f
         val deltaY = if (availableY != 0f) availableY else consumedY
-        // A pan scrolls right after it moves, so while it rests, this is something else. The pan may even be over:
-        // Compose doesn't report its end to a container that is no longer under the cursor.
-        val isNewScroll = when (pan) {
-            PanState.None -> direction * deltaY < 0f
-            PanState.Moving -> false
-            PanState.Resting -> true
-        }
-        if (isNewScroll) clear()
-        if (pan == PanState.None) scheduleReset()
+        if (isNewScroll(deltaY)) clear()
+        if (pan == PanState.None || resetJob != null) scheduleReset()
         if (state == StepScroll.None) begin(consumedY = consumedY, availableY = availableY, deltaY = deltaY)
         return when {
             state == StepScroll.Turned -> availableY
             target.canSwipe(availableY) -> availableY
             else -> 0f
         }
+    }
+
+    // A pan scrolls right after it moves, so while it rests, this is something else: either a new scroll, or one that
+    // was already running when the pan moved. The pan may even be over: Compose doesn't report its end to a container
+    // that is no longer under the cursor.
+    private fun isNewScroll(deltaY: Float): Boolean = when (pan) {
+        PanState.None -> direction * deltaY < 0f
+        PanState.Moving -> false
+        PanState.Resting -> resetJob == null || direction * deltaY < 0f
     }
 
     fun clear() {
@@ -151,7 +153,8 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
         resetJob?.cancel()
         resetJob = scope.launch {
             awaitSettled()
-            clear()
+            // A pan that still goes on keeps the state, so it doesn't turn another page.
+            if (pan == PanState.None) clear() else resetJob = null
         }
     }
 

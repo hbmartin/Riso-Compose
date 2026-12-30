@@ -17,6 +17,9 @@ private const val WHEEL_NOTCH = 0.99f
 // How long a high-resolution wheel can rest before the next fraction starts a new notch.
 private const val WHEEL_PAUSE_MILLIS = 500L
 
+// How many times touch slop a pan can go toward a page before a sideways lean decides where it goes.
+private const val LEAN_SLOPS = 2f
+
 private val PointerEvent.isPanMoving: Boolean
     get() = type == PointerEventType.PanStart || type == PointerEventType.PanMove
 
@@ -70,7 +73,15 @@ private class PanTravel(private val target: SwipeTarget, private val touchSlop: 
     private var isLocked = false
 
     private val isVertical: Boolean get() = abs(travel.y) > abs(travel.x)
-    private val isHorizontal: Boolean get() = abs(travel.x) > abs(travel.y)
+
+    // Just past touch slop toward a page, a pan that leans sideways may still straighten out, so sideways travel has to
+    // lead by touch slop too. Farther on, any lead counts, or a diagonal pan would move nothing.
+    private val isHorizontal: Boolean
+        get() {
+            val lead = abs(travel.x) - abs(travel.y)
+            val isUndecided = abs(travel.y) in touchSlop()..<touchSlop() * LEAN_SLOPS && target.canSwipe(-travel.y)
+            return if (isUndecided) lead >= touchSlop() else lead > 0f
+        }
 
     fun onMove(event: PointerEvent) {
         // Something inside can still take the pan after it turns around, and then this container mustn't turn too. The
