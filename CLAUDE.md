@@ -61,6 +61,9 @@ showcase app. Use the terms in `GLOSSARY.md`.
   set, `onSelectionChange` for the whole set, and `onDateChange` and the like for a named value.
 - A pageable component's state implements `RisoPager`, so `RisoPageKeys` works with it. A list reports the range of
   items it shows, never a page number: numbering pages of uneven rows would mean measuring all of them.
+- `RisoAdaptivePaneLayout` keeps each pane at one place in the tree and changes only its modifier, so it keeps its state
+  and focus between arrangements. Don't move the panes with `movableContentOf`: Compose Runtime crashes when content that
+  moves gains nested movable content while new movable content appears after it (#115), and `RisoTextField` has some.
 - Nothing times out, blinks or spins. A message stays until the caller removes it.
 - Inside an extension function or a function with a receiver, a class property loses to a member of the receiver with
   the same name, without a warning: `length` in `TextFieldBuffer.transformInput()`, or `locale` in an extension of
