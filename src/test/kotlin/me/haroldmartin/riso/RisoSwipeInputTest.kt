@@ -448,6 +448,22 @@ class RisoSwipeInputTest {
         assertEquals(0, state.value)
     }
 
+    // Once a horizontal parent has scrolled with the pan, curving back vertical must not also turn the page.
+    @Test
+    fun aTrackpadPanThatYieldsToAHorizontalParentDoesNotAlsoTurnThePage() {
+        val row = ScrollState(initial = 0)
+        showInsideHorizontalRow(row)
+
+        panByFrame(listOf(Offset(0f, -5f), Offset(-16f, -10f)) + List(6) { Offset(0f, -30f) })
+        assertTrue("horizontal parent must have scrolled: ${row.value}", row.value > 0)
+        assertEquals("must not turn after yielding to the horizontal parent", 0, state.value)
+
+        composeRule.runOnIdle { row.dispatchRawDelta(-row.value.toFloat()) }
+        panByFrame(listOf(Offset(0f, -10f), Offset(-30f, -12f), Offset(-21f, -20f)) + List(6) { Offset(0f, -30f) })
+        assertTrue("horizontal parent must have scrolled: ${row.value}", row.value > 0)
+        assertEquals("must not turn after yielding past lean slop", 0, state.value)
+    }
+
     // A real pan spreads its moves over frames, so a parent that takes one of them keeps the rest.
     private fun panByFrame(moves: List<Offset>) {
         composeRule.mainClock.autoAdvance = false

@@ -41,16 +41,25 @@ internal class NestedTouches(
     fun onPointerEvent(event: PointerEvent) {
         when (event.type) {
             PointerEventType.Scroll -> Unit
-            PointerEventType.PanStart -> startPan()
-            PointerEventType.PanMove -> onPan(PanEvent.Move)
+            PointerEventType.PanStart -> startPan(event)
+            PointerEventType.PanMove -> if (event.hasVerticalPan) onPan(PanEvent.Move)
             PointerEventType.PanEnd -> onPan(PanEvent.End)
             else -> onTouchEvent(event)
         }
     }
 
-    private fun startPan() {
-        if (phase != TouchPhase.Active) reset()
+    fun onPointerEventFinal(event: PointerEvent) {
+        if (phase != TouchPhase.Active || !event.isTouchEvent) return
+        event.changes.forEach { change ->
+            if (change.pressed || change.changedToUpIgnoreConsumed()) trackTravelFinal(change)
+        }
+    }
+
+    private fun startPan(event: PointerEvent) {
+        // Only clear settling touch state; resetting from TouchPhase.None would wipe an animating step scroll.
+        if (phase != TouchPhase.None && phase != TouchPhase.Active) reset()
         onPan(PanEvent.Start)
+        if (event.hasVerticalPan) onPan(PanEvent.Move)
     }
 
     private fun onTouchEvent(event: PointerEvent) {
@@ -58,7 +67,11 @@ internal class NestedTouches(
         if (isActive && phase != TouchPhase.Active) start()
         if (phase != TouchPhase.Active) return
         event.changes.forEach { change ->
-            if (change.pressed || change.changedToUpIgnoreConsumed()) trackTravel(change)
+            if (change.changedToDownIgnoreConsumed()) {
+                travelByPointer[change.id] = FingerTravel()
+            } else if (change.changedToUpIgnoreConsumed() && travelByPointer[change.id]?.isSwipe == true) {
+                hasLifted = true
+            }
         }
         // Compose turns a cancelled touch into a lift that is already consumed.
         if (!isActive) {
@@ -100,12 +113,9 @@ internal class NestedTouches(
         }
     }
 
-    // A finger that only rested, wobbled within slop, or moved sideways can't be the one that swiped.
-    private fun trackTravel(change: PointerInputChange) {
-        if (change.changedToDownIgnoreConsumed()) {
-            travelByPointer[change.id] = FingerTravel()
-            return
-        }
+    // Runs in the Final pass so consumption by a nested list or row is visible on the exact move that locked it.
+    private fun trackTravelFinal(change: PointerInputChange) {
+        if (change.changedToDownIgnoreConsumed()) return
         val travel = travelByPointer.getOrPut(change.id) { FingerTravel() }
         travel.move(change = change, touchSlop = touchSlop())
         if (change.changedToUpIgnoreConsumed()) {
@@ -115,40 +125,66 @@ internal class NestedTouches(
     }
 }
 
-// The area a finger covered. Adding up its moves instead would turn the noise of a resting finger into travel, and
-// comparing only where it set off and lifted would lose a swipe that turned around. Once a row has the finger, it keeps
-// it, so what the finger does after that is no swipe. A list ignores sideways travel, so that alone decides nothing.
+private val PointerEvent.isTouchEvent: Boolean
+    get() = when (type) {
+        PointerEventType.Scroll,
+        PointerEventType.PanStart,
+        PointerEventType.PanMove,
+        PointerEventType.PanEnd,
+        -> false
+
+        else -> true
+    }
+
+private val PointerEvent.hasVerticalPan: Boolean
+    get() = changes.any { it.totalPan().y != 0f }
+
+// Follows whether a scrollable inside the container claimed the finger and which axis crossed touch slop when it did.
+// A vertical list ignores sideways travel and a horizontal row ignores vertical travel, so unconsumed moves decide
+// nothing on their own.
 @Suppress("AvoidVarsExceptWithDelegate")
 private class FingerTravel {
     private var position = Offset.Zero
     private val covered = MutableRect(left = 0f, top = 0f, right = 0f, bottom = 0f)
-    private var lastMove: PointerInputChange? = null
     private var owner = FingerOwner.None
 
     var isSwipe = false
         private set
 
     fun move(change: PointerInputChange, touchSlop: Float) {
-        if (owner == FingerOwner.None && lastMove?.isConsumed == true) owner = findOwner(touchSlop)
-        lastMove = change
-        if (isSwipe || owner == FingerOwner.Row) return
-        position += change.positionChangeIgnoreConsumed()
+        if (isSwipe || owner == FingerOwner.Horizontal) return
+        val delta = change.positionChangeIgnoreConsumed()
+        val previous = position
+        position += delta
         covered.left = minOf(a = covered.left, b = position.x)
         covered.top = minOf(a = covered.top, b = position.y)
         covered.right = maxOf(a = covered.right, b = position.x)
         covered.bottom = maxOf(a = covered.bottom, b = position.y)
-        isSwipe = covered.height >= touchSlop && covered.height > covered.width
+        if (owner == FingerOwner.None && change.isConsumed) {
+            owner = findOwner(previous = previous, delta = delta, touchSlop = touchSlop)
+        }
+        isSwipe = when (owner) {
+            FingerOwner.Vertical -> true
+            FingerOwner.Ambiguous -> covered.height >= touchSlop && covered.height > covered.width
+            FingerOwner.None, FingerOwner.Horizontal -> false
+        }
     }
 
-    // This runs before the content sees a move, so whether something took it only shows at the next one. A list takes a
-    // finger once it moved past touch slop up or down, so without that it was a row.
-    private fun findOwner(touchSlop: Float): FingerOwner {
-        val isRow = abs(position.x) >= touchSlop && abs(position.y) < touchSlop
-        return if (isRow) FingerOwner.Row else FingerOwner.Other
+    private fun findOwner(previous: Offset, delta: Offset, touchSlop: Float): FingerOwner {
+        val isCrossingX = abs(previous.x) < touchSlop && abs(position.x) >= touchSlop
+        val isCrossingY = abs(previous.y) < touchSlop && abs(position.y) >= touchSlop
+        return when {
+            isCrossingY && !isCrossingX -> FingerOwner.Vertical
+            isCrossingX && !isCrossingY -> FingerOwner.Horizontal
+            isCrossingX && isCrossingY -> FingerOwner.Ambiguous
+            abs(delta.y) > abs(delta.x) -> FingerOwner.Vertical
+            abs(delta.x) > abs(delta.y) -> FingerOwner.Horizontal
+            else -> FingerOwner.None
+        }
     }
 }
 
-private enum class FingerOwner { None, Row, Other }
+private enum class FingerOwner { None, Vertical, Horizontal, Ambiguous }
 
 internal enum class PanEvent { Start, Move, End }
 
