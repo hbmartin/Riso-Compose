@@ -159,9 +159,14 @@ A day's content that is taller than its share of the month is cut off at the cel
   `stackedPaneBreakpoint = Dp.Infinity` in `RisoLayoutTokens`.
 - `RisoScaffold` chooses its arrangement from all the room it has, before its bars take theirs, so a bar that appears
   can't change the arrangement. Its bars and docked action are as wide as its panes in every arrangement.
-- Recompile everything that uses Riso. `RisoLayoutTokens` has two new properties, and `RisoAdaptivePaneLayout`,
-  `RisoScaffold`, `RisoPickerDialog`, `RisoDatePicker`, `RisoListItem` and `Modifier.risoVerticalScroll` have new
-  parameters, all with defaults. Pass arguments by name, because some of the new parameters come before existing ones.
+- A vertical swipe on anything that takes `paging`, such as a scaffold's pane, now keeps the page still and turns one
+  page when the finger lifts, as `RisoPagedColumn` already did. The content followed the finger before. Pass
+  `RisoPaging(swipeMode = RisoPageSwipeMode.FollowFinger)` to keep that, which a top bar that collapses as the content
+  scrolls needs.
+- Recompile everything that uses Riso. `RisoLayoutTokens` has two new properties and `RisoPaging` has one, and
+  `RisoAdaptivePaneLayout`, `RisoScaffold`, `RisoPickerDialog`, `RisoDatePicker`, `RisoListItem` and
+  `Modifier.risoVerticalScroll` have new parameters, all with defaults. Pass arguments by name, because some of the new
+  parameters come before existing ones.
 - Riso now brings in `androidx.activity:activity-compose` 1.13.1, for the picker's Back button.
 
 ### Upgrading from 0.4.0
