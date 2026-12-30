@@ -25,6 +25,9 @@ internal class ControlledText(initial: String) {
     // The last text the caller knows of: the one it passed, or the one it was told about.
     private var told = initial
 
+    // What brought the text the caller was last told about, until it has answered.
+    private var asked = Source.None
+
     // Changed to have composition look again, when nothing else it reads has changed.
     private var looks by mutableIntStateOf(0)
 
@@ -34,6 +37,7 @@ internal class ControlledText(initial: String) {
         val proposed = asCharSequence().toString()
         if (proposed != told) {
             told = proposed
+            asked = Source.Edit
             onValueChange(proposed)
         }
     }
@@ -48,6 +52,8 @@ internal class ControlledText(initial: String) {
     // Run after each composition, with the text the caller passed to it.
     fun reconcile(value: String) {
         val shown = field.text.toString()
+        val answered = asked
+        asked = Source.None
         when {
             shown == value -> {
                 told = value
@@ -57,23 +63,64 @@ internal class ControlledText(initial: String) {
             // which changes nothing that composition reads.
             shown != told -> {
                 told = shown
+                asked = Source.History
                 onValueChange(shown)
                 looks++
             }
 
             else -> {
                 told = value
-                field.edit {
-                    val kept = selection
-                    replace(start = 0, end = length, text = value)
-                    selection = TextRange(
-                        start = kept.start.coerceAtMost(maximumValue = length),
-                        end = kept.end.coerceAtMost(maximumValue = length),
-                    )
-                }
+                answer(source = answered, value = value)
             }
         }
     }
+
+    // Shows the caller's text in place of the one it was told about and didn't take.
+    private fun answer(source: Source, value: String) {
+        when (source) {
+            Source.Edit -> {
+                replaceEdit(value = value)
+            }
+
+            // The step back to a text the caller no longer takes would bring that text up again, so the steps go.
+            Source.History -> {
+                write(value = value, kept = field.selection)
+                field.undoState.clearHistory()
+            }
+
+            // The caller changed its text by itself, which is a step of its own to undo.
+            Source.None -> {
+                write(value = value, kept = field.selection)
+            }
+        }
+    }
+
+    // Takes the user's edit out of the undo history before the caller's text goes in, so the history holds only texts
+    // the caller took. With the edit left in, undo would stop at the text the caller changed, the caller would
+    // change it again as a new step, and no undo would ever get past it. Typing joins one step, so taking the step
+    // out can take earlier typing with it: writing the caller's whole text puts that back. A refused edit that was a
+    // step of its own needs no writing, and stays behind as a redo for the caller to refuse again.
+    private fun replaceEdit(value: String) {
+        val kept = field.selection
+        val history = field.undoState
+        val hasStep = history.canUndo
+        if (hasStep) history.undo()
+        if (field.text.toString() != value) write(value = value, kept = kept)
+        // The edit left no step to take out, so writing made one that leads back to the user's text.
+        if (!hasStep) history.clearHistory()
+    }
+
+    private fun write(value: String, kept: TextRange) {
+        field.edit {
+            replace(start = 0, end = length, text = value)
+            selection = TextRange(
+                start = kept.start.coerceAtMost(maximumValue = length),
+                end = kept.end.coerceAtMost(maximumValue = length),
+            )
+        }
+    }
+
+    private enum class Source { None, Edit, History }
 }
 
 // The state for a field that shows [value]. It brings its caller's composition back after every edit, to compare the

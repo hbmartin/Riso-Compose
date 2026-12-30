@@ -83,8 +83,10 @@ showcase app. Use the terms in `GLOSSARY.md`.
 - Public state belongs to callers. Components take a value and a change callback; only presentational UI state
   (`RisoExpandableSection`, `RisoSelectField`, and `RisoDatePicker`'s convenience overloads) keeps its own state.
   `RisoTextField`'s `String` overload keeps a `TextFieldState` only to leave the keyboard's composing text alone, and
-  puts the caller's value back after every composition (`ControlledText.kt`). Robolectric types a letter for Ctrl+Z,
-  so its test undoes through `TextFieldState.undoState`.
+  puts the caller's value back after every composition (`ControlledText.kt`). A programmatic edit is an undo step of
+  its own, so an edit the caller rewrites comes out of the undo history before the caller's text goes in: left in,
+  undo stops at the rewritten text for good. Robolectric types a letter for Ctrl+Z, so its test undoes through
+  `TextFieldState.undoState`.
 - A control that must not change size with its state measures both looks: `RisoToggleButton` composes its label once
   for each and draws one, and `RisoSegmentedControl` measures its labels in bold.
 - Interactive components use the internal `risoClickable` (no ripple; a static focus ring drawn inside the bounds), keep
@@ -113,5 +115,6 @@ showcase app. Use the terms in `GLOSSARY.md`.
   each pane. Only the Back button, the title and the buttons can receive unbounded height. Keep placement in
   `PickerLayout.kt` in start-relative pixels. Use `placeRelative` once. Use `RisoDialog` for a custom title, footer or
   layout. With `onBack`, the system's Back goes to it through a `BackHandler` on the dialog window's own dispatcher.
+  Escape needs the dialog's key listener: Compose's dialog answers Escape by asking for dismissal, past the dispatcher.
 - Library string resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.

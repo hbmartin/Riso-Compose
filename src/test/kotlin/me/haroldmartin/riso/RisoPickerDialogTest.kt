@@ -3,8 +3,11 @@ package me.haroldmartin.riso
 import android.app.Dialog
 import android.content.pm.ApplicationInfo
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Window
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -30,6 +33,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -318,17 +325,82 @@ class RisoPickerDialogTest {
             assertEquals("the button", 1, backs)
             (window.callback as Dialog).onBackPressed()
             assertEquals("the system's Back", 2, backs)
+            window.pressEscape()
+            assertEquals("Escape", 3, backs)
             assertEquals(0, dismissals)
             window.tap(x = OUTSIDE_TAP, y = OUTSIDE_TAP)
             assertEquals("outside tap", 1, dismissals)
             hasBack.value = false
         }
-        // Without it the button goes, and Back dismisses again.
+        // Without it the button goes, and Back and Escape dismiss again.
         composeRule.onNodeWithContentDescription("Back").assertDoesNotExist()
         composeRule.runOnIdle {
             (window.callback as Dialog).onBackPressed()
-            assertEquals(2, backs)
-            assertEquals(2, dismissals)
+            window.pressEscape()
+            assertEquals(3, backs)
+            assertEquals(3, dismissals)
+        }
+    }
+
+    @Test
+    fun escapeStaysWithContentThatHandlesIt() {
+        var backs = 0
+        var dismissals = 0
+        val handled = mutableListOf<KeyEventType>()
+        lateinit var window: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = { dismissals++ },
+                    title = "Time zone",
+                    primaryPane = {
+                        window = (LocalView.current.parent as DialogWindowProvider).window
+                        Box(
+                            Modifier
+                                .testTag("menu")
+                                .size(48.dp)
+                                .onKeyEvent { event ->
+                                    val isEscape = event.key == Key.Escape
+                                    if (isEscape) handled += event.type
+                                    isEscape
+                                }.focusable(),
+                        )
+                    },
+                    onBack = { backs++ },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("menu").requestFocus()
+
+        composeRule.runOnIdle {
+            window.pressEscape()
+            assertEquals(listOf(KeyEventType.KeyDown, KeyEventType.KeyUp), handled)
+            assertEquals(0, backs)
+            assertEquals(0, dismissals)
+        }
+    }
+
+    // Content that takes only the press must not have the release go back: the press never began in the dialog.
+    @Test
+    fun escapeReleaseAloneDoesNotGoBack() {
+        var backs = 0
+        lateinit var window: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Time zone",
+                    primaryPane = { window = (LocalView.current.parent as DialogWindowProvider).window },
+                    onBack = { backs++ },
+                )
+            }
+        }
+
+        composeRule.runOnIdle {
+            window.sendEscape(action = KeyEvent.ACTION_UP)
+            assertEquals(0, backs)
+            window.pressEscape()
+            assertEquals(1, backs)
         }
     }
 
@@ -851,6 +923,17 @@ class RisoPickerDialogTest {
             callback.dispatchTouchEvent(event)
             event.recycle()
         }
+    }
+
+    // Sends a whole press of Escape through the dialog, as the platform delivers it from a keyboard.
+    private fun Window.pressEscape() {
+        sendEscape(action = KeyEvent.ACTION_DOWN)
+        sendEscape(action = KeyEvent.ACTION_UP)
+    }
+
+    private fun Window.sendEscape(action: Int) {
+        val time = SystemClock.uptimeMillis()
+        callback.dispatchKeyEvent(KeyEvent(time, time, action, KeyEvent.KEYCODE_ESCAPE, 0))
     }
 
     private companion object {

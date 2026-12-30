@@ -1,6 +1,9 @@
 package me.haroldmartin.riso
 
+import android.content.DialogInterface
+import android.view.KeyEvent
 import android.view.ViewGroup
+import android.view.Window
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
@@ -12,6 +15,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
@@ -23,6 +28,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import kotlin.math.roundToInt
+import android.app.Dialog as PlatformDialog
 
 /**
  * A bounded, opaque dialog with a strong outline. Its width follows [RisoLayoutTokens.dialogWidthFraction] and
@@ -71,14 +77,18 @@ internal fun RisoDialogWindow(
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        // Compose's dialog counts Escape as Back, so with a Back of its own neither of them asks for dismissal.
+        properties = DialogProperties(dismissOnBackPress = onBack == null, usePlatformDefaultWidth = false),
     ) {
-        if (onBack != null) DialogBackHandler(onBack = onBack)
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        if (onBack != null) {
+            DialogBackHandler(onBack = onBack)
+            DialogEscapeHandler(window = window, onBack = onBack)
+        }
         // Compose's Dialog has no property for the window's animation or height, so set them as soon as the window
         // attaches, before it's measured. A window that wraps its content is measured again at the content's height,
         // so the height fraction would cut the content off, and it moves whenever the content changes height, which
         // Android animates. One that fills the height does neither, and Dialog centers the surface in it.
-        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         DisposableEffect(window) {
             window?.setWindowAnimations(0)
             window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -120,6 +130,36 @@ internal fun RisoDialogWindow(
 private fun DialogBackHandler(onBack: () -> Unit) {
     val owner = LocalView.current.findViewTreeOnBackPressedDispatcherOwner() ?: return
     CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides owner) { BackHandler(onBack = onBack) }
+}
+
+// Escape doesn't go through the dispatcher that Back does: Compose's dialog answers it by itself, and where the
+// system's Back arrives as a callback the platform's dialog leaves it alone. So the dialog's key listener takes it.
+// The window's callback is the dialog itself, as it is for every android.app.Dialog.
+@Composable
+private fun DialogEscapeHandler(window: Window?, onBack: () -> Unit) {
+    val currentOnBack by rememberUpdatedState(newValue = onBack)
+    DisposableEffect(window) {
+        val dialog = window?.callback as? PlatformDialog
+        dialog?.setOnKeyListener(EscapeToBack(window = window) { currentOnBack() })
+        onDispose { dialog?.setOnKeyListener(null) }
+    }
+}
+
+// Sends Escape where Back goes, when the dialog's content leaves the key alone. The listener hears a key before the
+// content does, so it hands Escape to the content first. It goes back when the key comes up, as the platform does,
+// and only for a press that began here and that the content left alone too.
+@Suppress("AvoidVarsExceptWithDelegate")
+private class EscapeToBack(private val window: Window, private val onBack: () -> Unit) : DialogInterface.OnKeyListener {
+    private var isPressed = false
+
+    override fun onKey(dialog: DialogInterface, keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_ESCAPE) return false
+        val isLeftAlone = !window.superDispatchKeyEvent(event)
+        val isBack = isLeftAlone && isPressed && event.action == KeyEvent.ACTION_UP && !event.isCanceled
+        isPressed = isLeftAlone && event.action == KeyEvent.ACTION_DOWN
+        if (isBack) onBack()
+        return true
+    }
 }
 
 // Sizes to a fraction of the incoming bounds, capping the width at maxWidth. The fraction applies to the window, not

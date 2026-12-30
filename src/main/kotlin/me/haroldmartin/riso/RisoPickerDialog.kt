@@ -63,9 +63,9 @@ import androidx.compose.ui.unit.max
  * @param maxContentWidth The widest the panes get together, centered in the dialog. When unspecified, a pane with the
  * full width to itself, which is a single pane or either stacked pane, stops at [RisoLayoutTokens.singlePaneMaxWidth].
  * Pass [Dp.Infinity] for panes as wide as the dialog. The dialog's own width doesn't change.
- * @param onBack Called by a Back button before the title and by the system's Back, for a picker that was opened from
- * another one: show the other one again. Without it there is no button, and the system's Back calls
- * [onDismissRequest], as a tap outside the surface always does.
+ * @param onBack Called by a Back button before the title, by the system's Back and by the Escape key, for a picker
+ * that was opened from another one: show the other one again. Without it there is no button, and the system's Back
+ * and Escape call [onDismissRequest], as a tap outside the surface always does.
  * @throws IllegalArgumentException If [minimumPaneHeight] is negative or infinite, [primaryPaneFraction] isn't more
  * than 0 and less than 1, or [maxContentWidth] isn't more than zero.
  */
