@@ -25,12 +25,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.android.tools.screenshot.PreviewTest
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
+
+private val COMPACT_MONTH_HEIGHT = 200.sp
+private val SEARCH_PICKER_HEIGHT = 340.sp
 
 // Every screenshot renders left to right and right to left, at the default font scale and at twice that.
 @Preview(name = "ltr", showBackground = true, widthDp = 400)
@@ -158,6 +165,39 @@ private fun TextFieldSlots() = Gallery {
     RisoSecureTextField(state = rememberTextFieldState("hunter2"), label = "Password")
 }
 
+// Entries above the field with a suggestion below, then a name the app refused, then a disabled field.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun ChipFields() = Gallery {
+    RisoChipField(
+        entries = listOf("Ana", "Ben", "Chidi Anagonye"),
+        onAdd = {},
+        onRemove = {},
+        state = rememberTextFieldState("Da"),
+        label = "Guests",
+        suggestions = listOf("Dana", "Dario"),
+    ) { it }
+    RisoChipField(
+        entries = listOf("Ana"),
+        onAdd = {},
+        onRemove = {},
+        state = rememberTextFieldState("Ana"),
+        label = "Guests",
+        isError = true,
+        supportingText = "Already invited",
+    ) { it }
+    RisoChipField(
+        entries = listOf("Ana", "Ben"),
+        onAdd = {},
+        onRemove = {},
+        state = rememberTextFieldState(),
+        label = "Guests",
+        enabled = false,
+        placeholder = "A name",
+    ) { it }
+}
+
 @PreviewTest
 @RisoPreviews
 @Composable
@@ -272,6 +312,34 @@ private fun DatePicker() = Gallery {
 @PreviewTest
 @RisoPreviews
 @Composable
+private fun MonthGrid() = Gallery {
+    val month = YearMonth.of(2026, 9)
+    val notes = mapOf(3 to "Rent", 10 to "Dentist", 11 to "Gym", 24 to "Library", 29 to "Gym")
+    RisoMonthGrid(month = month, showWeekNumbers = true, showAdjacentDays = true) { day ->
+        val isInMonth = YearMonth.from(day) == month
+        RisoDayCell(
+            date = day,
+            onClick = {},
+            selected = isInMonth && day.dayOfMonth == 10,
+            today = isInMonth && day.dayOfMonth == 24,
+            enabled = !isInMonth || day.dayOfMonth != 7,
+            adjacent = !isInMonth,
+        ) {
+            notes[day.dayOfMonth]?.takeIf { isInMonth }?.let { note ->
+                Text(text = note, softWrap = false, maxLines = 1, style = RisoTheme.typography.supporting)
+            }
+        }
+    }
+    // A fixed height, shared by the weeks. It grows with the text, which a fixed height in dp wouldn't.
+    val height = with(LocalDensity.current) { COMPACT_MONTH_HEIGHT.toDp() }
+    RisoMonthGrid(month = month, modifier = Modifier.height(height), firstDayOfWeek = DayOfWeek.MONDAY) { day ->
+        RisoDayCell(date = day, today = day.dayOfMonth == 24)
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
 private fun TimePickers() = Gallery {
     RisoTimePicker(time = LocalTime.of(14, 35), onTimeChange = {}, is24Hour = false)
     RisoTimePicker(time = LocalTime.of(14, 32), onTimeChange = {}, is24Hour = true)
@@ -301,6 +369,32 @@ private fun PagedColumn() = Gallery {
             Text(if (item == 2) "Item 2 has a longer title that wraps onto a second line" else "Item $item")
         }
     }
+}
+
+// The matches for a query with one of them selected, and then a query that matches nothing. The heights follow the
+// text size, so the larger text has room for its rows too.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun SearchPickers() = Gallery {
+    val cities = listOf("Amsterdam", "Berlin", "Bern", "Copenhagen", "Hamburg", "Rotterdam", "Vienna", "Zurich")
+    val listHeight = with(LocalDensity.current) { SEARCH_PICKER_HEIGHT.toDp() }
+    RisoSearchPicker(
+        state = rememberTextFieldState("er"),
+        options = cities.filter { it.contains(other = "er", ignoreCase = true) },
+        selected = "Bern",
+        onSelectionChange = {},
+        label = "City",
+        modifier = Modifier.height(listHeight),
+    ) { it }
+    RisoSearchPicker(
+        state = rememberTextFieldState("Atlantis"),
+        options = emptyList<String>(),
+        selected = "Bern",
+        onSelectionChange = {},
+        label = "City",
+        modifier = Modifier.height(listHeight / 2),
+    ) { it }
 }
 
 // A column of the app's own with the page buttons a scaffold pane shows, and then the same buttons placed by the app
@@ -422,6 +516,31 @@ private fun ActionRows() = Gallery {
     RisoActionRow(onClick = {}) { Text("Pattern: Glider") }
     RisoActionRow(onClick = {}, markPosition = RisoMarkPosition.End) { Text("Rule: B3/S23") }
     RisoActionRow(onClick = {}, enabled = false) { Text("Calendars") }
+}
+
+// A value that fits beside its name and one that doesn't, then a list whose second item is the selected one.
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Rows() = Gallery {
+    RisoSectionHeading(text = "Calendar")
+    RisoValueRow(label = "Week starts on", value = "Monday", onClick = {})
+    RisoValueRow(
+        label = "Length of a new event without an end time",
+        value = "One hour and thirty minutes",
+        onClick = {},
+    )
+    RisoValueRow(label = "Time zone", value = "Berlin", onClick = {}, markPosition = RisoMarkPosition.End)
+    RisoValueRow(label = "Account", value = "Signed out", onClick = {}, enabled = false)
+    RisoSectionHeading(text = "Notebooks")
+    RisoListItem(title = { Text("Groceries") }, onClick = {}, supporting = { Text("12 notes") })
+    RisoListItem(title = { Text("Work") }, onClick = {}, selected = true, supporting = { Text("48 notes") })
+    RisoListItem(
+        title = { Text("Travel") },
+        onClick = {},
+        selected = true,
+        leading = { RisoCheckbox(checked = false, onCheckedChange = {}) },
+    )
 }
 
 @PreviewTest

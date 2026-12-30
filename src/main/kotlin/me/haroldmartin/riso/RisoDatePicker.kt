@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -23,7 +24,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -32,15 +32,13 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
-private const val DAYS_IN_WEEK = 7
-private const val WEEKS_SHOWN = 6
-
 /**
  * A month of days, one tap each, with buttons for the months before and after. Every month takes the same height, so
  * nothing around the calendar moves when the month changes, and only the calendar redraws.
  *
  * The chosen day is filled and today is outlined. The first day of the week, the names and the numerals follow the
- * device's language and region. Accessibility services hear each day's full date.
+ * device's language and region. Accessibility services hear each day's full date. For a month that shows more than
+ * its days' numbers, build on [RisoMonthGrid] and [RisoDayCell], as this does.
  *
  * To ask for a date, put it in a [RisoPickerDialog]. Keep a draft of the date in the caller and take it over when the
  * user confirms, so that canceling changes nothing. In less height than it needs, it scrolls. See `TodosExample.kt` in
@@ -67,6 +65,7 @@ private const val WEEKS_SHOWN = 6
  * previous month button stops at its month.
  * @param maxDate The last day that can be chosen, or `null` for no limit. Later days are struck through, and the next
  * month button stops at its month.
+ * @param firstDayOfWeek The day each week starts on, or `null` for the one the device's region uses.
  * @param paging How the calendar moves by pages when it's taller than the height it's given.
  */
 @Composable
@@ -80,11 +79,10 @@ public fun RisoDatePicker(
     today: LocalDate = LocalDate.now(),
     minDate: LocalDate? = null,
     maxDate: LocalDate? = null,
+    firstDayOfWeek: DayOfWeek? = null,
     paging: RisoPaging = RisoPaging(),
 ) {
     val text = rememberCalendarText()
-    val days = monthGrid(month = month, firstDayOfWeek = text.firstDayOfWeek)
-    val todayDescription = stringResource(R.string.riso_today_named, text.date(today))
     Column(modifier = modifier.scrollWithinBoundedHeight(state = rememberScrollState(), paging = paging)) {
         MonthHeader(
             month = month,
@@ -93,23 +91,15 @@ public fun RisoDatePicker(
             hasNext = maxDate == null || month < YearMonth.from(maxDate),
             text = text,
         )
-        WeekHeader(text)
-        ChoiceGrid(
-            choices = days.map { day ->
-                day?.let {
-                    GridChoice(
-                        key = day,
-                        text = text.number(day.dayOfMonth),
-                        description = if (day == today) todayDescription else text.date(day),
-                        isSelected = day == date,
-                        isMarked = day == today,
-                        isEnabled = (minDate == null || day >= minDate) && (maxDate == null || day <= maxDate),
-                    )
-                }
-            },
-            columns = DAYS_IN_WEEK,
-            onClick = { index -> days.getOrNull(index)?.let(onDateChange) },
-        )
+        RisoMonthGrid(month = month, modifier = Modifier.selectableGroup(), firstDayOfWeek = firstDayOfWeek) { day ->
+            RisoDayCell(
+                date = day,
+                onClick = { onDateChange(day) },
+                selected = day == date,
+                today = day == today,
+                enabled = (minDate == null || day >= minDate) && (maxDate == null || day <= maxDate),
+            )
+        }
     }
 }
 
@@ -125,6 +115,7 @@ public fun RisoDatePicker(
  * previous month button stops at its month.
  * @param maxDate The last day that can be chosen, or `null` for no limit. Later days are struck through, and the next
  * month button stops at its month.
+ * @param firstDayOfWeek The day each week starts on, or `null` for the one the device's region uses.
  * @param paging How the calendar moves by pages when it's taller than the height it's given.
  */
 @Composable
@@ -136,6 +127,7 @@ public fun RisoDatePicker(
     today: LocalDate = LocalDate.now(),
     minDate: LocalDate? = null,
     maxDate: LocalDate? = null,
+    firstDayOfWeek: DayOfWeek? = null,
     paging: RisoPaging = RisoPaging(),
 ) {
     var month by rememberSaveable(date) { mutableStateOf(YearMonth.from(date ?: today)) }
@@ -148,17 +140,9 @@ public fun RisoDatePicker(
         today = today,
         minDate = minDate,
         maxDate = maxDate,
+        firstDayOfWeek = firstDayOfWeek,
         paging = paging,
     )
-}
-
-// The days of a month in rows of a week. The places before the first day and after the last are empty.
-internal fun monthGrid(month: YearMonth, firstDayOfWeek: DayOfWeek): List<LocalDate?> {
-    val emptyDays = (month.atDay(1).dayOfWeek.value - firstDayOfWeek.value).mod(DAYS_IN_WEEK)
-    return List(WEEKS_SHOWN * DAYS_IN_WEEK) { index ->
-        val day = index - emptyDays + 1
-        if (month.isValidDay(day)) month.atDay(day) else null
-    }
 }
 
 @Composable
@@ -224,22 +208,4 @@ private fun MonthTitle(title: String, modifier: Modifier = Modifier) {
         textAlign = TextAlign.Center,
         style = RisoTheme.typography.label,
     )
-}
-
-@Composable
-private fun WeekHeader(text: CalendarText) {
-    Row {
-        repeat(DAYS_IN_WEEK) { index ->
-            val day = text.firstDayOfWeek + index.toLong()
-            val name = text.fullDay(day)
-            Text(
-                text = text.narrowDay(day),
-                modifier = Modifier.weight(1f).semantics { contentDescription = name },
-                textAlign = TextAlign.Center,
-                softWrap = false,
-                maxLines = 1,
-                style = RisoTheme.typography.supporting,
-            )
-        }
-    }
 }

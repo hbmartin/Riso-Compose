@@ -25,9 +25,13 @@
     <string name="riso_previous_month">Vorheriger Monat</string>
     <string name="riso_next_month">Nächster Monat</string>
     <string name="riso_today_named">%1$s, heute</string>
+    <string name="riso_week_named">Woche %1$s</string>
     <string name="riso_hour">Stunde</string>
     <string name="riso_minute">Minute</string>
     <string name="riso_hour_named">Stunde %1$s</string>
     <string name="riso_minute_named">Minute %1$s</string>
     <string name="riso_clear_search">Suche löschen</string>
+    <string name="riso_remove_named">%1$s entfernen</string>
+    <string name="riso_add_named">%1$s hinzufügen</string>
+    <string name="riso_no_matches">Keine Treffer</string>
 </resources>

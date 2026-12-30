@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -68,6 +69,7 @@ class ShowcaseTest {
             Demo.FloatingActionButton to "Notes added: 0",
             Demo.Link to "Show details",
             Demo.ActionRow to "Choose a row",
+            Demo.ValueRow to "Week starts on",
             Demo.Checkbox to "Include notes",
             Demo.CheckboxRow to "Include page numbers",
             Demo.Switch to "Sync notes",
@@ -80,15 +82,19 @@ class ShowcaseTest {
             Demo.OptionGroup to "Print size",
             Demo.SegmentedControl to "Show todos",
             Demo.SelectField to "Choose a notebook",
+            Demo.SearchPicker to "Time zone: Europe/Berlin",
             Demo.SecureTextField to "Password",
             Demo.PinField to "Enter 4 digits",
             Demo.DatePicker to "No date chosen",
             Demo.TimePicker to "Reminder at 09:30",
+            Demo.MonthGrid to "Chosen: 2026-12-10",
             Demo.TextField to "Notebook title",
             Demo.SearchField to "No search submitted",
+            Demo.ChipField to "Guests invited: 2",
             Demo.Stepper to "Copies",
             Demo.ColorChooser to "Choose a color",
             Demo.ListItem to "Choose a row",
+            Demo.SectionHeading to "Notebooks",
             Demo.PagedColumn to "Go to 4000",
             Demo.PageKeys to "Turn pages with the page buttons",
             Demo.PagedScroll to "Paragraph 1 of a chapter",
@@ -261,6 +267,20 @@ class ShowcaseTest {
         requiredField.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
         requiredField.performTextInput("Field notes")
         requiredField.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+    }
+
+    @Test
+    fun chipFieldDemoForgetsARefusedNameWhenItsGuestIsRemoved() {
+        composeRule.onNodeWithText("RisoChipField").performScrollTo().performClick()
+        val field = composeRule.onNode(hasSetTextAction())
+        field.performTextInput("Ana")
+        field.performImeAction()
+        field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+
+        composeRule.onNodeWithContentDescription("Remove Ana").performScrollTo().performClick()
+
+        field.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        composeRule.onNodeWithText("Guests invited: 1").assertExists()
     }
 
     @Test

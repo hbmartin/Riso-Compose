@@ -84,6 +84,71 @@ two-pane collection and reader with `RisoSearchField`, `RisoSegmentedControl`, `
 `RisoConfirmationDialog`, `RisoUndoBar`, `RisoBanner`, and single-owner hardware page-key routing. The showcase app
 runs both examples, and its tests check them.
 
+### A screen that fills the window
+
+A scaffold scrolls its panes and keeps a pane that has the whole width from growing wider than
+`RisoLayoutTokens.singlePaneMaxWidth`, which suits a list or a form. A calendar, a board or a map wants all of the
+window instead. Three arguments give it that:
+
+```kotlin
+@Composable
+fun MonthScreen(month: YearMonth, day: LocalDate, events: List<Event>, onDayChange: (LocalDate) -> Unit) {
+    RisoTheme {
+        RisoScaffold(
+            primaryPane = {
+                // With a height to fill, the six weeks share it.
+                RisoMonthGrid(month = month, modifier = Modifier.fillMaxSize(), showWeekNumbers = true) { date ->
+                    RisoDayCell(date = date, onClick = { onDayChange(date) }, selected = date == day) {
+                        events.filter { it.date == date }.forEach { Text(it.title, maxLines = 1) }
+                    }
+                }
+            },
+            secondaryPane = {
+                // The day's events turn their own pages, with page buttons below them.
+                RisoPagedScroll(modifier = Modifier.fillMaxSize()) {
+                    RisoSectionHeading(text = "Events")
+                    events.filter { it.date == day }.forEach { event ->
+                        RisoListItem(title = { Text(event.title) }, supporting = { Text(event.time) })
+                    }
+                }
+            },
+            // 1. Each pane gets a height to fill, instead of scrolling as a whole.
+            scrollPanes = false,
+            // 2. The month takes three fifths of the window: of its width beside the events, or of its height
+            //    above them.
+            primaryPaneFraction = 0.6f,
+            // 3. No limit on the width.
+            maxContentWidth = Dp.Infinity,
+            topBar = { RisoTopBar(title = "Calendar") },
+        )
+    }
+}
+```
+
+`RisoLayoutMode.Auto` puts the panes side by side in a wide window, stacks them in a tall one and shows one of them in
+a small one, where `activePane` says which. Pass `layoutMode = RisoLayoutMode.Stacked` to keep both on a small screen
+too, the month above the events.
+
+With `scrollPanes = false`, anything that scrolls or shares out a height works in a pane, because the pane's height is
+bounded. For more than two regions, or regions that aren't panes, lay out a `Column` or a `Row` of your own in one
+pane and give each region a `weight`: a `RisoMonthGrid`, a `RisoPagedScroll` for content of yours, a `RisoPagedColumn`
+for a long list, or a `RisoSearchPicker`.
+
+```kotlin
+RisoScaffold(
+    primaryPane = {
+        Column(modifier = Modifier.fillMaxSize()) {
+            RisoMonthGrid(month = month, modifier = Modifier.weight(3f)) { date -> RisoDayCell(date = date) }
+            RisoPagedScroll(modifier = Modifier.weight(2f)) { Agenda(day) }
+        }
+    },
+    scrollPanes = false,
+    maxContentWidth = Dp.Infinity,
+)
+```
+
+A day's content that is taller than its share of the month is cut off at the cell's edge, so show what matters first.
+
 ### Upgrading from 0.5.0
 
 - Rename `RisoGlyphs` to `RisoGlyphKind`. The composable is still `RisoGlyph`.
@@ -95,8 +160,8 @@ runs both examples, and its tests check them.
 - `RisoScaffold` chooses its arrangement from all the room it has, before its bars take theirs, so a bar that appears
   can't change the arrangement. Its bars and docked action are as wide as its panes in every arrangement.
 - Recompile everything that uses Riso. `RisoLayoutTokens` has two new properties, and `RisoAdaptivePaneLayout`,
-  `RisoScaffold`, `RisoPickerDialog` and `Modifier.risoVerticalScroll` have new parameters, all with defaults. Pass
-  arguments by name, because some of the new parameters come before existing ones.
+  `RisoScaffold`, `RisoPickerDialog`, `RisoDatePicker`, `RisoListItem` and `Modifier.risoVerticalScroll` have new
+  parameters, all with defaults. Pass arguments by name, because some of the new parameters come before existing ones.
 - Riso now brings in `androidx.activity:activity-compose` 1.13.1, for the picker's Back button.
 
 ### Upgrading from 0.4.0
@@ -192,14 +257,15 @@ override the theme when they aren't `null`. The field announces the error either
 
 [See what they look like](docs/components.md).
 
-- Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`
+- Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`, `RisoValueRow`
 - Selection: `RisoCheckbox`, `RisoCheckboxRow`, `RisoSwitch`, `RisoSwitchRow`, `RisoRadioButton`, `RisoRadioRow`,
   `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`, `RisoToggleButton`, `RisoSegmentedControl`,
-  `RisoSelectField`
+  `RisoSelectField`, `RisoSearchPicker`
 - Forms: `RisoTextField`, `RisoSearchField`, and `RisoSecureTextField` (backed by `TextFieldState`; `RisoTextField`
-  also takes a `String` and a callback), `RisoPinField`, `RisoStepper`, `RisoDatePicker`, `RisoTimePicker`,
-  `RisoColorChooser`
-- Lists: `RisoPagedColumn`, `RisoListItem`, `RisoPagedScroll`
+  also takes a `String` and a callback), `RisoChipField`, `RisoPinField`, `RisoStepper`, `RisoDatePicker`,
+  `RisoTimePicker`, `RisoColorChooser`
+- Calendars: `RisoMonthGrid`, `RisoDayCell`
+- Lists: `RisoPagedColumn`, `RisoListItem`, `RisoSectionHeading`, `RisoPagedScroll`
 - Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
 - Glyphs: `RisoGlyph` with `RisoGlyphKind.ArrowUp`, `ArrowDown`, `ArrowBack`, `ArrowForward`, `Close`, `Check`,
@@ -226,6 +292,7 @@ override the theme when they aren't `null`. The field announces the error either
 | Any number of a few short choices, such as weekdays | `RisoToggleButton` |
 | One of a few choices that need a line each | `RisoRadioGroup` |
 | One of many, in one line of a form | `RisoSelectField` |
+| One of so many that it has to be searched for, such as a time zone | `RisoSearchPicker` |
 | A number in a small range | `RisoStepper` |
 
 The callbacks follow one rule. A control with its own on and off reports `onCheckedChange(Boolean)`. One option of a
@@ -295,6 +362,18 @@ RisoActionRow(onClick = { showPatterns = true }) {
     Text("Pattern: ${pattern.name}")
 }
 ```
+
+`RisoValueRow` is an action row for a setting: its name, and the value it has now at the row's far end. When the two
+don't fit on one line, the value goes below the name, so neither is cut short. `RisoSectionHeading` names a group of
+rows and is announced as a heading.
+
+```kotlin
+RisoSectionHeading(text = "Calendar")
+RisoValueRow(label = "Week starts on", value = weekStart.name, onClick = { showWeekStarts = true })
+```
+
+Pass `selected = true` to the `RisoListItem` that the rest of the screen is about, such as the note a second pane
+shows. It gets a strong outline and a bold title, and takes no more room than before.
 
 Use `RisoDialog` for custom titles, scrolling footers or other controls. Back and outside taps request dismissal. The
 caller controls visibility and scrolling. The surface fills the theme's dialog width within its cap and, by default
@@ -428,13 +507,66 @@ for example, loses what was typed in the meantime, so use the `TextFieldState` o
 RisoTextField(value = event.title, onValueChange = { title -> event = event.copy(title = title) }, label = "Title")
 ```
 
+`RisoChipField` is a text field for a list of entries, such as the guests of an event. The entries stand above the
+field as chips, and a click on a chip removes its entry. The keyboard's action button and Enter call `onAdd` with the
+text: add the entry and clear the field there, or leave the text and set `isError`. Suggestions stand below the field,
+each a button that adds one.
+
+```kotlin
+val name = rememberTextFieldState()
+RisoChipField(
+    entries = guests,
+    onAdd = { text ->
+        guests += text.trim()
+        name.clearText()
+    },
+    onRemove = { guests -= it },
+    state = name,
+    label = "Guests",
+    suggestions = recentGuests - guests.toSet(),
+    onSuggestionClick = { guests += it },
+) { it }
+```
+
+`RisoSearchPicker` is a search field above a paged list of options, for a choice among too many to page through.
+It fills its space, so give it a bounded height: a pane of a `RisoPickerDialog`, or a `RisoScaffold` with
+`scrollPanes = false`. It keeps the query and shows the options whose label contains it. A new query returns the list
+to its first page, and the list opens on the page of the selected option.
+
+```kotlin
+RisoSearchPicker(
+    options = zones,
+    selected = zone,
+    onSelectionChange = { zone = it },
+    label = "Search time zones",
+) { it.id }
+```
+
+To search more than the labels, to rank the matches or to search a list too long to hold, pass the query's
+`TextFieldState` and the options to show for it. That overload also takes the list's `RisoPagedListState`, for
+`RisoPageKeys`.
+
 `RisoToggleButton` is a button that stays on, for a row of choices that can each be on: the days an alarm repeats.
 It is always as wide as its checked form, so checking one moves none of the others.
 
-`RisoDatePicker` and `RisoTimePicker` follow the device locale for names, numerals, first day of the week, and 12/24-hour
-formatting (overridable via `is24Hour`). Both keep caller-owned values and work cleanly with draft state inside
-`RisoPickerDialog`; see [`TodosExample.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/TodosExample.kt) for
-a complete working due-date dialog.
+`RisoDatePicker` and `RisoTimePicker` follow the device locale for names, numerals, first day of the week
+(overridable via `firstDayOfWeek`), and 12/24-hour formatting (overridable via `is24Hour`). Both keep caller-owned
+values and work cleanly with draft state inside `RisoPickerDialog`; see
+[`TodosExample.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/TodosExample.kt) for a complete working
+due-date dialog.
+
+`RisoMonthGrid` lays out a month for a calendar of your own: seven equal columns and always six weeks, with optional
+weekday names, week numbers and the days of the months around it. It places the days and you draw them, usually with
+`RisoDayCell`, which puts your content below the day's number and writes an `adjacent` day's number in gray. With a fixed height the weeks share it, so a month
+fills a window. Otherwise each week is as tall as its tallest day.
+
+```kotlin
+RisoMonthGrid(month = month, modifier = Modifier.fillMaxSize(), showWeekNumbers = true) { day ->
+    RisoDayCell(date = day, onClick = { onDayClick(day) }, selected = day == selectedDay, today = day == today) {
+        events(day).forEach { event -> Text(text = event.title, softWrap = false, maxLines = 1) }
+    }
+}
+```
 
 `RisoColorChooser` scrolls when it gets less height than its rows need, so every choice stays reachable at large text
 sizes. `RisoOptionGroup` does the same. The chooser needs a color display: several palette colors look alike in

@@ -63,6 +63,15 @@ _Avoid_: icon
 The triangle **Glyph** that shows whether an **Expandable section** is open.
 _Avoid_: chevron, caret
 
+**Section heading**:
+The name above a group of rows, announced as a heading.
+_Avoid_: list header, subheader, divider title
+
+**Selected item**:
+The **List item** that the rest of the screen is about, such as the one a second **Pane** shows. It has a strong
+outline and a bold title. A selected item isn't a checked one: a checkbox says whether an item is included or done.
+_Avoid_: active item, highlighted item, current row
+
 **Expandable section**:
 An outlined block whose content is revealed through its **Disclosure** row.
 _Avoid_: accordion, collapsible
@@ -72,6 +81,10 @@ A full-width row that opens a dialog or another screen, such as a **Picker dialo
 before its content or at its far end. It is announced as a button, never as expanded or collapsed, which sets it apart
 from a **Disclosure** row.
 _Avoid_: launcher, navigation row
+
+**Value row**:
+An **Action row** for a setting: its name, and the value it has now at the row's far end or below the name.
+_Avoid_: setting row, preference row
 
 **Option group**:
 A labeled set of separate, mutually exclusive choice buttons that wrap onto more lines.
@@ -86,9 +99,27 @@ _Avoid_: chip, pill, filter
 Two to four mutually exclusive choices joined in one outline. It usually changes what a screen shows.
 _Avoid_: tabs, toggle group
 
+**Chip field**:
+A text field for a list of **Entries**, which stand above it as **Chips**, with suggestions below it.
+_Avoid_: tag input, token field, multi-select
+
+**Entry**:
+One item of the list a **Chip field** edits, such as a guest or a tag.
+_Avoid_: token, tag, item
+
+**Chip**:
+The button that shows an **Entry** of a **Chip field** and removes it on a click. A suggestion is a chip with a plus
+that adds an entry.
+_Avoid_: pill, badge, tag
+
 **Select field**:
 A form field that shows the chosen option and opens a **Picker dialog** to choose another.
 _Avoid_: dropdown, spinner, menu
+
+**Search picker**:
+A search field above a **Paged column** of options, one of which is selected, for a choice among too many options to
+page through.
+_Avoid_: autocomplete, combo box, searchable dropdown
 
 **Paged column**:
 A lazy list that shows whole rows a **Page** at a time.
@@ -97,6 +128,19 @@ _Avoid_: lazy column, pager
 **Paged scroll**:
 A column of the app's own content that scrolls a **Page** at a time and can show **Page buttons**.
 _Avoid_: scroll view, scroll area
+
+**Month grid**:
+A month laid out as six weeks of seven days, each drawn by the app. A date picker is built on one.
+_Avoid_: calendar view, month view
+
+**Day cell**:
+One day of a **Month grid**: its number, filled when chosen and outlined for today, with the app's content below it.
+_Avoid_: day view, date cell
+
+**Adjacent days**:
+The days of the months before and after that fall in a **Month grid's** six weeks. A **Day cell** writes their
+numbers in gray.
+_Avoid_: overflow days, out-of-month days
 
 **List item**:
 A row with a title, and optionally supporting text and a control at either end. Its body and its controls are separate

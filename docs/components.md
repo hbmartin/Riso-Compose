@@ -13,6 +13,13 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ActionRows_ltr_dbcad07b_0.png" width="400" alt="RisoActionRow">
 
+### `RisoValueRow`, `RisoSectionHeading`, a selected `RisoListItem`
+
+A value row puts the value at the far end, or below the name when the two don't fit on one line. The second and third
+notebooks are selected.
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/Rows_ltr_dbcad07b_0.png" width="400" alt="RisoValueRow, RisoSectionHeading, a selected RisoListItem">
+
 ## Selection
 
 ### `RisoCheckboxRow`, `RisoSwitchRow`, `RisoRadioGroup`
@@ -35,6 +42,12 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SelectFields_ltr_dbcad07b_0.png" width="400" alt="RisoSelectField">
 
+### `RisoSearchPicker`
+
+The matches for a query, and a query that matches nothing.
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SearchPickers_ltr_dbcad07b_0.png" width="400" alt="RisoSearchPicker">
+
 ## Forms
 
 ### `RisoTextField`
@@ -49,6 +62,12 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SearchFields_ltr_dbcad07b_0.png" width="400" alt="RisoSearchField">
 
+### `RisoChipField`
+
+A chip with a cross removes its entry, and one with a plus is a suggestion that adds one.
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ChipFields_ltr_dbcad07b_0.png" width="400" alt="RisoChipField">
+
 ### `RisoPinField`
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/PinFields_ltr_dbcad07b_0.png" width="400" alt="RisoPinField">
@@ -56,6 +75,13 @@ docs for the latest release are at <https://hbmartin.github.io/Riso-Compose/>.
 ### `RisoDatePicker`
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/DatePicker_ltr_dbcad07b_0.png" width="400" alt="RisoDatePicker">
+
+### `RisoMonthGrid` with `RisoDayCell`
+
+A month with week numbers, the days of the months around it and something on a few days, and a month that shares a
+fixed height among its weeks.
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/MonthGrid_ltr_dbcad07b_0.png" width="400" alt="RisoMonthGrid with RisoDayCell">
 
 ### `RisoTimePicker` with 12 and 24 hours
 
