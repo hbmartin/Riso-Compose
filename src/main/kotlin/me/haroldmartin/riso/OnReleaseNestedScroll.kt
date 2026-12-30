@@ -95,6 +95,7 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
     private var state = StepScroll.None
     private var pan = PanState.None
     private var direction = 0f
+    private var isPanScroll = false
     private var panJob: Job? = null
 
     // Runs while something other than a pan may still be scrolling, also when a pan moves in the meantime.
@@ -102,17 +103,26 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
 
     // One trackpad pan is one scroll, also when it pauses or turns around.
     fun onPan(event: PanEvent) {
-        if (event == PanEvent.Start) clear()
+        // Only start fresh if no non-pan scroll is actively settling.
+        if (event == PanEvent.Start && (isPanScroll || resetJob == null)) clearScroll()
         panJob?.cancel()
         panJob = null
-        if (event == PanEvent.End) {
-            pan = PanState.None
-            if (state != StepScroll.None) scheduleReset()
-        } else {
-            pan = PanState.Moving
-            panJob = scope.launch {
-                withFrameNanos { }
-                if (pan == PanState.Moving) pan = PanState.Resting
+        when (event) {
+            PanEvent.End -> {
+                pan = PanState.None
+                if (state != StepScroll.None) scheduleReset()
+            }
+
+            PanEvent.Start -> {
+                pan = PanState.Resting
+            }
+
+            PanEvent.Move -> {
+                pan = PanState.Moving
+                panJob = scope.launch {
+                    withFrameNanos { }
+                    if (pan == PanState.Moving) pan = PanState.Resting
+                }
             }
         }
     }
@@ -140,21 +150,26 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
     }
 
     fun clear() {
-        resetJob?.cancel()
-        resetJob = null
+        clearScroll()
         panJob?.cancel()
         panJob = null
-        state = StepScroll.None
         pan = PanState.None
+    }
+
+    private fun clearScroll() {
+        resetJob?.cancel()
+        resetJob = null
+        state = StepScroll.None
         direction = 0f
+        isPanScroll = false
     }
 
     private fun scheduleReset() {
         resetJob?.cancel()
         resetJob = scope.launch {
             awaitSettled()
-            // A pan that still goes on keeps the state, so it doesn't turn another page.
-            if (pan == PanState.None) clear() else resetJob = null
+            // Keep state only while the pan that produced it is still active.
+            if (pan == PanState.None || !isPanScroll) clearScroll() else resetJob = null
         }
     }
 
@@ -162,6 +177,7 @@ private class StepScrollTracker(private val target: SwipeTarget, private val sco
         val isTurn = consumedY == 0f && target.canSwipe(availableY)
         state = if (isTurn) StepScroll.Turned else StepScroll.Moved
         direction = sign(deltaY)
+        isPanScroll = pan == PanState.Moving
         if (isTurn) target.turnPage(isForward = availableY < 0f)
     }
 }

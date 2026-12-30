@@ -78,9 +78,10 @@ private class PanTravel(private val target: SwipeTarget, private val touchSlop: 
     // lead by touch slop too. Farther on, any lead counts, or a diagonal pan would move nothing.
     private val isHorizontal: Boolean
         get() {
+            val slop = touchSlop()
             val lead = abs(travel.x) - abs(travel.y)
-            val isUndecided = abs(travel.y) in touchSlop()..<touchSlop() * LEAN_SLOPS && target.canSwipe(-travel.y)
-            return if (isUndecided) lead >= touchSlop() else lead > 0f
+            val isUndecided = abs(travel.y) in slop..<slop * LEAN_SLOPS && target.canSwipe(-travel.y)
+            return if (isUndecided) lead >= slop else lead > 0f
         }
 
     fun onMove(event: PointerEvent) {
@@ -111,4 +112,4 @@ private class PanTravel(private val target: SwipeTarget, private val touchSlop: 
     }
 }
 
-private fun PointerInputChange.totalPan(): Offset = historical.fold(panOffset) { sum, past -> sum + past.panOffset }
+internal fun PointerInputChange.totalPan(): Offset = historical.fold(panOffset) { sum, past -> sum + past.panOffset }

@@ -100,6 +100,7 @@ private fun Modifier.trackNestedTouches(touches: NestedTouches): Modifier = poin
         awaitPointerEventScope {
             while (true) {
                 touches.onPointerEvent(awaitPointerEvent(PointerEventPass.Initial))
+                touches.onPointerEventFinal(awaitPointerEvent(PointerEventPass.Final))
             }
         }
     } finally {

@@ -474,6 +474,145 @@ class RisoNestedSwipeTest {
         }
     }
 
+    // Starting a trackpad pan mid-animation must not wipe the running accessibility scroll and split it.
+    @Test
+    fun aTrackpadPanStartingDuringAnAccessibilityScrollDoesNotSplitIt() {
+        show()
+
+        listOf(Offset(-1f, 0f), Offset(0f, -1f)).forEach { panDelta ->
+            listOf(0 to step, 50 to 0).forEach { (distance, turned) ->
+                composeRule.runOnIdle {
+                    outer.dispatchRawDelta(-outer.value.toFloat())
+                    list.dispatchRawDelta(LIST_END - distance.toFloat() - list.value)
+                }
+                composeRule.mainClock.autoAdvance = false
+                try {
+                    composeRule.onNodeWithTag("list")
+                        .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 200f) }
+                    repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+                    composeRule.onNodeWithTag("outer").performTrackpadInput {
+                        moveTo(Offset(centerX, 280f))
+                        panStart()
+                        panMoveBy(panDelta)
+                    }
+                    repeat(6) { composeRule.mainClock.advanceTimeByFrame() }
+                    composeRule.onNodeWithTag("outer").performTrackpadInput { panEnd() }
+                } finally {
+                    composeRule.mainClock.autoAdvance = true
+                }
+                composeRule.waitForIdle()
+                assertEquals(LIST_END, list.value)
+                assertEquals("panDelta=$panDelta, list was $distance px from its end", turned, outer.value)
+            }
+        }
+    }
+
+    // An accessibility scroll whose first frame runs while a horizontal trackpad pan is actively moving must not split
+    // once the pan pauses.
+    @Test
+    fun aTrackpadPanMovingWhenAnAccessibilityScrollStartsDoesNotSplitIt() {
+        show()
+
+        listOf(0 to step, 50 to 0).forEach { (distance, turned) ->
+            composeRule.runOnIdle {
+                outer.dispatchRawDelta(-outer.value.toFloat())
+                list.dispatchRawDelta(LIST_END - distance.toFloat() - list.value)
+            }
+            composeRule.mainClock.autoAdvance = false
+            try {
+                composeRule.onNodeWithTag("outer").performTrackpadInput {
+                    moveTo(Offset(centerX, 280f))
+                    panStart()
+                }
+                composeRule.onNodeWithTag("list")
+                    .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 200f) }
+                // Move the pan after ScrollBy registers its frame callback so the first scroll frame runs while pan is
+                // Moving, before panJob transitions it to Resting on the same frame.
+                composeRule.onNodeWithTag("outer").performTrackpadInput { panMoveBy(Offset(-10f, 0f)) }
+                repeat(20) { composeRule.mainClock.advanceTimeByFrame() }
+                composeRule.onNodeWithTag("outer").performTrackpadInput { panEnd() }
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+            composeRule.waitForIdle()
+            assertEquals(LIST_END, list.value)
+            assertEquals("the list was $distance px from its end", turned, outer.value)
+        }
+    }
+
+    // A trackpad pan that moved during an accessibility scroll has not scrolled vertically itself, so moving it
+    // vertically after the accessibility scroll settles still turns a page.
+    @Test
+    fun aTrackpadPanThatMovedDuringAnAccessibilityScrollStillTurnsAfterItSettles() {
+        show()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("list").performTrackpadInput {
+                moveTo(center)
+                panStart()
+                panMoveBy(Offset(-10f, 0f))
+            }
+            repeat(10) { composeRule.mainClock.advanceTimeByFrame() }
+            composeRule.onNodeWithTag("list")
+                .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 200f) }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            composeRule.onNodeWithTag("outer").performTrackpadInput {
+                moveTo(Offset(centerX, 280f))
+                panMoveBy(Offset(0f, -1f))
+            }
+            repeat(40) { composeRule.mainClock.advanceTimeByFrame() }
+            assertEquals(step, outer.value)
+
+            composeRule.onNodeWithTag("list").performTrackpadInput {
+                moveTo(center)
+                panMoveBy(Offset(0f, -60f))
+                panEnd()
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(step * 2, outer.value)
+    }
+
+    // Two back-to-back vertical pans on a custom scrollable (without waiting for the settle window between them)
+    // must each turn one page.
+    @Test
+    fun immediateBackToBackTrackpadPansEachTurnOnePage() {
+        val custom = ScrollableState { 0f }
+        composeRule.setContent {
+            RisoTheme {
+                Column(
+                    modifier = Modifier
+                        .size(300.dp)
+                        .testTag("outer")
+                        .risoVerticalScroll(state = outer, paging = RisoPaging(overlap = 0.dp)),
+                ) {
+                    Spacer(modifier = Modifier.fillMaxWidth().height(2000.dp).scrollable(custom, Orientation.Vertical))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            repeat(2) { index ->
+                composeRule.onNodeWithTag("outer").performTrackpadInput {
+                    moveTo(center)
+                    panStart()
+                    panMoveBy(Offset(0f, -60f))
+                    panEnd()
+                }
+                composeRule.mainClock.advanceTimeByFrame()
+                assertEquals(step * (index + 1), outer.value)
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
     @Test
     fun aSecondFingersTinyVerticalTapDoesNotReleaseTheSwipe() {
         show()
@@ -570,6 +709,85 @@ class RisoNestedSwipeTest {
         assertEquals(step, outer.value)
     }
 
+    // A horizontal row ignores vertical movement before locking, so starting vertically on the row or sliding on empty
+    // space must not release the first finger's swipe.
+    @Test
+    fun aSecondFingerStartingVerticallyOnTheRowOrEmptySpaceDoesNotReleaseTheSwipe() {
+        show()
+
+        composeRule.onNodeWithTag("outer").performTouchInput {
+            down(pointerId = 1, position = Offset(150f, 240f))
+            repeat(6) {
+                updatePointerBy(pointerId = 1, delta = Offset(0f, -25f))
+                move()
+            }
+            // Starts vertically on empty space, unconsumed by any scrollable.
+            down(pointerId = 2, position = Offset(20f, 290f))
+            updatePointerBy(pointerId = 2, delta = Offset(0f, -25f))
+            move()
+            up(pointerId = 2)
+            // Starts vertically on the horizontal row, then drags sideways and pauses before lifting.
+            down(pointerId = 3, position = Offset(280f, 30f))
+            updatePointerBy(pointerId = 3, delta = Offset(0f, 20f))
+            move(delayMillis = 10)
+            repeat(2) {
+                updatePointerBy(pointerId = 3, delta = Offset(-50f, 0f))
+                move(delayMillis = 10)
+            }
+            advanceEventTime(500)
+            up(pointerId = 3)
+        }
+        composeRule.waitForIdle()
+        assertEquals("the first finger still holds the page", 0, outer.value)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 1) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
+    // Catching an already-flinging row consumes the move below touch slop, and must still count as the row's finger.
+    @Test
+    fun aSecondFingerCatchingAFlingingRowWithVerticalDriftDoesNotReleaseTheSwipe() {
+        show()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("outer").performTouchInput {
+                down(pointerId = 1, position = Offset(150f, 240f))
+                repeat(6) {
+                    updatePointerBy(pointerId = 1, delta = Offset(0f, -25f))
+                    move()
+                }
+                down(pointerId = 2, position = Offset(280f, 30f))
+                repeat(4) {
+                    updatePointerBy(pointerId = 2, delta = Offset(-60f, 0f))
+                    move(delayMillis = 10)
+                }
+                up(pointerId = 2)
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onNodeWithTag("outer").performTouchInput {
+                down(pointerId = 3, position = Offset(280f, 30f))
+                updatePointerBy(pointerId = 3, delta = Offset(-5f, 0f))
+                move(delayMillis = 10)
+                repeat(2) {
+                    updatePointerBy(pointerId = 3, delta = Offset(0f, 30f))
+                    move(delayMillis = 10)
+                }
+                advanceEventTime(500)
+                up(pointerId = 3)
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        assertEquals("the first finger still holds the page", 0, outer.value)
+
+        composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 1) }
+        composeRule.waitForIdle()
+        assertEquals(step, outer.value)
+    }
+
     @Test
     fun aSlowSwipeWithSidewaysNoiseTurnsThePageWhileAnotherFingerRests() {
         show()
@@ -612,6 +830,19 @@ class RisoNestedSwipeTest {
             composeRule.waitForIdle()
             assertEquals("after setting off by $start", step, outer.value)
         }
+
+        // A shorter vertical pull after a wider sideways start still crosses vertical touch slop and spills past it.
+        composeRule.runOnIdle { outer.dispatchRawDelta(-outer.value.toFloat()) }
+        composeRule.onNodeWithTag("outer").performTouchInput {
+            down(pointerId = 1, position = Offset(150f, 240f))
+            updatePointerBy(pointerId = 1, delta = Offset(-50f, 0f))
+            move()
+            updatePointerBy(pointerId = 1, delta = Offset(0f, -45f))
+            move()
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        assertEquals("wider sideways start than vertical pull", step, outer.value)
 
         composeRule.onNodeWithTag("outer").performTouchInput { up(pointerId = 2) }
         composeRule.waitForIdle()
