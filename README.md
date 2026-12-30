@@ -331,8 +331,8 @@ more room. A button calls its own callback. Back and outside taps call `onDismis
 decides when to close the picker.
 
 A picker that was opened from another one takes `onBack`. It shows a Back button before the title, and the system's
-Back calls `onBack` in place of `onDismissRequest`, so going back from a list of time zones doesn't close the editor
-under it. Change the one picker's title and panes for the second page, and its window stays open:
+Back and the Escape key call `onBack` in place of `onDismissRequest`, so going back from a list of time zones doesn't
+close the editor under it. Change the one picker's title and panes for the second page, and its window stays open:
 
 ```kotlin
 RisoPickerDialog(

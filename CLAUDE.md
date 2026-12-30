@@ -115,5 +115,6 @@ showcase app. Use the terms in `GLOSSARY.md`.
   each pane. Only the Back button, the title and the buttons can receive unbounded height. Keep placement in
   `PickerLayout.kt` in start-relative pixels. Use `placeRelative` once. Use `RisoDialog` for a custom title, footer or
   layout. With `onBack`, the system's Back goes to it through a `BackHandler` on the dialog window's own dispatcher.
+  Escape needs the dialog's key listener: Compose's dialog answers Escape by asking for dismissal, past the dispatcher.
 - Library string resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.
 - Draw marks with `RisoGlyph` instead of adding new inline `Canvas` drawings.
