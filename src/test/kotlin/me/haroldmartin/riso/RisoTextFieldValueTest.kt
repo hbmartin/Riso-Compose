@@ -536,29 +536,71 @@ class RisoTextFieldValueTest {
         composeRule.runOnIdle { assertEquals("", text) }
     }
 
-    // A caller that only remembers its text comes back with the first one, and the field shows what the caller has.
+    // A caller that only remembers its text comes back with the first one, and the field resets to it before the first
+    // read so stale text never flashes and old undo history cannot resurrect it.
     @Test
     fun savedTextGivesWayToTheValueTheCallerComesBackWith() {
         val reports = mutableListOf<String>()
+        val seenAfterRestore = mutableListOf<String>()
+        var before: ControlledText? = null
+        lateinit var controlled: ControlledText
         val restoration = StateRestorationTester(composeRule)
         restoration.setContent {
             RisoTheme {
                 var text by remember { mutableStateOf("") }
-                RisoTextField(
+                controlled = rememberControlledText(
                     value = text,
                     onValueChange = {
                         reports += it
                         text = it
                     },
                 )
+                if (before != null && controlled !== before) seenAfterRestore += controlled.field.text.toString()
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
             }
         }
         field.performTextInput("abc")
+        before = composeRule.runOnIdle { controlled }
 
         restoration.emulateSavedInstanceStateRestore()
 
         assertEquals("", shownText())
         assertEquals(listOf("abc"), reports)
+        assertTrue("restoration did not compose a new state", seenAfterRestore.isNotEmpty())
+        assertTrue("stale text flashed during restoration: $seenAfterRestore", seenAfterRestore.all { it.isEmpty() })
+        composeRule.runOnIdle {
+            assertFalse(controlled.field.undoState.canUndo)
+            assertFalse(controlled.field.undoState.canRedo)
+            controlled.field.undoState.undo()
+        }
+        assertEquals("", shownText())
+        assertEquals(listOf("abc"), reports)
+    }
+
+    // A custom InputTransformation that leaves a range selected must not end up inverted when the caller shortens the
+    // text before the matching suffix.
+    @Test
+    fun nonCollapsedSelectionDoesNotInvertWhenCallerShortensPrefix() {
+        var text by mutableStateOf("")
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(
+                    value = text,
+                    onValueChange = { proposed -> text = if (proposed.startsWith("ab")) "Xef" else proposed },
+                    inputTransformation = InputTransformation {
+                        replace(start = 0, end = length, text = "abcdef")
+                        selection = TextRange(start = 2, end = 4)
+                    },
+                )
+            }
+        }
+
+        field.performTextInput("z")
+
+        assertEquals("Xef", shownText())
+        val moved = checkNotNull(selection())
+        assertFalse("selection inverted: $moved", moved.reversed)
+        assertEquals(TextRange(1), moved)
     }
 
     @Test

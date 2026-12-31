@@ -7,6 +7,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -72,8 +73,8 @@ internal class ControlledText(val field: TextFieldState) {
             // An undo or a redo skips the transformation, so the caller hasn't heard of this text. It may refuse it,
             // which changes nothing that composition reads.
             shown != told -> {
-                val isKnown = lookedAt.text == told
-                steppedFrom = told
+                val isKnown = lookedAt.text == value
+                steppedFrom = value
                 steppedFromPlace = lookedAt.takeIf { isKnown }
                 steppedFromSelection = lookedAtSelection.takeIf { isKnown }
                 told = shown
@@ -87,6 +88,22 @@ internal class ControlledText(val field: TextFieldState) {
                 answer(source = answered, value = value)
             }
         }
+        lookedAt = place()
+        lookedAtSelection = field.selection
+    }
+
+    // Discards saved text, selection and undo history that belong to another value before the field is first read.
+    fun reset(value: String) {
+        field.edit {
+            replace(start = 0, end = length, text = value)
+            selection = TextRange(index = length)
+        }
+        field.undoState.clearHistory()
+        told = value
+        asked = Source.None
+        steppedFrom = value
+        steppedFromPlace = null
+        steppedFromSelection = null
         lookedAt = place()
         lookedAtSelection = field.selection
     }
@@ -196,9 +213,19 @@ internal class ControlledText(val field: TextFieldState) {
     private data class Place(val text: String, val hasEarlier: Boolean, val hasLater: Boolean)
 }
 
-// Where a selection in the text [from] goes in the text [to] that the caller answered an edit with.
-private fun TextRange.moved(from: String, to: String): TextRange =
-    TextRange(start = start.moved(from = from, to = to), end = end.moved(from = from, to = to))
+// Where a selection in the text [from] goes in the text [to] that the caller answered an edit with. If moving its two
+// ends independently would cross them over, collapse to the earlier of the two instead of flipping the selection.
+private fun TextRange.moved(from: String, to: String): TextRange {
+    val movedStart = start.moved(from = from, to = to)
+    val movedEnd = end.moved(from = from, to = to)
+    val isOriginalForward = start <= end
+    val isMovedForward = movedStart <= movedEnd
+    return if (isOriginalForward == isMovedForward) {
+        TextRange(start = movedStart, end = movedEnd)
+    } else {
+        TextRange(index = minOf(a = movedStart, b = movedEnd))
+    }
+}
 
 // A place stays as far from the end as it was while the text after it is the same, so the cursor stays after what
 // the user typed when the caller put something before it, or took out a letter from before it. Otherwise it stays as
@@ -210,8 +237,8 @@ private fun Int.moved(from: String, to: String): Int {
     return if (isSameAfter) to.length - after else this
 }
 
-// Saves the field with its cursor, selection and undo history. The caller saves its own text, and reconcile() puts
-// that one in if the two came back different.
+// Saves the field with its cursor, selection and undo history. If the caller comes back with another text,
+// rememberControlledText() resets the restored state before the field is read so stale text and history are discarded.
 private val ControlledTextSaver: Saver<ControlledText, Any> = Saver(
     save = { controlled -> with(TextFieldState.Saver) { save(controlled.field) } },
     restore = { saved -> TextFieldState.Saver.restore(saved)?.let(::ControlledText) },
@@ -221,8 +248,12 @@ private val ControlledTextSaver: Saver<ControlledText, Any> = Saver(
 // edit with the value the caller passes then.
 @Composable
 internal fun rememberControlledText(value: String, onValueChange: (String) -> Unit): ControlledText {
-    val controlled = rememberSaveable(saver = ControlledTextSaver) {
+    val restored = rememberSaveable(saver = ControlledTextSaver) {
         ControlledText(field = TextFieldState(initialText = value))
+    }
+    val controlled = remember(restored) {
+        if (restored.field.text.toString() != value) restored.reset(value = value)
+        restored
     }
     controlled.shown()
     SideEffect {
