@@ -176,7 +176,7 @@ class RisoActionRowTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun endMarkSitsAtTheFarEndInRtl() = checkEndMark(LayoutDirection.Rtl)
 
-    // The content starts at the ring's edge, the ellipsis pixels sit at the far end even for a short label,
+    // The content starts where every row's does, the ellipsis pixels sit at the far end even for a short label,
     // and filling or wrapping labels still leave the mark its width and gap.
     private fun checkEndMark(direction: LayoutDirection) {
         composeRule.setContent {
@@ -213,7 +213,7 @@ class RisoActionRowTest {
             }
         }
         val density = composeRule.density
-        val depth = with(density) { RisoThemeDefaults.borders.ringDepth().toPx() }
+        val depth = with(density) { RisoThemeDefaults.borders.rowInset(spacing = RisoThemeDefaults.spacing).toPx() }
         val glyphWidth = with(density) { RisoThemeDefaults.layout.glyphSize.toPx() }
         val markRoom = with(density) { (RisoThemeDefaults.layout.glyphSize + RisoThemeDefaults.spacing.small).toPx() }
         val isLtr = direction == LayoutDirection.Ltr
@@ -287,7 +287,7 @@ class RisoActionRowTest {
         }
 
         val chrome = with(composeRule.density) {
-            (RisoThemeDefaults.borders.ringDepth() * 2 + RisoThemeDefaults.layout.glyphSize + RisoThemeDefaults.spacing.small).toPx()
+            (RisoThemeDefaults.borders.rowInset(spacing = RisoThemeDefaults.spacing) * 2 + RisoThemeDefaults.layout.glyphSize + RisoThemeDefaults.spacing.small).toPx()
         }
         assertEquals(row("startRow").width, row("endRow").width, 1f)
         assertEquals(label("startLabel").width, label("endLabel").width, 1f)
@@ -329,7 +329,7 @@ class RisoActionRowTest {
             }
         }
 
-        val depth = with(composeRule.density) { RisoThemeDefaults.borders.ringDepth().toPx() }.toInt()
+        val depth = with(composeRule.density) { RisoThemeDefaults.borders.rowInset(spacing = RisoThemeDefaults.spacing).toPx() }.toInt()
         val glyphWidth = with(composeRule.density) { RisoThemeDefaults.layout.glyphSize.toPx() }.toInt()
 
         val invertedPixels = composeRule.onNodeWithTag("inverted").captureToImage().toPixelMap()

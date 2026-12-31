@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,13 +29,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 
 // The mark is decorative. The row owns focus, the click and the merged description of its state. Measuring
 // the mark first keeps filling or wrapping content from squeezing out an end mark, while still letting
 // content keep its natural width in an unbounded-width parent. Both slots stay in fixed composition order,
-// so toggling markPosition preserves remembered state. A row capped below the touch target plus the ring
-// may shrink the gap between the mark and content by up to both ring depths; everywhere else rows keep
-// the preferred gap so start-marked labels line up.
+// so toggling markPosition preserves remembered state. The row keeps rowEdgePadding() between the ring and what
+// stands at each of its ends, so what is first in a row starts where a RisoListItem's title does. A row capped
+// below the touch target plus the ring can't grow to wrap its content, so there the content may take that padding
+// and up to both ring depths of the gap between the mark and itself; everywhere else rows keep both, so
+// start-marked labels line up.
 @Composable
 @Suppress("LongParameterList")
 internal fun ControlRow(
@@ -52,12 +56,14 @@ internal fun ControlRow(
     val isMarkAtEnd = markPosition == RisoMarkPosition.End
     val spacing = RisoTheme.spacing.small
     val depth = RisoTheme.borders.ringDepth()
+    val edgePadding = rowEdgePadding()
     val tightHeight = RisoTheme.layout.minimumTouchTarget + depth * 2
-    val measurePolicy = remember(isMarkAtEnd, spacing, depth, tightHeight) {
+    val measurePolicy = remember(isMarkAtEnd, spacing, depth, edgePadding, tightHeight) {
         ControlRowMeasurePolicy(
             isMarkAtEnd = isMarkAtEnd,
             spacing = spacing,
             depth = depth,
+            edgePadding = edgePadding,
             tightHeight = tightHeight,
         )
     }
@@ -87,13 +93,30 @@ internal fun ControlRow(
     }
 }
 
+// How far from its edge a full-width row's content starts: RisoSpacing.small, or further in when the borders are
+// thick. That clears the outline a selected RisoListItem draws on its edge and the ring that goes inside that
+// outline. Every row keeps it, selected or not and outlined or not, so selecting moves nothing and what comes first
+// in each row starts where it does in the others.
+internal fun RisoBorders.rowInset(spacing: RisoSpacing): Dp =
+    max(a = spacing.small.nonNegativeFinite(), b = outlineRingInset(outlineWidth = strong) + ringDepth())
+
+// What a full-width row keeps between the room for its focus ring and its content, at each side that lies on its
+// edge, so the content starts rowInset() from that edge.
+@Composable
+@ReadOnlyComposable
+internal fun rowEdgePadding(): Dp {
+    val borders = RisoTheme.borders
+    return borders.rowInset(spacing = RisoTheme.spacing) - borders.ringDepth()
+}
+
 // A parent sizing the row by its intrinsics gets the split measuring uses: the mark at its natural width, the
-// preferred gap, and the rest of the width for the content. The default intrinsics would report the mark as wide
-// as the whole query and so ask the content for its height at no width at all.
+// preferred gap, the padding at both ends, and the rest of the width for the content. The default intrinsics would
+// report the mark as wide as the whole query and so ask the content for its height at no width at all.
 private class ControlRowMeasurePolicy(
     private val isMarkAtEnd: Boolean,
     private val spacing: Dp,
     private val depth: Dp,
+    private val edgePadding: Dp,
     private val tightHeight: Dp,
 ) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
@@ -101,37 +124,42 @@ private class ControlRowMeasurePolicy(
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val markPlaceable = mark.measure(loose)
         val preferred = preferredGap()
+        val edges = edges()
         val isTight = constraints.hasBoundedHeight && constraints.maxHeight < tightHeight.roundToPx()
-        val insets = if (isTight) depth.roundToPx() * 2 else 0
-        val minimum = (preferred - insets).coerceAtLeast(minimumValue = 0)
+        val kept = if (isTight) {
+            (preferred - depth.roundToPx() * 2).coerceAtLeast(minimumValue = 0)
+        } else {
+            preferred + edges
+        }
         val contentMaxWidth = contentWidth(
             available = constraints.maxWidth,
             markWidth = markPlaceable.width,
-            gap = minimum,
+            gap = kept,
         )
         val contentPlaceable = content.measure(loose.copy(maxWidth = contentMaxWidth))
         val width = constraints.constrainWidth(
-            layoutSize(total = markPlaceable.width.toLong() + preferred + contentPlaceable.width),
+            layoutSize(total = markPlaceable.width.toLong() + preferred + edges + contentPlaceable.width),
         )
         val height = constraints.constrainHeight(maxOf(a = markPlaceable.height, b = contentPlaceable.height))
+        // What a tight row's content leaves goes to the gap first, and then to both ends alike.
+        val spare = (width - markPlaceable.width - contentPlaceable.width).coerceAtLeast(minimumValue = 0)
+        val gap = spare.coerceAtMost(maximumValue = preferred)
+        val edge = ((spare - gap) / 2).coerceAtMost(maximumValue = edges / 2)
         return layout(width = width, height = height) {
             val markY = Alignment.CenterVertically.align(size = markPlaceable.height, space = height)
             val contentY = Alignment.CenterVertically.align(size = contentPlaceable.height, space = height)
             if (isMarkAtEnd) {
-                contentPlaceable.placeRelative(x = 0, y = contentY)
-                markPlaceable.placeRelative(x = width - markPlaceable.width, y = markY)
+                contentPlaceable.placeRelative(x = edge, y = contentY)
+                markPlaceable.placeRelative(x = width - markPlaceable.width - edge, y = markY)
             } else {
-                val gap = (width - markPlaceable.width - contentPlaceable.width).coerceIn(
-                    minimumValue = 0,
-                    maximumValue = preferred,
-                )
-                markPlaceable.placeRelative(x = 0, y = markY)
-                contentPlaceable.placeRelative(x = markPlaceable.width + gap, y = contentY)
+                markPlaceable.placeRelative(x = edge, y = markY)
+                contentPlaceable.placeRelative(x = edge + markPlaceable.width + gap, y = contentY)
             }
         }
     }
 
-    // Width intrinsic queries keep the preferred gap to match measure's preferred width and keep labels aligned.
+    // Width intrinsic queries keep the preferred gap and the padding at both ends, to match measure's preferred
+    // width and keep labels aligned.
     override fun IntrinsicMeasureScope.minIntrinsicWidth(
         measurables: List<List<IntrinsicMeasurable>>,
         height: Int,
@@ -140,7 +168,7 @@ private class ControlRowMeasurePolicy(
         val safeHeight = intrinsicCrossAxis(height)
         return totalWidth(
             markWidth = mark.minIntrinsicWidth(safeHeight),
-            gap = preferredGap(),
+            gap = preferredGap() + edges(),
             contentWidth = content.minIntrinsicWidth(safeHeight),
             height = height,
         )
@@ -154,13 +182,13 @@ private class ControlRowMeasurePolicy(
         val safeHeight = intrinsicCrossAxis(height)
         return totalWidth(
             markWidth = mark.maxIntrinsicWidth(safeHeight),
-            gap = preferredGap(),
+            gap = preferredGap() + edges(),
             contentWidth = content.maxIntrinsicWidth(safeHeight),
             height = height,
         )
     }
 
-    // Height intrinsic queries carry no height bound, so the row isn't tight and keeps the preferred gap.
+    // Height intrinsic queries carry no height bound, so the row isn't tight and keeps the gap and the padding.
     override fun IntrinsicMeasureScope.minIntrinsicHeight(
         measurables: List<List<IntrinsicMeasurable>>,
         width: Int,
@@ -168,7 +196,7 @@ private class ControlRowMeasurePolicy(
         val (mark, content) = slots(measurables)
         val safeWidth = intrinsicCrossAxis(width)
         val markWidth = mark.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = safeWidth)
-        val contentWidth = contentWidth(available = safeWidth, markWidth = markWidth, gap = preferredGap())
+        val contentWidth = contentWidth(available = safeWidth, markWidth = markWidth, gap = preferredGap() + edges())
         return totalHeight(
             markHeight = mark.minIntrinsicHeight(markWidth),
             contentHeight = content.minIntrinsicHeight(contentWidth),
@@ -183,7 +211,7 @@ private class ControlRowMeasurePolicy(
         val (mark, content) = slots(measurables)
         val safeWidth = intrinsicCrossAxis(width)
         val markWidth = mark.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(maximumValue = safeWidth)
-        val contentWidth = contentWidth(available = safeWidth, markWidth = markWidth, gap = preferredGap())
+        val contentWidth = contentWidth(available = safeWidth, markWidth = markWidth, gap = preferredGap() + edges())
         return totalHeight(
             markHeight = mark.maxIntrinsicHeight(markWidth),
             contentHeight = content.maxIntrinsicHeight(contentWidth),
@@ -192,6 +220,9 @@ private class ControlRowMeasurePolicy(
     }
 
     private fun Density.preferredGap(): Int = spacing.roundToPx().coerceAtLeast(minimumValue = 0)
+
+    // The padding at both ends together.
+    private fun Density.edges(): Int = edgePadding.roundToPx().coerceAtLeast(minimumValue = 0) * 2
 }
 
 private fun <T> slots(measurables: List<List<T>>): Pair<T, T> {

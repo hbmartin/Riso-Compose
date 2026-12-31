@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ProvideTextStyle
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 
 /**
  * A full-width row for an item in a list: a title with optional supporting text, between an optional leading and
@@ -33,8 +35,9 @@ import androidx.compose.ui.unit.LayoutDirection
  * To make the whole row one target instead, use [RisoCheckboxRow], [RisoRadioRow], [RisoSwitchRow] or [RisoActionRow].
  *
  * A [selected] item is the one the rest of the screen is about, such as the note a second pane shows. It has a strong
- * outline along the row's edge and its title in bold. The outline takes no room of its own, so selecting an item moves
- * nothing, as long as its title still fits in bold: keep the titles of such a list to one line.
+ * outline along the row's edge and its title in bold. Every item keeps its title [RisoSpacing.small] from an edge of
+ * the row with no control at it, which is clear of that outline, so selecting an item moves nothing, as long as its
+ * title still fits in bold: keep the titles of such a list to one line.
  *
  * ```
  * RisoListItem(
@@ -72,6 +75,9 @@ public fun RisoListItem(
 ) {
     val contentColor = if (enabled) LocalContentColor.current else RisoTheme.colors.disabled
     val titleStyle = RisoTheme.typography.body.let { if (selected) it.copy(fontWeight = FontWeight.Bold) else it }
+    val hasLeading = leading != null
+    val hasTrailing = trailing != null
+    val ring = selectedRing(isSelected = selected, hasLeading = hasLeading, hasTrailing = hasTrailing)
     Row(
         modifier = modifier.fillMaxWidth().selectedOutline(isSelected = selected),
         horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.extraSmall),
@@ -82,12 +88,8 @@ public fun RisoListItem(
             modifier = Modifier
                 .weight(1f)
                 .sizeIn(minHeight = RisoTheme.layout.minimumTouchTarget)
-                .bodyClick(enabled = enabled, isSelected = selected, onClickLabel = onClickLabel, onClick = onClick)
-                // A body that isn't clickable keeps the same space, so titles line up.
-                .ringSpace(
-                    horizontalSpace = HorizontalRingSpace.Reserved,
-                    verticalPadding = RisoTheme.spacing.extraSmall,
-                ),
+                .bodyClick(enabled = enabled, selectedRing = ring, onClickLabel = onClickLabel, onClick = onClick)
+                .bodySpace(hasLeading = hasLeading, hasTrailing = hasTrailing),
             verticalArrangement = Arrangement.Center,
         ) {
             CompositionLocalProvider(LocalContentColor provides contentColor) {
@@ -101,7 +103,7 @@ public fun RisoListItem(
     }
 }
 
-// Drawn over the row's edge, where the body keeps room for its focus ring, so it takes none of its own.
+// Drawn over the row's edge, where the body keeps room for it, so it takes none of its own.
 @Composable
 @ReadOnlyComposable
 private fun Modifier.selectedOutline(isSelected: Boolean): Modifier = if (isSelected) {
@@ -110,14 +112,41 @@ private fun Modifier.selectedOutline(isSelected: Boolean): Modifier = if (isSele
     this
 }
 
+// A body that isn't clickable keeps the same space, so titles line up. At a side without a control the body lies on
+// the row's edge, and keeps what every full-width row keeps there.
+@Composable
+private fun Modifier.bodySpace(hasLeading: Boolean, hasTrailing: Boolean): Modifier {
+    val edgePadding = rowEdgePadding()
+    return ringSpace(horizontalSpace = HorizontalRingSpace.Reserved, verticalPadding = RisoTheme.spacing.extraSmall)
+        .padding(start = if (hasLeading) 0.dp else edgePadding, end = if (hasTrailing) 0.dp else edgePadding)
+}
+
+// The shape the ring of a selected row is inset from, or null for a row that isn't selected. That ring would lie on
+// the row's outline and not show, so it goes inside the outline wherever the body lies on the row's edge: above,
+// below, and at a side without a control. At a side with one, the body's edge is inside the row, and the ring stays
+// on it.
+@Composable
+@ReadOnlyComposable
+private fun selectedRing(isSelected: Boolean, hasLeading: Boolean, hasTrailing: Boolean): Shape? {
+    val borders = RisoTheme.borders
+    val inset = borders.outlineRingInset(borders.strong)
+    return if (isSelected) {
+        SidewaysOutline(
+            startOverhang = if (hasLeading) inset else 0.dp,
+            endOverhang = if (hasTrailing) inset else 0.dp,
+        )
+    } else {
+        null
+    }
+}
+
 @Composable
 private fun Modifier.bodyClick(
     enabled: Boolean,
-    isSelected: Boolean,
+    selectedRing: Shape?,
     onClickLabel: String?,
     onClick: (() -> Unit)?,
 ): Modifier {
-    val borders = RisoTheme.borders
     val target = if (onClick == null) {
         semantics(mergeDescendants = true) {}
     } else {
@@ -125,20 +154,27 @@ private fun Modifier.bodyClick(
             enabled = enabled,
             role = Role.Button,
             onClickLabel = onClickLabel,
-            // The ring of a selected row would lie on the row's outline and not show. It moves inside the outline
-            // above and below, where the body has the room, and stays on the body's edge at the sides.
-            outline = if (isSelected) SidewaysOutline(overhang = borders.outlineRingInset(borders.strong)) else null,
+            outline = selectedRing,
             onClick = onClick,
         )
     }
-    return if (isSelected) target.semantics { selected = true } else target
+    return if (selectedRing != null) target.semantics { selected = true } else target
 }
 
-// A rectangle wider than the control by the ring's inset on each side. The ring is inset from it on all four sides,
-// which puts it back on the control's own edge at the sides.
-private data class SidewaysOutline(val overhang: Dp) : Shape {
+// A rectangle wider than the control by the ring's inset at a side where the ring belongs on the control's own edge.
+// The ring is inset from the rectangle on all four sides, which puts it back on that edge there.
+private data class SidewaysOutline(val startOverhang: Dp, val endOverhang: Dp) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val reach = with(density) { overhang.toPx() }
-        return Outline.Rectangle(Rect(left = -reach, top = 0f, right = size.width + reach, bottom = size.height))
+        val start = with(density) { startOverhang.toPx() }
+        val end = with(density) { endOverhang.toPx() }
+        val isLeftToRight = layoutDirection == LayoutDirection.Ltr
+        return Outline.Rectangle(
+            Rect(
+                left = if (isLeftToRight) -start else -end,
+                top = 0f,
+                right = size.width + if (isLeftToRight) end else start,
+                bottom = size.height,
+            ),
+        )
     }
 }

@@ -163,6 +163,11 @@ A day's content that is taller than its share of the month is cut off at the cel
   page when the finger lifts, as `RisoPagedColumn` already did. The content followed the finger before. Pass
   `RisoPaging(swipeMode = RisoPageSwipeMode.FollowFinger)` to keep that, which a top bar that collapses as the content
   scrolls needs.
+- Full-width rows keep what they show 8dp (`RisoSpacing.small`) from their edges, where it was 3dp, so the title of
+  a selected `RisoListItem` is clear of its outline: `RisoCheckboxRow`, `RisoSwitchRow`, `RisoRadioRow`,
+  `RisoActionRow`, `RisoDisclosureRow`, and `RisoListItem` at a side without a control. A row has up to 10dp less
+  for its label, so one that only just fit may wrap. Give a heading of your own above such rows 8dp at its sides, or
+  use `RisoSectionHeading`.
 - Recompile everything that uses Riso. `RisoLayoutTokens` has two new properties and `RisoPaging` has one, and
   `RisoAdaptivePaneLayout`, `RisoScaffold`, `RisoPickerDialog`, `RisoDatePicker`, `RisoListItem` and
   `Modifier.risoVerticalScroll` have new parameters, all with defaults. Pass arguments by name, because some of the new
@@ -371,7 +376,7 @@ RisoActionRow(onClick = { showPatterns = true }) {
 
 `RisoValueRow` is an action row for a setting: its name, and the value it has now at the row's far end. When the two
 don't fit on one line, the value goes below the name, so neither is cut short. `RisoSectionHeading` names a group of
-rows and is announced as a heading.
+rows and is announced as a heading. It starts where the rows below it start, 8dp from the edge.
 
 ```kotlin
 RisoSectionHeading(text = "Calendar")
@@ -379,7 +384,8 @@ RisoValueRow(label = "Week starts on", value = weekStart.name, onClick = { showW
 ```
 
 Pass `selected = true` to the `RisoListItem` that the rest of the screen is about, such as the note a second pane
-shows. It gets a strong outline and a bold title, and takes no more room than before.
+shows. It gets a strong outline and a bold title, and takes no more room than before. The focus ring of a selected
+item shows inside the outline.
 
 Use `RisoDialog` for custom titles, scrolling footers or other controls. Back and outside taps request dismissal. The
 caller controls visibility and scrolling. The surface fills the theme's dialog width within its cap and, by default

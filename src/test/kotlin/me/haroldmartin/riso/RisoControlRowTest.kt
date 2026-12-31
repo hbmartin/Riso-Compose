@@ -36,6 +36,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -171,8 +172,8 @@ class RisoControlRowTest {
         assertFalse("intrinsic end-marked label overflowed", maxEndLayout.didOverflowHeight)
 
         val fitted = with(composeRule.density) {
-            textWidth.toDp() + RisoThemeDefaults.borders.ringDepth() * 2 + RisoThemeDefaults.layout.checkboxSize +
-                RisoThemeDefaults.spacing.small
+            textWidth.toDp() + RisoThemeDefaults.borders.rowInset(spacing = RisoThemeDefaults.spacing) * 2 +
+                RisoThemeDefaults.layout.checkboxSize + RisoThemeDefaults.spacing.small
         }
         composeRule.onNodeWithTag("fitted").assertWidthIsEqualTo(fitted)
         val fittedLayout = textLayout("fittedLabel")
@@ -194,7 +195,7 @@ class RisoControlRowTest {
                     .size
                     .width
                 val switchBoundaryWidth = with(composeRule.density) {
-                    boundaryTextWidth.toDp() + RisoTheme.borders.ringDepth() * 2 +
+                    boundaryTextWidth.toDp() + RisoTheme.borders.rowInset(spacing = RisoTheme.spacing) * 2 +
                         RisoTheme.layout.switchWidth + RisoTheme.spacing.small - 4.dp
                 }
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -307,7 +308,7 @@ class RisoControlRowTest {
             }
         }
 
-        val ringPx = with(composeRule.density) { RisoThemeDefaults.borders.ringDepth().roundToPx() * 2 }
+        val ringPx = with(composeRule.density) { RisoThemeDefaults.borders.rowInset(spacing = RisoThemeDefaults.spacing).roundToPx() * 2 }
         val gapPx = with(composeRule.density) { RisoThemeDefaults.spacing.small.roundToPx() }
         val checkboxPx = with(composeRule.density) { RisoThemeDefaults.layout.checkboxSize.roundToPx() }
         val switchPx = with(composeRule.density) { RisoThemeDefaults.layout.switchWidth.roundToPx() }
@@ -442,6 +443,31 @@ class RisoControlRowTest {
         assertTrue("RTL label should wrap", rtlPlainLayout.lineCount > 1)
         assertEquals(rtlPlainLayout.lineCount, rtlMinLayout.lineCount)
         assertFalse("RTL min label overflowed", rtlMinLayout.didOverflowHeight)
+    }
+
+    // A row held below the height it needs to wrap can give its content the room at its ends. While the content
+    // fits without that room the row keeps it, so its label starts where the labels of the rows around it do.
+    @Test
+    fun aRowTooShortToWrapKeepsTheRoomAtItsEndsWhileItsContentFits() {
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.width(280.dp)) {
+                    RisoActionRow({}, markPosition = RisoMarkPosition.End) { Text("Open", Modifier.testTag("free")) }
+                    RisoActionRow({}, Modifier.height(48.dp), markPosition = RisoMarkPosition.End) {
+                        Text("Open", Modifier.testTag("held"))
+                    }
+                    RisoCheckboxRow(false, {}) { Text("Show", Modifier.testTag("freeMarked")) }
+                    RisoCheckboxRow(false, {}, Modifier.height(48.dp)) { Text("Show", Modifier.testTag("heldMarked")) }
+                }
+            }
+        }
+        val inset = RisoThemeDefaults.borders.rowInset(spacing = RisoThemeDefaults.spacing)
+
+        composeRule.onNodeWithTag("free", useUnmergedTree = true).assertLeftPositionInRootIsEqualTo(inset)
+        composeRule.onNodeWithTag("held", useUnmergedTree = true).assertLeftPositionInRootIsEqualTo(inset)
+        composeRule.onNodeWithTag("heldMarked", useUnmergedTree = true).assertLeftPositionInRootIsEqualTo(
+            composeRule.onNodeWithTag("freeMarked", useUnmergedTree = true).getUnclippedBoundsInRoot().left,
+        )
     }
 
     private fun heightOf(tag: String): Dp = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().height
