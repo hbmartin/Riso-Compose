@@ -109,16 +109,18 @@ public fun RisoTextField(
  * takes a [TextFieldState], and it always shows [value]: an edit that [onValueChange] doesn't answer by passing the
  * new text is taken back, and a different text replaces it.
  *
- * Set the text you pass as [value] inside [onValueChange] itself, in Compose state or a `StateFlow` for example. The
- * field compares the two before the next frame. A value that arrives later, from a database or over the network,
- * loses what the user typed in the meantime and restarts the keyboard's suggestions on every key. With a holder like
- * that, use the [TextFieldState] overload.
+ * Set the text you pass as [value] inside [onValueChange] itself, in Compose state or in a `MutableStateFlow` you
+ * collect on the main thread. The field compares the two before the next frame. A value that arrives later, from a
+ * database, over the network or through a flow that changes threads, loses what the user typed in the meantime and
+ * restarts the keyboard's suggestions on every key. With a holder like that, use the [TextFieldState] overload.
  *
  * The cursor and the selection stay with the field. A value set from outside leaves them where they were, as far as
- * the new text reaches.
+ * the new text reaches. After an edit you answer with a different text, the cursor stays as far from the end of the
+ * text as the edit left it, if the text after it is the same. The field keeps them and the undo history in the saved
+ * instance state, with the text they belong to.
  *
- * Undo and redo step through the texts you passed, and [onValueChange] hears of each step as it does of an edit. One
- * it refuses ends the history.
+ * Undo and redo step through the texts you passed, and [onValueChange] hears of each step as it does of an edit. A
+ * step it refuses isn't taken. One it answers with a different text ends the history.
  *
  * @param value The text to show.
  * @param onValueChange Called with the new text when the user edits it. Pass that text, or the one to show in its

@@ -505,8 +505,9 @@ action rather than running the same query twice.
 
 `RisoTextField` also takes the text as a `String`, for a screen that holds its form in one state object. That
 overload always shows the value you pass: an edit that `onValueChange` doesn't answer with the new text is taken back.
-Set the value inside `onValueChange`, in Compose state or a `StateFlow`. A value that arrives later, from a database
-for example, loses what was typed in the meantime, so use the `TextFieldState` overload with a holder like that.
+Set the value inside `onValueChange`, in Compose state or in a `MutableStateFlow` you collect on the main thread. A
+value that arrives later, from a database or through a flow that changes threads, loses what was typed in the meantime,
+so use the `TextFieldState` overload with a holder like that.
 
 ```kotlin
 RisoTextField(value = event.title, onValueChange = { title -> event = event.copy(title = title) }, label = "Title")

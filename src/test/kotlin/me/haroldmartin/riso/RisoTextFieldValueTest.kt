@@ -4,12 +4,14 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -17,6 +19,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,6 +92,73 @@ class RisoTextFieldValueTest {
         assertEquals(TextRange(3), selection())
     }
 
+    // Undoing the edit brings the selection back with the letter, and the caller's text is the same as that.
+    @Test
+    fun typingOverASelectionTheCallerPutsBackLeavesTheCursorAfterIt() {
+        var text by mutableStateOf("A")
+        composeRule.setContent {
+            RisoTheme { RisoTextField(value = text, onValueChange = { text = it.uppercase() }) }
+        }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 1, true) }
+
+        field.performTextInput("a")
+
+        assertEquals("A", shownText())
+        assertEquals(TextRange(1), selection())
+    }
+
+    @Test
+    fun refusedEditInTheMiddleLeavesTheCursorWhereItWas() {
+        composeRule.setContent {
+            RisoTheme { RisoTextField(value = "1234", onValueChange = {}) }
+        }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(2, 2, true) }
+
+        field.performTextInput("x")
+
+        assertEquals("1234", shownText())
+        assertEquals(TextRange(2), selection())
+    }
+
+    // The refused letter shares an undo step with the digit before it, so the caller's whole text is written again.
+    @Test
+    fun refusedEditAfterAnAcceptedOneLeavesTheCursorAfterTheAcceptedOne() {
+        var text by mutableStateOf("ab")
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(value = text, onValueChange = { proposed -> if ('x' !in proposed) text = proposed })
+            }
+        }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(1, 1, true) }
+
+        field.performTextInput("1")
+        field.performTextInput("x")
+
+        assertEquals("a1b", shownText())
+        assertEquals(TextRange(2), selection())
+    }
+
+    @Test
+    fun textTheCallerAddsBeforeTheCursorMovesTheCursorWithIt() {
+        var text by mutableStateOf("123")
+        composeRule.setContent {
+            RisoTheme {
+                RisoTextField(
+                    value = text,
+                    onValueChange = { proposed ->
+                        val digits = proposed.filter(Char::isDigit)
+                        text = if (digits.length > 3) "${digits.take(3)}-${digits.drop(3)}" else digits
+                    },
+                )
+            }
+        }
+
+        field.performTextInput("4")
+
+        assertEquals("123-4", shownText())
+        assertEquals(TextRange(5), selection())
+    }
+
     @Test
     fun valueSetFromOutsideReplacesTheTextWithoutAReport() {
         var text by mutableStateOf("first")
@@ -148,15 +218,91 @@ class RisoTextFieldValueTest {
         }
         assertEquals("", shownText())
 
-        // A redo the caller refuses is taken back like any other edit.
+        // A redo the caller refuses isn't taken, and is still there to ask for again.
         composeRule.runOnIdle {
             isAccepting = false
             controlled.field.undoState.redo()
         }
         composeRule.runOnIdle { assertEquals(listOf("abc", "", "abc"), reports) }
         assertEquals("", shownText())
-        // The steps that lead to the refused text go, or each undo would bring it up to be refused again.
         composeRule.runOnIdle {
+            assertFalse(controlled.field.undoState.canUndo)
+            assertTrue(controlled.field.undoState.canRedo)
+            isAccepting = true
+            controlled.field.undoState.redo()
+        }
+        assertEquals("abc", shownText())
+        composeRule.runOnIdle { assertEquals("abc", text) }
+    }
+
+    // The two letters go in at different places, so each is an undo step of its own.
+    @Test
+    fun undoTheCallerRefusesIsNotTakenAndKeepsTheHistory() {
+        var text by mutableStateOf("")
+        var isAccepting by mutableStateOf(true)
+        val reports = mutableListOf<String>()
+        lateinit var controlled: ControlledText
+        composeRule.setContent {
+            RisoTheme {
+                controlled = rememberControlledText(
+                    value = text,
+                    onValueChange = {
+                        reports += it
+                        if (isAccepting) text = it
+                    },
+                )
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
+            }
+        }
+        field.performTextInput("a")
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 0, true) }
+        field.performTextInput("b")
+        assertEquals("ba", shownText())
+
+        composeRule.runOnIdle {
+            isAccepting = false
+            controlled.field.undoState.undo()
+        }
+        assertEquals("ba", shownText())
+        composeRule.runOnIdle {
+            assertEquals(listOf("a", "ba", "a"), reports)
+            assertTrue(controlled.field.undoState.canUndo)
+            assertFalse(controlled.field.undoState.canRedo)
+            isAccepting = true
+            controlled.field.undoState.undo()
+        }
+        assertEquals("a", shownText())
+        composeRule.runOnIdle { controlled.field.undoState.undo() }
+        assertEquals("", shownText())
+        composeRule.runOnIdle { assertEquals("", text) }
+    }
+
+    // Going back to the text before the step would bring up the text the caller changed, for it to change again.
+    @Test
+    fun undoTheCallerAnswersWithAnotherTextEndsTheHistory() {
+        var text by mutableStateOf("")
+        var isShouting by mutableStateOf(false)
+        lateinit var controlled: ControlledText
+        composeRule.setContent {
+            RisoTheme {
+                controlled = rememberControlledText(
+                    value = text,
+                    onValueChange = { text = if (isShouting) it.uppercase() else it },
+                )
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
+            }
+        }
+        field.performTextInput("a")
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 0, true) }
+        field.performTextInput("b")
+
+        composeRule.runOnIdle {
+            isShouting = true
+            controlled.field.undoState.undo()
+        }
+        assertEquals("A", shownText())
+        composeRule.runOnIdle {
+            assertEquals("A", text)
             assertFalse(controlled.field.undoState.canUndo)
             assertFalse(controlled.field.undoState.canRedo)
         }
@@ -228,7 +374,7 @@ class RisoTextFieldValueTest {
 
     // A refused edit that was a step of its own comes out of the history without a write, and stays behind as a redo.
     @Test
-    fun redoOfARefusedEditIsRefusedAgainAndEndsTheHistory() {
+    fun redoOfARefusedEditIsRefusedAgainAndKeepsTheHistory() {
         var text by mutableStateOf("")
         val reports = mutableListOf<String>()
         lateinit var controlled: ControlledText
@@ -244,19 +390,75 @@ class RisoTextFieldValueTest {
                 RisoTextField(state = controlled.field, inputTransformation = controlled.report)
             }
         }
+        field.performTextInput("1")
+        // Not where the digit ended, so the letter doesn't join the digit's step.
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 0, true) }
         field.performTextInput("x")
-        assertEquals("", shownText())
+        assertEquals("1", shownText())
+        assertEquals(TextRange(0), selection())
 
+        composeRule.runOnIdle { controlled.field.undoState.redo() }
+        assertEquals("1", shownText())
         composeRule.runOnIdle {
-            assertFalse(controlled.field.undoState.canUndo)
-            controlled.field.undoState.redo()
+            assertEquals(listOf("1", "x1", "x1"), reports)
+            assertTrue(controlled.field.undoState.canUndo)
+            controlled.field.undoState.undo()
         }
         assertEquals("", shownText())
-        composeRule.runOnIdle {
-            assertEquals(listOf("x", "x"), reports)
-            assertFalse(controlled.field.undoState.canUndo)
-            assertFalse(controlled.field.undoState.canRedo)
+        composeRule.runOnIdle { assertEquals("", text) }
+    }
+
+    @Test
+    fun cursorSelectionAndUndoComeBackWithSavedState() {
+        var text by mutableStateOf("")
+        lateinit var controlled: ControlledText
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            RisoTheme {
+                controlled = rememberControlledText(value = text, onValueChange = { text = it })
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
+            }
         }
+        field.performTextInput("abcd")
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(1, 3, true) }
+        val before = composeRule.runOnIdle { controlled }
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        assertEquals("abcd", shownText())
+        assertEquals(TextRange(1, 3), selection())
+        composeRule.runOnIdle {
+            assertTrue("the state is a new one, made from what was saved", controlled !== before)
+            assertTrue(controlled.field.undoState.canUndo)
+            controlled.field.undoState.undo()
+        }
+        assertEquals("", shownText())
+        composeRule.runOnIdle { assertEquals("", text) }
+    }
+
+    // A caller that only remembers its text comes back with the first one, and the field shows what the caller has.
+    @Test
+    fun savedTextGivesWayToTheValueTheCallerComesBackWith() {
+        val reports = mutableListOf<String>()
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            RisoTheme {
+                var text by remember { mutableStateOf("") }
+                RisoTextField(
+                    value = text,
+                    onValueChange = {
+                        reports += it
+                        text = it
+                    },
+                )
+            }
+        }
+        field.performTextInput("abc")
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        assertEquals("", shownText())
+        assertEquals(listOf("abc"), reports)
     }
 
     @Test
