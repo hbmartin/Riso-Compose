@@ -239,7 +239,7 @@ private class SearchFieldMeasurePolicy(
     private val minimumFieldWidth: Dp,
 ) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
-        val (fieldNodes, clearNodes) = measurables
+        val (fieldNodes, clearNodes) = twoSlots(measurables)
         val fieldNode = checkNotNull(fieldNodes.singleOrNull())
         val clearNode = clearNodes.singleOrNull()
         val gapPx = gap.roundToPx().coerceAtLeast(minimumValue = 0)
@@ -333,7 +333,7 @@ private class SearchFieldMeasurePolicy(
         measurables: List<List<IntrinsicMeasurable>>,
         height: Int,
     ): Int {
-        val (fieldNodes, clearNodes) = measurables
+        val (fieldNodes, clearNodes) = twoSlots(measurables)
         val safeHeight = intrinsicCrossAxis(height)
         val fieldWidth = checkNotNull(fieldNodes.singleOrNull()).minIntrinsicWidth(safeHeight)
         val clearWidth = clearNodes.singleOrNull()?.minIntrinsicWidth(safeHeight) ?: 0
@@ -348,7 +348,7 @@ private class SearchFieldMeasurePolicy(
         measurables: List<List<IntrinsicMeasurable>>,
         height: Int,
     ): Int {
-        val (fieldNodes, clearNodes) = measurables
+        val (fieldNodes, clearNodes) = twoSlots(measurables)
         val safeHeight = intrinsicCrossAxis(height)
         val gapPx = gap.roundToPx().coerceAtLeast(minimumValue = 0)
         val reservedPx = reservedButtonWidth.roundToPx().coerceAtLeast(minimumValue = 0)
@@ -381,7 +381,7 @@ private class SearchFieldMeasurePolicy(
         width: Int,
         measureHeight: IntrinsicMeasurable.(Int) -> Int,
     ): Int {
-        val (fieldNodes, clearNodes) = measurables
+        val (fieldNodes, clearNodes) = twoSlots(measurables)
         val fieldNode = checkNotNull(fieldNodes.singleOrNull())
         val clearNode = clearNodes.singleOrNull()
         val gapPx = gap.roundToPx().coerceAtLeast(minimumValue = 0)

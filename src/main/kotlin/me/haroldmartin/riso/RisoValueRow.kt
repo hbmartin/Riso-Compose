@@ -86,7 +86,7 @@ private class ValueRowMeasurePolicy(
     private val tightHeight: Dp,
 ) : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
-        val (label, value) = measurables
+        val (label, value) = twoSlots(measurables)
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val isOneLine = fitsOneLine(label = label, value = value, width = constraints.maxWidth)
         val labelPlaceable = label.measure(loose)
@@ -155,7 +155,7 @@ private class ValueRowMeasurePolicy(
             value.maxIntrinsicWidth(Constraints.Infinity)
 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
-        val (label, value) = measurables
+        val (label, value) = twoSlots(measurables)
         return maxOf(
             a = label.minIntrinsicWidth(Constraints.Infinity),
             b = value.minIntrinsicWidth(Constraints.Infinity),
@@ -163,7 +163,7 @@ private class ValueRowMeasurePolicy(
     }
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
-        val (label, value) = measurables
+        val (label, value) = twoSlots(measurables)
         return layoutSize(total = oneLineWidth(label = label, value = value))
     }
 
@@ -178,7 +178,7 @@ private class ValueRowMeasurePolicy(
         width: Int,
         heightOf: (IntrinsicMeasurable, Int) -> Int,
     ): Int {
-        val (label, value) = measurables
+        val (label, value) = twoSlots(measurables)
         val labelHeight = heightOf(label, width)
         val valueHeight = heightOf(value, width)
         return if (fitsOneLine(label = label, value = value, width = width)) {

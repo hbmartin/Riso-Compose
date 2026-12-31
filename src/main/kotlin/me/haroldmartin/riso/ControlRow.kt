@@ -239,7 +239,7 @@ private class ControlRowMeasurePolicy(
 }
 
 private fun <T> slots(measurables: List<List<T>>): Pair<T, T> {
-    val (markNodes, contentNodes) = measurables
+    val (markNodes, contentNodes) = twoSlots(measurables)
     return checkNotNull(markNodes.singleOrNull()) to checkNotNull(contentNodes.singleOrNull())
 }
 
