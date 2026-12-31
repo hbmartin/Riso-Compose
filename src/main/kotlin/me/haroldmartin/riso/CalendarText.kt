@@ -45,11 +45,12 @@ internal class CalendarText(val region: Locale) {
         minimumIntegerDigits = 2
     }
 
-    // "24"
-    fun number(value: Int): String = numbers.format(value.toLong())
+    // "24". Every composition in the process shares this object, and a NumberFormat, unlike the formatters of dates
+    // here, isn't safe for two threads to use at once.
+    fun number(value: Int): String = synchronized(numbers) { numbers.format(value.toLong()) }
 
     // "05"
-    fun paddedNumber(value: Int): String = twoDigits.format(value.toLong())
+    fun paddedNumber(value: Int): String = synchronized(twoDigits) { twoDigits.format(value.toLong()) }
 
     // "Thursday, December 24, 2026"
     fun date(date: LocalDate): String = fullDate.format(date)

@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
@@ -378,6 +380,42 @@ class RisoMonthGridTest {
         val cell = day(15).assertHasNoClickAction().assertIsSelected().getUnclippedBoundsInRoot()
         assertEquals(60.dp, cell.width)
         assertEquals(48.dp, cell.height)
+    }
+
+    // "Not selected" is for a day that could be chosen. A day that only shows says so only when it is the chosen one.
+    @Test
+    fun aDayThatOnlyShowsIsNotAChoiceUnlessItIsTheChosenOne() {
+        composeRule.setContent {
+            RisoTheme {
+                Row {
+                    RisoDayCell(date = december.atDay(14))
+                    RisoDayCell(date = december.atDay(15), selected = true)
+                    RisoDayCell(date = december.atDay(16), onClick = {})
+                }
+            }
+        }
+
+        day(14).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+        day(15).assertIsSelected()
+        day(16).assertIsNotSelected()
+    }
+
+    @Test
+    fun aDayIsAtLeastATouchTargetWideAndTall() {
+        composeRule.setContent {
+            RisoTheme {
+                Row {
+                    RisoDayCell(date = december.atDay(14), onClick = {})
+                    RisoDayCell(date = december.atDay(15))
+                }
+            }
+        }
+
+        for (dayOfMonth in 14..15) {
+            val cell = day(dayOfMonth).getUnclippedBoundsInRoot()
+            assertEquals(48.dp, cell.width)
+            assertEquals(48.dp, cell.height)
+        }
     }
 
     @Test

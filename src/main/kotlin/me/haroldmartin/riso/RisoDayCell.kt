@@ -3,7 +3,7 @@ package me.haroldmartin.riso
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -30,11 +30,12 @@ import java.time.LocalDate
  *
  * Without [content], the number fills the cell, as in [RisoDatePicker]. With it, the number stands in a box along
  * the top and [content] below, cut off where the cell ends. Give every day of a month the same of the two, with an
- * empty [content] for a day that has nothing to show, so the numbers line up. A cell is at least as tall as a touch
- * target unless its parent fixes its height.
+ * empty [content] for a day that has nothing to show, so the numbers line up. A cell is at least as tall and as wide
+ * as a touch target unless its parent fixes its size, as a [RisoMonthGrid] fixes its width.
  *
- * With [onClick], the day is one choice of the month's days, and accessibility services hear its full date, whether
- * it is today, and then what [content] says. Put the days of a month you can choose from in a parent with
+ * Accessibility services hear the day's full date, whether it is today, and then what [content] says. With
+ * [onClick], the day is one choice of the month's days, and they also hear whether it is the chosen one. A day that
+ * only shows says so only when it is. Put the days of a month you can choose from in a parent with
  * `Modifier.selectableGroup()`.
  *
  * ```
@@ -72,7 +73,8 @@ public fun RisoDayCell(
     val look = ChoiceLook(isSelected = selected, isMarked = today, isEnabled = enabled, isFaint = adjacent)
     // The date belongs to the number and not to the cell, so accessibility services read the content after it.
     val described = Modifier.semantics { contentDescription = description }
-    val sized = modifier.heightIn(min = RisoTheme.layout.minimumTouchTarget)
+    val touch = RisoTheme.layout.minimumTouchTarget
+    val sized = modifier.sizeIn(minWidth = touch, minHeight = touch)
     val target = if (onClick == null) {
         sized.semantics(mergeDescendants = true) {}
     } else {
@@ -84,8 +86,10 @@ public fun RisoDayCell(
             onClick = onClick,
         )
     }
+    // "Not selected" is for a day that could be chosen, so a day that only shows says nothing unless it is chosen.
+    val isChoice = onClick != null || selected
     val cell = target.semantics {
-        this.selected = selected
+        if (isChoice) this.selected = selected
         if (!enabled) disabled()
     }
     if (content == null) {
