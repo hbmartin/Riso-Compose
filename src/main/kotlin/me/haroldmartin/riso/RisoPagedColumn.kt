@@ -117,7 +117,9 @@ private fun HandleListMoves(state: RisoPagedListState, onPageTurn: (RisoListPosi
                 if (move is ListMove.To) withFrameNanos {}
                 val request = ListMoveRequest(move)
                 state.request = request
-                request.result.await()?.let { position -> currentOnPageTurn(position) }
+                val position = request.result.await()
+                state.finishMove(move)
+                position?.let(currentOnPageTurn)
             }
         } finally {
             state.request = null

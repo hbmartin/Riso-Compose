@@ -572,6 +572,9 @@ Page Up, Page Down and the volume keys turn the list's pages while focus is in i
 a `RisoPickerDialog`, pass `paging = RisoPaging(keys = false)` to the dialog as well, because its body takes the keys
 the list leaves when it's taller than the window. When the picker's page buttons don't fit, the Up and Down arrow
 keys can move focus directly to a result on the previous or next page with either `keys` setting.
+If Up or Down would turn the page, use Left from the first visible result to reach controls above the list, or Right
+from the last to reach controls below it. A control on the side takes focus first. Left and Right swap roles in
+right-to-left layouts.
 
 `RisoToggleButton` is a button that stays on, for a row of choices that can each be on: the days an alarm repeats.
 It is always as wide as its checked form, so checking one moves none of the others.

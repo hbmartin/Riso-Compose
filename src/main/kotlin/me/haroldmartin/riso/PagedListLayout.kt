@@ -48,7 +48,8 @@ private fun <T> SubcomposeMeasureScope.layoutPage(
     val navigator = ListNavigator(items = items, place = state.place, pages = pages)
     val request = state.request?.takeUnless { it.result.isCompleted }
     val current = navigator.current()
-    val turn = if (request == null) current else navigator.move(from = current, move = request.move)
+    val move = request?.move
+    val turn = if (move == null) current else navigator.move(from = current, move = move)
     val page = pages.from(turn.start)
     val drag = state.dragOffset.roundToInt().coerceIn(minimumValue = -height, maximumValue = height)
     // The page a drag uncovers, moving in from below or above.
@@ -58,6 +59,12 @@ private fun <T> SubcomposeMeasureScope.layoutPage(
         else -> null
     }?.let(pages::from)
     val isTurned = turn.start != current.start
+    // An earlier page can overlap the old one. Focus the closest earlier result, or keep focus on another slice of it.
+    val arrowFocusIndex = if (move is ListMove.Arrow && !move.isForward && page.start.index < current.start.index) {
+        minOf(a = page.end, b = current.start.index) - page.start.index - 1
+    } else {
+        null
+    }
     val position = page.toPosition(itemCount = items.size)
     // Publish during measure so PagedLayout can subcompose PageButtons with the settled enabled state on frame 1.
     state.position = position
@@ -75,7 +82,7 @@ private fun <T> SubcomposeMeasureScope.layoutPage(
         val nextFocus = state.place.takeNextFocus(
             keys = keys,
             isTurned = isTurned,
-            focusLastOnTurn = isTurned && request?.move == ListMove.BackwardToLastRow,
+            arrowFocusIndex = arrowFocusIndex,
         )
         if (nextFocus.isNotEmpty()) contents.moveFocus(nextFocus)
         state.place.settle(turn = turn, keys = keys)

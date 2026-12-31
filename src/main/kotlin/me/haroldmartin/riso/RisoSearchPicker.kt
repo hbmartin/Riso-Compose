@@ -14,14 +14,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.flow.drop
 
 // A row's key is its place among the options shown: options needn't be unique or fit in a Bundle, and a new query
@@ -51,7 +56,8 @@ private val placeKey: (IndexedValue<*>) -> Any = { it.index }
  * show. Unless [keys] is false, Page Up, Page Down and the volume keys turn the list's pages while focus is in the
  * list, not while it is in the field. For keys that turn pages wherever focus is, pass [listState] to [RisoPageKeys],
  * which has a switch of its own. When the page buttons don't fit, the Up and Down arrow keys can move focus across
- * page boundaries regardless of [keys].
+ * page boundaries regardless of [keys]. From the first or last visible result, the side arrows can reach controls
+ * above or below the list.
  *
  * @param T The type of the options.
  * @param state Holds the query. Create it with `rememberTextFieldState()`. The field's clear button empties it.
@@ -105,10 +111,14 @@ public fun <T> RisoSearchPicker(
         if (options.isEmpty()) {
             RisoEmptyState(message = emptyMessage, modifier = Modifier.weight(1f).fillMaxWidth())
         } else {
+            val focusManager = LocalFocusManager.current
+            val layoutDirection = LocalLayoutDirection.current
             RisoPagedColumn(
                 items = remember(options) { options.withIndex().toList() },
                 itemKey = placeKey,
-                modifier = Modifier.weight(1f).fillMaxWidth().onKeyEvent(listState::onResultArrow),
+                modifier = Modifier.weight(1f).fillMaxWidth().onKeyEvent { event ->
+                    listState.onResultArrow(event, focusManager, layoutDirection)
+                },
                 state = listState,
                 keys = keys,
             ) { (place, option) ->
@@ -143,7 +153,8 @@ public fun <T> RisoSearchPicker(
  * The list opens on the page that starts with [selected]. A new query returns it to its first page. Unless [keys] is
  * false, Page Up, Page Down and the volume keys turn its pages while focus is in the list, not while it is in the
  * field. When the page buttons don't fit, the Up and Down arrow keys can move focus across page boundaries
- * regardless of [keys].
+ * regardless of [keys]. From the first or last visible result, the side arrows can reach controls above or below
+ * the list.
  *
  * @param T The type of the options.
  * @param options All the options, in display order.
@@ -197,14 +208,51 @@ public fun <T> RisoSearchPicker(
     )
 }
 
-private fun RisoPagedListState.onResultArrow(event: KeyEvent): Boolean {
+private fun RisoPagedListState.onResultArrow(
+    event: KeyEvent,
+    focusManager: FocusManager,
+    layoutDirection: LayoutDirection,
+): Boolean {
     val focused = place.focusedKey
     val isArrowPagingAvailable = place.arePageButtonsHiddenForSpace && event.nativeKeyEvent.hasNoModifiers()
     if (focused == null || !isArrowPagingAvailable || event.type != KeyEventType.KeyDown) return false
-    val move = when (event.key) {
-        Key.DirectionDown -> ListMove.Forward.takeIf { hasNext && focused == place.shownKeys.lastOrNull() }
-        Key.DirectionUp -> ListMove.BackwardToLastRow.takeIf { hasPrevious && focused == place.shownKeys.firstOrNull() }
-        else -> null
+    val isAtBackwardEdge = hasPrevious && focused == place.shownKeys.firstOrNull()
+    val isAtForwardEdge = hasNext && focused == place.shownKeys.lastOrNull()
+    return when (event.key) {
+        Key.DirectionDown -> {
+            isAtForwardEdge && turnFromArrow(isForward = true)
+        }
+
+        Key.DirectionUp -> {
+            isAtBackwardEdge && turnFromArrow(isForward = false)
+        }
+
+        Key.DirectionLeft, Key.DirectionRight -> {
+            focusManager.moveOutsideResults(
+                key = event.key,
+                layoutDirection = layoutDirection,
+                isAtBackwardEdge = isAtBackwardEdge,
+                isAtForwardEdge = isAtForwardEdge,
+            )
+        }
+
+        else -> {
+            false
+        }
     }
-    return move?.let { moves.trySend(it).isSuccess } == true
+}
+
+private fun FocusManager.moveOutsideResults(
+    key: Key,
+    layoutDirection: LayoutDirection,
+    isAtBackwardEdge: Boolean,
+    isAtForwardEdge: Boolean,
+): Boolean {
+    val isLeft = key == Key.DirectionLeft
+    val isTowardStart = isLeft == (layoutDirection == LayoutDirection.Ltr)
+    val isAtEdge = if (isTowardStart) isAtBackwardEdge else isAtForwardEdge
+    val sideways = if (isLeft) FocusDirection.Left else FocusDirection.Right
+    val outside = if (isTowardStart) FocusDirection.Up else FocusDirection.Down
+    // Prefer an actual neighbor on that side, such as a second pane.
+    return isAtEdge && (moveFocus(sideways) || moveFocus(outside))
 }

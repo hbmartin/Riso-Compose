@@ -47,12 +47,11 @@ internal class ListPlace(start: RowPosition) {
         hasShown = false
     }
 
-    // The candidate rows to focus when a new page or a new list leaves out the focused one. Start at the first row
-    // on a turn, or the last for an upward arrow. For a removed row, start where it was and try later rows first.
-    // Keep a handoff pending across rapid turns so the final page still receives focus.
-    fun takeNextFocus(keys: List<Any>, isTurned: Boolean, focusLastOnTurn: Boolean): List<Any> {
-        val focused = focusedKey?.takeUnless { it in keys }
-        val turnIndex = if (focusLastOnTurn) keys.lastIndex else 0
+    // A backward arrow can ask for a row before the old page even when its focused row is still visible.
+    // Other turns start at the first row if focus leaves the page. After removal, start where the row was.
+    fun takeNextFocus(keys: List<Any>, isTurned: Boolean, arrowFocusIndex: Int?): List<Any> {
+        val focused = focusedKey?.takeIf { arrowFocusIndex != null || it !in keys }
+        val turnIndex = arrowFocusIndex ?: 0
         val index = when {
             focused != null -> if (isTurned) turnIndex else shownKeys.indexOf(focused)
             isFocusMoving -> turnIndex
@@ -100,8 +99,16 @@ internal class ListNavigator(
 
     fun move(from: ListTurn, move: ListMove): ListTurn = when (move) {
         ListMove.Forward -> forward(from)
-        ListMove.Backward, ListMove.BackwardToLastRow -> backward(from)
+        ListMove.Backward -> backward(from)
+        is ListMove.Arrow -> moveFromArrow(from, move)
         is ListMove.To -> ListTurn(start = startShowing(move.index), steps = emptyList())
+    }
+
+    // A query or another caller can move the list before it gets to the arrow's request.
+    private fun moveFromArrow(from: ListTurn, arrow: ListMove.Arrow): ListTurn = when {
+        arrow.from != from.start -> from
+        arrow.isForward -> forward(from)
+        else -> backward(from)
     }
 
     private fun forward(from: ListTurn): ListTurn {
