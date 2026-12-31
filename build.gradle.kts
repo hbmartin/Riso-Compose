@@ -18,7 +18,7 @@ plugins {
 }
 
 group = "me.haroldmartin"
-version = "0.6.0"
+version = "0.7.0"
 
 android {
     namespace = "me.haroldmartin.riso"
