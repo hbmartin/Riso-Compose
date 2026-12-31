@@ -101,9 +101,11 @@ showcase app. Use the terms in `GLOSSARY.md`.
   own padding. Apply ringSpace inside the click target on borderless controls. Full-width rows reserve
   horizontal room for the square ring, and keep what they show `rowInset()` from their edges: `RisoSpacing.small`, or
   more when the borders are thick, which clears the outline of a selected `RisoListItem` and a ring inside it.
-  `RisoSectionHeading` starts there too. Give the content that padding, and up to both ring depths of the gap between
-  the mark and the content, only when the row's height is bounded below the touch target plus both ring depths and
-  the content needs it, so start-marked labels in an ordinary column start together.
+  `RisoSectionHeading` starts there too. A group's label (`LabeledGroup`) doesn't: it stays at the group's edge, in
+  line with the labels of fields, so the rows of a `RisoRadioGroup` start further in than their label. Give the
+  content that padding, and up to both ring depths of the gap between the mark and the content, only when the row's
+  height is bounded below the touch target plus both ring depths and the content needs it, so start-marked labels in
+  an ordinary column start together.
   Measure caller content once without probing its intrinsics. A multi-slot layout still answers a parent's intrinsic
   queries with the same split it measures with: the defaults report each slot's cross-axis size as the query bound,
   so height queries see each slot as wide as the whole query. Only links check
