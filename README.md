@@ -6,7 +6,7 @@ Riso is a Jetpack Compose design system for e-ink displays. It is vendor-neutral
 
 ```kotlin
 dependencies {
-    implementation("me.haroldmartin:riso-compose:0.5.0")
+    implementation("me.haroldmartin:riso-compose:0.6.0")
 }
 ```
 
@@ -35,7 +35,7 @@ Consumers need JDK 21 or later, and the Compose compiler plugin of their Kotlin 
 
 | Riso | `minSdk` | `compileSdk` | Compose BOM | AGP | Kotlin |
 |---|---|---|---|---|---|
-| 0.5.0 | 26 | 37.1 | 2026.12.00 | 9.1.0 or later | 2.4.0 or later |
+| 0.5.0 and 0.6.0 | 26 | 37.1 | 2026.12.00 | 9.1.0 or later | 2.4.0 or later |
 | 0.2.0 to 0.4.0 | 24 | 37.1 | 2026.12.00 | 9.1.0 or later | 2.4.0 or later |
 
 Riso is built with AGP 9.5.3 and Kotlin 2.5.0. The table's AGP and Kotlin versions are the oldest that built a small app
