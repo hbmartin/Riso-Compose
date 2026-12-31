@@ -63,6 +63,9 @@ public class RisoPagedListState(initialIndex: Int = 0) : RisoPager {
     internal var request: ListMoveRequest? by mutableStateOf(null)
 
     @Suppress("AvoidVarsExceptWithDelegate")
+    private var pendingArrow: ListMove.Arrow? = null
+
+    @Suppress("AvoidVarsExceptWithDelegate")
     internal var dragOffset: Float by mutableFloatStateOf(0f)
 
     @Suppress("AvoidVarsExceptWithDelegate")
@@ -74,6 +77,19 @@ public class RisoPagedListState(initialIndex: Int = 0) : RisoPager {
 
     override fun nextPage() {
         if (position != null) moves.trySend(ListMove.Forward)
+    }
+
+    // Several key events can see the same focused row before the layout places the requested page.
+    internal fun turnFromArrow(isForward: Boolean): Boolean {
+        if (pendingArrow != null) return true
+        val move = ListMove.Arrow(from = place.start, isForward = isForward)
+        val isQueued = moves.trySend(move).isSuccess
+        if (isQueued) pendingArrow = move
+        return isQueued
+    }
+
+    internal fun finishMove(move: ListMove) {
+        if (pendingArrow === move) pendingArrow = null
     }
 
     /**
@@ -96,6 +112,7 @@ public class RisoPagedListState(initialIndex: Int = 0) : RisoPager {
     internal fun detach() {
         isAttached = false
         position = null
+        pendingArrow = null
         place.resetShown()
         // Moves asked for before the list left mustn't turn its pages when it returns.
         generateSequence { moves.tryReceive().getOrNull() }.forEach { _ -> }
@@ -147,7 +164,7 @@ internal sealed interface ListMove {
 
     data object Backward : ListMove
 
-    data object BackwardToLastRow : ListMove
+    data class Arrow(val from: RowPosition, val isForward: Boolean) : ListMove
 
     data class To(val index: Int) : ListMove
 }

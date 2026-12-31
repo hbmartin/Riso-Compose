@@ -1,11 +1,14 @@
 package me.haroldmartin.riso
 
+import android.content.pm.ApplicationInfo
 import android.view.KeyEvent as AndroidKeyEvent
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,7 +20,10 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -42,6 +48,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -456,6 +463,123 @@ class RisoSearchPickerTest {
         row.performKeyInput { pressKey(Key.DirectionUp) }
         row.assertIsFocused()
         assertEquals(top, row.getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    fun upFromAnInitiallySelectedResultFocusesItsPredecessorOnAnOverlappingPage() {
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                RisoSearchPicker(
+                    options = cities,
+                    selected = "Athens",
+                    onSelectionChange = {},
+                    label = "City",
+                    modifier = Modifier.size(width = 96.dp, height = 320.dp),
+                    keys = false,
+                ) { it }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        assertEquals("Athens", shown().first())
+        option("Athens").requestFocus().performKeyInput { pressKey(Key.DirectionUp) }
+
+        option("Athens").assertIsDisplayed()
+        option("Amsterdam").assertIsDisplayed().assertIsFocused()
+    }
+
+    @Test
+    fun sideArrowsLetFocusLeaveAMiddlePageInBothDirections() = assertSideArrowsLeaveMiddlePage(LayoutDirection.Ltr)
+
+    @Test
+    fun sideArrowsSwapDirectionsWhenLeavingAMiddlePageInRtl() = assertSideArrowsLeaveMiddlePage(LayoutDirection.Rtl)
+
+    private fun assertSideArrowsLeaveMiddlePage(direction: LayoutDirection) {
+        val middle = RisoPagedListState(initialIndex = 4)
+        composeRule.setContent {
+            val applicationInfo = LocalContext.current.applicationInfo
+            applicationInfo.flags = applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                RisoTheme {
+                    RisoPickerDialog(
+                        onDismissRequest = {},
+                        title = "Choose city",
+                        modifier = Modifier.size(width = 320.dp, height = 256.dp),
+                        paging = RisoPaging(keys = false),
+                        dismiss = RisoPickerAction("Cancel", {}),
+                        primaryPane = {
+                            input = LocalInputModeManager.current
+                            RisoSearchPicker(
+                                state = rememberTextFieldState(),
+                                options = cities,
+                                selected = null,
+                                onSelectionChange = {},
+                                label = "City",
+                                listState = middle,
+                                keys = false,
+                            ) { it }
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithContentDescription("Next page").assertDoesNotExist()
+        composeRule.runOnIdle { assertTrue(middle.hasPrevious && middle.hasNext) }
+        val page = shown()
+        val towardStart = if (direction == LayoutDirection.Ltr) Key.DirectionLeft else Key.DirectionRight
+        val towardEnd = if (direction == LayoutDirection.Ltr) Key.DirectionRight else Key.DirectionLeft
+
+        option(page.first()).requestFocus().performKeyInput { pressKey(towardStart) }
+        field().assertIsFocused()
+        assertEquals(page, shown())
+
+        option(page.last()).requestFocus().performKeyInput { pressKey(towardEnd) }
+        composeRule.onNodeWithText("Cancel").assertIsFocused()
+        assertEquals(page, shown())
+    }
+
+    @Test
+    fun arrowsPressedBeforeThePageIsLaidOutOnlyTurnOnePage() {
+        lateinit var view: View
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            view = LocalView.current
+            RisoTheme {
+                RisoSearchPicker(
+                    state = rememberTextFieldState(),
+                    options = cities,
+                    selected = null,
+                    onSelectionChange = {},
+                    label = "City",
+                    modifier = Modifier.size(width = 320.dp, height = 150.dp),
+                    listState = listState,
+                    keys = false,
+                ) { it }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val firstPage = shown()
+        option(firstPage.last()).requestFocus()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.runOnUiThread {
+                repeat(2) {
+                    val down = AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+                    assertTrue(view.dispatchKeyEvent(down))
+                    view.dispatchKeyEvent(AndroidKeyEvent.changeAction(down, AndroidKeyEvent.ACTION_UP))
+                }
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        val next = option(cities[firstPage.size])
+        next.assertIsDisplayed().assertIsFocused()
+        next.performKeyInput { pressKey(Key.DirectionUp) }
+        option(firstPage.last()).assertIsFocused()
     }
 
     @Test
