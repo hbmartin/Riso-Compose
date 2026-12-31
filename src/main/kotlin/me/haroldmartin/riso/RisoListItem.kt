@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 
 /**
  * A full-width row for an item in a list: a title with optional supporting text, between an optional leading and
@@ -113,11 +114,17 @@ private fun Modifier.selectedOutline(isSelected: Boolean): Modifier = if (isSele
 }
 
 // A body that isn't clickable keeps the same space, so titles line up. At a side without a control the body lies on
-// the row's edge, and keeps what every full-width row keeps there.
+// the row's edge, and keeps what every full-width row keeps there. Vertical padding clears the strong outline's ring
+// inset too, so tall selected items stay clear of the ring under thick borders.
 @Composable
 private fun Modifier.bodySpace(hasLeading: Boolean, hasTrailing: Boolean): Modifier {
+    val borders = RisoTheme.borders
     val edgePadding = rowEdgePadding()
-    return ringSpace(horizontalSpace = HorizontalRingSpace.Reserved, verticalPadding = RisoTheme.spacing.extraSmall)
+    val verticalPadding = max(
+        a = RisoTheme.spacing.extraSmall.nonNegativeFinite(),
+        b = borders.outlineRingInset(outlineWidth = borders.strong),
+    )
+    return ringSpace(horizontalSpace = HorizontalRingSpace.Reserved, verticalPadding = verticalPadding)
         .padding(start = if (hasLeading) 0.dp else edgePadding, end = if (hasTrailing) 0.dp else edgePadding)
 }
 

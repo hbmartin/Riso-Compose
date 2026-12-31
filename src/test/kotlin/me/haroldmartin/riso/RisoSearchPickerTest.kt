@@ -165,6 +165,46 @@ class RisoSearchPickerTest {
     }
 
     @Test
+    fun aNullSelectionMarksNothingEvenWhenOptionsContainNull() {
+        val query = TextFieldState()
+        composeRule.setContent {
+            RisoTheme {
+                Box(modifier = Modifier.size(width = 320.dp, height = 320.dp)) {
+                    RisoSearchPicker(
+                        state = query,
+                        options = listOf(null, "Bern"),
+                        selected = null,
+                        onSelectionChange = {},
+                        label = "City",
+                    ) { it ?: "None" }
+                }
+            }
+        }
+
+        option("None").assertIsNotSelected()
+        option("Bern").assertIsNotSelected()
+    }
+
+    @Test
+    fun aNullSelectionInSelfFilteringOverloadMarksNothingEvenWhenOptionsContainNull() {
+        composeRule.setContent {
+            RisoTheme {
+                Box(modifier = Modifier.size(width = 320.dp, height = 320.dp)) {
+                    RisoSearchPicker(
+                        options = listOf(null, "Bern"),
+                        selected = null,
+                        onSelectionChange = {},
+                        label = "City",
+                    ) { it ?: "None" }
+                }
+            }
+        }
+
+        option("None").assertIsNotSelected()
+        option("Bern").assertIsNotSelected()
+    }
+
+    @Test
     fun aQueryWithoutAMatchSaysSoAndTheClearButtonBringsTheOptionsBack() {
         setPicker()
         composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }

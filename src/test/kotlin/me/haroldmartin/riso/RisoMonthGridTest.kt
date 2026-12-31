@@ -407,6 +407,9 @@ class RisoMonthGridTest {
                 Row {
                     RisoDayCell(date = december.atDay(14), onClick = {})
                     RisoDayCell(date = december.atDay(15))
+                    Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        RisoDayCell(date = december.atDay(16), onClick = {}) {}
+                    }
                 }
             }
         }
@@ -416,6 +419,9 @@ class RisoMonthGridTest {
             assertEquals(48.dp, cell.width)
             assertEquals(48.dp, cell.height)
         }
+        val withContent = day(16).getUnclippedBoundsInRoot()
+        assertEquals(48.dp, withContent.width)
+        assertTrue("day cell with content height ${withContent.height} < 48.dp", withContent.height >= 48.dp)
     }
 
     @Test

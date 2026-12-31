@@ -387,11 +387,11 @@ Pass `selected = true` to the `RisoListItem` that the rest of the screen is abou
 shows. It gets a strong outline and a bold title, and takes no more room than before. The focus ring of a selected
 item shows inside the outline.
 
-Use `RisoDialog` for custom titles, scrolling footers or other controls. Back and outside taps request dismissal. The
-caller controls visibility and scrolling. The surface fills the theme's dialog width within its cap and, by default
-(`RisoDialogHeight.FitContent`), hugs its content vertically up to `RisoLayoutTokens.dialogHeightFraction`. Because the
-content slot receives a finite maximum height, a scrollable `Column`, `Modifier.risoVerticalScroll` or `LazyColumn`
-fits short content and scrolls inside the frame once it reaches the cap. Pass `height = RisoDialogHeight.Fill` to keep
+Use `RisoDialog` for custom titles, scrolling footers or other controls. Back, Escape and outside taps request
+dismissal. The caller controls visibility and scrolling. The surface fills the theme's dialog width within its cap and,
+by default (`RisoDialogHeight.FitContent`), hugs its content vertically up to `RisoLayoutTokens.dialogHeightFraction`.
+Because the content slot receives a finite maximum height, a scrollable `Column`, `Modifier.risoVerticalScroll` or
+`LazyColumn` fits short content and scrolls inside the frame once it reaches the cap. Pass `height = RisoDialogHeight.Fill` to keep
 0.4.0's fixed height—for example, when a weighted list should fill the dialog above a pinned footer.
 
 ```kotlin

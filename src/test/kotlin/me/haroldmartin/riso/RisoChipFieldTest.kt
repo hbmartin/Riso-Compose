@@ -13,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -32,6 +34,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -54,6 +57,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 class RisoChipFieldTest {
@@ -405,5 +409,51 @@ class RisoChipFieldTest {
 
         composeRule.onNodeWithContentDescription("Ana entfernen").assertExists()
         composeRule.onNodeWithContentDescription("Dee hinzufügen").assertExists()
+    }
+
+    // A wrapped chip keeps 8dp above and below its text, clear of the 6dp focus ring inside the outline.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aWrappedChipKeepsItsTextClearOfTheFocusRing() {
+        val longName = "Alexandria Bartholomew Chrysanthemum"
+        guests = listOf(longName)
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            hostView = LocalView.current
+            RisoTheme {
+                Column(modifier = Modifier.width(180.dp)) {
+                    RisoChipField(
+                        entries = guests,
+                        onAdd = {},
+                        onRemove = {},
+                        state = text,
+                        label = "Guests",
+                    ) { it }
+                }
+            }
+        }
+        val unfocused = chip(longName).captureToImage().toPixelMap()
+        val ringReach = with(composeRule.density) {
+            (RisoThemeDefaults.borders.outlineRingInset(RisoThemeDefaults.borders.strong) +
+                RisoThemeDefaults.borders.ringDepth()).roundToPx()
+        }
+        val topClear = (2 until ringReach).all { y ->
+            (ringReach until unfocused.width - ringReach).none { x -> unfocused[x, y].luminance() < 0.5f }
+        }
+        val bottomClear = (unfocused.height - ringReach until unfocused.height - 2).all { y ->
+            (ringReach until unfocused.width - ringReach).none { x -> unfocused[x, y].luminance() < 0.5f }
+        }
+        assertTrue("wrapped chip text entered the top focus ring band", topClear)
+        assertTrue("wrapped chip text entered the bottom focus ring band", bottomClear)
+
+        useKeyboard()
+        chip(longName).requestFocus().assertIsFocused()
+        val focused = chip(longName).captureToImage().toPixelMap()
+        val middle = focused.width / 2
+        assertTrue("top focus ring band should draw inside the outline", focused[middle, 3].luminance() < 0.5f)
+        assertTrue(
+            "bottom focus ring band should draw inside the outline",
+            focused[middle, focused.height - 4].luminance() < 0.5f,
+        )
     }
 }
