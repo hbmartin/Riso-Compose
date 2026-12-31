@@ -1,9 +1,12 @@
 package me.haroldmartin.riso
 
+import android.text.InputType
 import android.view.KeyEvent as AndroidKeyEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
@@ -24,13 +27,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -38,6 +43,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -58,6 +65,7 @@ class RisoChipFieldTest {
     private var suggestions by mutableStateOf(emptyList<String>())
     private var enabled by mutableStateOf(true)
     private var error by mutableStateOf<String?>(null)
+    private var keyboard by mutableStateOf(KeyboardOptions.Default)
     private val added = mutableListOf<String>()
     private lateinit var input: InputModeManager
     private lateinit var hostView: View
@@ -93,6 +101,7 @@ class RisoChipFieldTest {
                         },
                         isError = error != null,
                         supportingText = error,
+                        keyboardOptions = keyboard,
                     ) { it }
                 }
             }
@@ -106,6 +115,12 @@ class RisoChipFieldTest {
 
     private fun suggestion(guest: String): SemanticsNodeInteraction =
         composeRule.onNodeWithContentDescription("Add $guest")
+
+    // The description names the entry, so the text would only say the name a second time.
+    private fun SemanticsNodeInteraction.assertSaysItsNameOnce(name: String): SemanticsNodeInteraction {
+        composeRule.onAllNodesWithText(name, useUnmergedTree = true).assertCountEquals(0)
+        return assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
+    }
 
     private fun useKeyboard() = composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
 
@@ -198,7 +213,7 @@ class RisoChipFieldTest {
 
         val config = chip("Ben").fetchSemanticsNode().config
         assertEquals(Role.Button, config.getOrNull(SemanticsProperties.Role))
-        chip("Ben").assertTextContains("Ben").performClick()
+        chip("Ben").assertSaysItsNameOnce("Ben").performClick()
 
         composeRule.runOnIdle { assertEquals(listOf("Ana", "Cho"), guests) }
         chip("Ben").assertDoesNotExist()
@@ -230,12 +245,56 @@ class RisoChipFieldTest {
         field().assertIsFocused()
     }
 
+    // A suggestion leaves when it becomes an entry, and the one after it takes its place as a chip does.
+    @Test
+    fun focusGoesFromAnAddedSuggestionToTheOneAfterItAndFromTheLastToTheField() {
+        suggestions = listOf("Dee", "Eli")
+        setField()
+        useKeyboard()
+
+        suggestion("Dee").requestFocus().assertIsFocused()
+        suggestion("Dee").performKeyInput { pressKey(Key.Enter) }
+
+        composeRule.runOnIdle { assertEquals(listOf("Ana", "Ben", "Cho", "Dee"), guests) }
+        suggestion("Eli").assertIsFocused()
+
+        suggestion("Eli").performKeyInput { pressKey(Key.Enter) }
+
+        composeRule.runOnIdle { assertEquals(emptyList<String>(), suggestions) }
+        field().assertIsFocused()
+    }
+
+    @Test
+    fun theKeyboardsActionIsDoneUnlessTheCallerChoosesOneAndEitherAddsTheText() {
+        setField()
+        assertEquals(ImeAction.Done, field().fetchSemanticsNode().config.getOrNull(SemanticsProperties.ImeAction))
+
+        composeRule.runOnIdle { keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send) }
+        assertEquals(ImeAction.Send, field().fetchSemanticsNode().config.getOrNull(SemanticsProperties.ImeAction))
+        field().performTextInput("dee@example.com")
+        field().performImeAction()
+
+        composeRule.runOnIdle { assertEquals(listOf("dee@example.com"), added) }
+    }
+
+    @Test
+    fun theKeyboardIsTheKindTheCallerAsksFor() {
+        keyboard = KeyboardOptions(keyboardType = KeyboardType.Email)
+        setField()
+        field().requestFocus()
+
+        val editor = composeRule.runOnIdle { EditorInfo().also { hostView.onCreateInputConnection(it) } }
+
+        assertEquals(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, editor.inputType and InputType.TYPE_MASK_VARIATION)
+        assertEquals(EditorInfo.IME_ACTION_DONE, editor.imeOptions and EditorInfo.IME_MASK_ACTION)
+    }
+
     @Test
     fun aSuggestionIsAButtonThatAddsItsEntry() {
         suggestions = listOf("Dee", "Eli")
         setField()
 
-        suggestion("Dee").assertTextContains("Dee").performClick()
+        suggestion("Dee").assertSaysItsNameOnce("Dee").performClick()
 
         composeRule.runOnIdle { assertEquals(listOf("Ana", "Ben", "Cho", "Dee"), guests) }
         suggestion("Dee").assertDoesNotExist()

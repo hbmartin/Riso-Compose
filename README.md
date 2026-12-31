@@ -163,6 +163,11 @@ A day's content that is taller than its share of the month is cut off at the cel
   page when the finger lifts, as `RisoPagedColumn` already did. The content followed the finger before. Pass
   `RisoPaging(swipeMode = RisoPageSwipeMode.FollowFinger)` to keep that, which a top bar that collapses as the content
   scrolls needs.
+- Full-width rows keep what they show 8dp (`RisoSpacing.small`) from their edges, where it was 3dp, so the title of
+  a selected `RisoListItem` is clear of its outline: `RisoCheckboxRow`, `RisoSwitchRow`, `RisoRadioRow`,
+  `RisoActionRow`, `RisoDisclosureRow`, and `RisoListItem` at a side without a control. A row has up to 10dp less
+  for its label, so one that only just fit may wrap. Give a heading of your own above such rows 8dp at its sides, or
+  use `RisoSectionHeading`.
 - Recompile everything that uses Riso. `RisoLayoutTokens` has two new properties and `RisoPaging` has one, and
   `RisoAdaptivePaneLayout`, `RisoScaffold`, `RisoPickerDialog`, `RisoDatePicker`, `RisoListItem` and
   `Modifier.risoVerticalScroll` have new parameters, all with defaults. Pass arguments by name, because some of the new
@@ -321,7 +326,8 @@ keep. Changing between side by side and stacked keeps all of a pane's state, and
 
 `primaryPaneFraction` is the primary pane's share of the width side by side, or of the height when stacked. A pane
 with the full width to itself, alone or stacked, is centered and stops at `RisoLayoutTokens.singlePaneMaxWidth`. Pass
-`maxContentWidth` for another limit, or `Dp.Infinity` to fill the window.
+`maxContentWidth` for another limit, or `Dp.Infinity` to fill the window. `Auto` chooses from that limit where the
+window is wider, so panes you hold to a narrow width aren't put side by side.
 
 ```kotlin
 // A list that takes two fifths of a window, which a month or a map fills beside it or below it.
@@ -370,7 +376,7 @@ RisoActionRow(onClick = { showPatterns = true }) {
 
 `RisoValueRow` is an action row for a setting: its name, and the value it has now at the row's far end. When the two
 don't fit on one line, the value goes below the name, so neither is cut short. `RisoSectionHeading` names a group of
-rows and is announced as a heading.
+rows and is announced as a heading. It starts where the rows below it start, 8dp from the edge.
 
 ```kotlin
 RisoSectionHeading(text = "Calendar")
@@ -378,7 +384,8 @@ RisoValueRow(label = "Week starts on", value = weekStart.name, onClick = { showW
 ```
 
 Pass `selected = true` to the `RisoListItem` that the rest of the screen is about, such as the note a second pane
-shows. It gets a strong outline and a bold title, and takes no more room than before.
+shows. It gets a strong outline and a bold title, and takes no more room than before. The focus ring of a selected
+item shows inside the outline.
 
 Use `RisoDialog` for custom titles, scrolling footers or other controls. Back and outside taps request dismissal. The
 caller controls visibility and scrolling. The surface fills the theme's dialog width within its cap and, by default
@@ -505,8 +512,9 @@ action rather than running the same query twice.
 
 `RisoTextField` also takes the text as a `String`, for a screen that holds its form in one state object. That
 overload always shows the value you pass: an edit that `onValueChange` doesn't answer with the new text is taken back.
-Set the value inside `onValueChange`, in Compose state or a `StateFlow`. A value that arrives later, from a database
-for example, loses what was typed in the meantime, so use the `TextFieldState` overload with a holder like that.
+Set the value inside `onValueChange`, in Compose state or in a `MutableStateFlow` you collect on the main thread. A
+value that arrives later, from a database or through a flow that changes threads, loses what was typed in the meantime,
+so use the `TextFieldState` overload with a holder like that.
 
 ```kotlin
 RisoTextField(value = event.title, onValueChange = { title -> event = event.copy(title = title) }, label = "Title")
@@ -515,21 +523,22 @@ RisoTextField(value = event.title, onValueChange = { title -> event = event.copy
 `RisoChipField` is a text field for a list of entries, such as the guests of an event. The entries stand above the
 field as chips, and a click on a chip removes its entry. The keyboard's action button and Enter call `onAdd` with the
 text: add the entry and clear the field there, or leave the text and set `isError`. Suggestions stand below the field,
-each a button that adds one.
+each a button that adds one. Pass `keyboardOptions` for another keyboard, such as the one for an email address.
 
 ```kotlin
-val name = rememberTextFieldState()
+val address = rememberTextFieldState()
 RisoChipField(
     entries = guests,
     onAdd = { text ->
         guests += text.trim()
-        name.clearText()
+        address.clearText()
     },
     onRemove = { guests -= it },
-    state = name,
+    state = address,
     label = "Guests",
     suggestions = recentGuests - guests.toSet(),
     onSuggestionClick = { guests += it },
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
 ) { it }
 ```
 

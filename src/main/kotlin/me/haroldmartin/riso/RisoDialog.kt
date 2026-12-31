@@ -42,7 +42,7 @@ import android.app.Dialog as PlatformDialog
  * which an e-ink display can't show smoothly, and keeps the platform's dim behind it. The surface stays centered when
  * its content changes height, also without an animation. Use [RisoPickerDialog] for a standard picker.
  *
- * @param onDismissRequest Requests dismissal on Back or a tap outside the surface.
+ * @param onDismissRequest Requests dismissal on Back, Escape or a tap outside the surface.
  * @param modifier Applied to the surface inside the window limits. It can request a smaller size or cap the height
  * further.
  * @param height Whether the dialog fits its content up to the height cap or fills the height fraction.
@@ -65,8 +65,8 @@ public fun RisoDialog(
     )
 }
 
-// A dialog whose Back can go somewhere other than out of it: with onBack, the system's Back calls that, and only a tap
-// outside the surface still asks for dismissal.
+// A dialog whose Back can go somewhere other than out of it: with onBack, the system's Back and Escape call that, and
+// only a tap outside the surface still asks for dismissal.
 @Composable
 internal fun RisoDialogWindow(
     onDismissRequest: () -> Unit,
@@ -124,8 +124,9 @@ internal fun RisoDialogWindow(
     }
 }
 
-// The dialog's window dismisses it on Back. A handler added to the same window after that one comes first. The owner
-// is the window's own, and not one an app has provided for its activity, which never hears a dialog's Back.
+// Takes the system's Back for the dialog. The dialog asks for dismissal on Back only without an onBack, so no other
+// handler of its window competes with this one. The owner is the window's own, and not one an app has provided for
+// its activity, which never hears a dialog's Back.
 @Composable
 private fun DialogBackHandler(onBack: () -> Unit) {
     val owner = LocalView.current.findViewTreeOnBackPressedDispatcherOwner() ?: return
@@ -134,20 +135,25 @@ private fun DialogBackHandler(onBack: () -> Unit) {
 
 // Escape doesn't go through the dispatcher that Back does: Compose's dialog answers it by itself, and where the
 // system's Back arrives as a callback the platform's dialog leaves it alone. So the dialog's key listener takes it.
-// The window's callback is the dialog itself, as it is for every android.app.Dialog.
+// The dialog is the owner of its window's Back, which is how DialogBackHandler reaches it too. It is the window's
+// callback as well, but only until something that watches windows puts its own callback around it.
 @Composable
 private fun DialogEscapeHandler(window: Window?, onBack: () -> Unit) {
     val currentOnBack by rememberUpdatedState(newValue = onBack)
-    DisposableEffect(window) {
-        val dialog = window?.callback as? PlatformDialog
-        dialog?.setOnKeyListener(EscapeToBack(window = window) { currentOnBack() })
+    val view = LocalView.current
+    DisposableEffect(view, window) {
+        val dialog = view.findViewTreeOnBackPressedDispatcherOwner() as? PlatformDialog
+            ?: window?.callback as? PlatformDialog
+        val keys = dialog?.window
+        if (keys != null) dialog.setOnKeyListener(EscapeToBack(window = keys) { currentOnBack() })
         onDispose { dialog?.setOnKeyListener(null) }
     }
 }
 
 // Sends Escape where Back goes, when the dialog's content leaves the key alone. The listener hears a key before the
 // content does, so it hands Escape to the content first. It goes back when the key comes up, as the platform does,
-// and only for a press that began here and that the content left alone too.
+// and only for a press that began here and that the content left alone from its first event to its last. A held key
+// repeats its press, and a repeat begins nothing: it only ends a press, if the content takes it.
 @Suppress("AvoidVarsExceptWithDelegate")
 private class EscapeToBack(private val window: Window, private val onBack: () -> Unit) : DialogInterface.OnKeyListener {
     private var isPressed = false
@@ -155,8 +161,9 @@ private class EscapeToBack(private val window: Window, private val onBack: () ->
     override fun onKey(dialog: DialogInterface, keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode != KeyEvent.KEYCODE_ESCAPE) return false
         val isLeftAlone = !window.superDispatchKeyEvent(event)
+        val isDown = event.action == KeyEvent.ACTION_DOWN
         val isBack = isLeftAlone && isPressed && event.action == KeyEvent.ACTION_UP && !event.isCanceled
-        isPressed = isLeftAlone && event.action == KeyEvent.ACTION_DOWN
+        isPressed = isLeftAlone && isDown && (isPressed || event.repeatCount == 0)
         if (isBack) onBack()
         return true
     }

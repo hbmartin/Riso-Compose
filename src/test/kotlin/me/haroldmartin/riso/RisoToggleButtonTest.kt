@@ -1,6 +1,7 @@
 package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -16,10 +18,16 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -102,6 +110,31 @@ class RisoToggleButtonTest {
         assertEquals(listOf(AnnotatedString("Mon")), announced())
         composeRule.onNodeWithText("Mon").performClick().assertIsOn()
         assertEquals(listOf(AnnotatedString("Mon")), announced())
+    }
+
+    // As a RisoButton's label does: the theme's label style says nothing about slant, so the one around it stays.
+    @Test
+    fun bothLooksKeepWhatTheStyleAroundTheButtonSays() {
+        composeRule.setContent {
+            RisoTheme {
+                ProvideTextStyle(value = TextStyle(fontStyle = FontStyle.Italic)) {
+                    RisoToggleButton(checked = false, onCheckedChange = {}) { Text("Mon") }
+                }
+            }
+        }
+
+        // The checked look comes first, and isn't shown.
+        val looks = composeRule.onAllNodesWithText("Mon", useUnmergedTree = true)
+        val (checked, unchecked) = listOf(0, 1).map { index ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            looks[index].performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            layouts.single().layoutInput.style
+        }
+        assertEquals(FontStyle.Italic, checked.fontStyle)
+        assertEquals(FontStyle.Italic, unchecked.fontStyle)
+        assertEquals(FontWeight.Bold, checked.fontWeight)
+        assertEquals(RisoThemeDefaults.typography.label.fontWeight, unchecked.fontWeight)
+        assertEquals(RisoThemeDefaults.typography.label.fontSize, unchecked.fontSize)
     }
 
     @Test

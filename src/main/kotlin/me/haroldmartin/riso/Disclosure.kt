@@ -58,7 +58,8 @@ public fun RisoDisclosure(
 /**
  * A full-width row that toggles disclosed content, led by a [RisoDisclosure]. Accessibility services hear whether it is
  * expanded or collapsed and can expand or collapse it directly. The row keeps the configured minimum touch target
- * height wherever the parent allows it. Horizontal space for the ring is reserved. Vertical padding yields to text.
+ * height wherever the parent allows it. It keeps its triangle and its content [RisoSpacing.small] from its edges, which
+ * leaves room for the focus ring. Vertical padding yields to text.
  *
  * @param expanded Whether the disclosed content is open.
  * @param onExpandedChange Called with the new state when the row is clicked.

@@ -7,7 +7,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 
@@ -16,17 +17,26 @@ import androidx.compose.ui.text.TextRange
 // lands, and its text wins afterwards: reconcile() takes back an edit the caller refused or changed.
 @Stable
 @Suppress("AvoidVarsExceptWithDelegate")
-internal class ControlledText(initial: String) {
-    val field: TextFieldState = TextFieldState(initialText = initial)
-
+internal class ControlledText(val field: TextFieldState) {
     // The caller's newest callback.
     var onValueChange: (String) -> Unit = {}
 
     // The last text the caller knows of: the one it passed, or the one it was told about.
-    private var told = initial
+    private var told = field.text.toString()
 
     // What brought the text the caller was last told about, until it has answered.
     private var asked = Source.None
+
+    // The text an undo or a redo started from, which a caller that refuses the step still has.
+    private var steppedFrom = told
+
+    // Where that text stood in the undo history and what was selected there, when the field was looked at there.
+    private var steppedFromPlace: Place? = null
+    private var steppedFromSelection: TextRange? = null
+
+    // Where the field stood when it was last looked at, and what was selected.
+    private var lookedAt = place()
+    private var lookedAtSelection = field.selection
 
     // Changed to have composition look again, when nothing else it reads has changed.
     private var looks by mutableIntStateOf(0)
@@ -62,6 +72,10 @@ internal class ControlledText(initial: String) {
             // An undo or a redo skips the transformation, so the caller hasn't heard of this text. It may refuse it,
             // which changes nothing that composition reads.
             shown != told -> {
+                val isKnown = lookedAt.text == told
+                steppedFrom = told
+                steppedFromPlace = lookedAt.takeIf { isKnown }
+                steppedFromSelection = lookedAtSelection.takeIf { isKnown }
                 told = shown
                 asked = Source.History
                 onValueChange(shown)
@@ -73,6 +87,8 @@ internal class ControlledText(initial: String) {
                 answer(source = answered, value = value)
             }
         }
+        lookedAt = place()
+        lookedAtSelection = field.selection
     }
 
     // Shows the caller's text in place of the one it was told about and didn't take.
@@ -82,15 +98,22 @@ internal class ControlledText(initial: String) {
                 replaceEdit(value = value)
             }
 
-            // The step back to a text the caller no longer takes would bring that text up again, so the steps go.
+            // A step the caller refused is taken back, and the history stays. Taking it back brings the selection
+            // of the edit it reverses, so the selection the user had goes back in. A step the caller answered with a
+            // third text can't stay: the step back to the text it changed would bring that text up to be changed
+            // again.
             Source.History -> {
-                write(value = value, kept = field.selection)
-                field.undoState.clearHistory()
+                if (value == steppedFrom && hasSteppedBack()) {
+                    steppedFromSelection?.let { kept -> field.edit { selection = kept } }
+                } else {
+                    write(value = value, selection = field.selection)
+                    field.undoState.clearHistory()
+                }
             }
 
             // The caller changed its text by itself, which is a step of its own to undo.
             Source.None -> {
-                write(value = value, kept = field.selection)
+                write(value = value, selection = field.selection)
             }
         }
     }
@@ -101,33 +124,106 @@ internal class ControlledText(initial: String) {
     // out can take earlier typing with it: writing the caller's whole text puts that back. A refused edit that was a
     // step of its own needs no writing, and stays behind as a redo for the caller to refuse again.
     private fun replaceEdit(value: String) {
-        val kept = field.selection
+        val proposed = field.text.toString()
+        val cursor = field.selection
         val history = field.undoState
         val hasStep = history.canUndo
         if (hasStep) history.undo()
-        if (field.text.toString() != value) write(value = value, kept = kept)
+        if (field.text.toString() == value) {
+            // The step brought back the selection the edit started from, and what was selected is still there: the
+            // caller refused to replace it, or put the same text in its place. The cursor goes after it either way.
+            field.edit { selection = TextRange(index = selection.max) }
+        } else {
+            write(value = value, selection = cursor.moved(from = proposed, to = value))
+        }
         // The edit left no step to take out, so writing made one that leads back to the user's text.
         if (!hasStep) history.clearHistory()
     }
 
-    private fun write(value: String, kept: TextRange) {
+    // Undoes the undo or the redo that the caller refused. The state doesn't say which of the two it was, so the
+    // steps on both sides are looked at, and the field goes to the one that holds the caller's text. A text can stand
+    // on both sides, as after a letter typed and taken out again. Then the field goes to the side that has steps
+    // before it and after it as the place the step began had, and if that doesn't tell them apart either, the step
+    // is taken for an undo.
+    private fun hasSteppedBack(): Boolean {
+        val ahead = likeness(isAhead = true)
+        val behind = likeness(isAhead = false)
+        val history = field.undoState
+        when {
+            ahead == Likeness.None && behind == Likeness.None -> return false
+            behind > ahead -> history.undo()
+            else -> history.redo()
+        }
+        return true
+    }
+
+    // Looks at the step after the field's place in the history, or at the one before it, and comes back.
+    private fun likeness(isAhead: Boolean): Likeness {
+        val history = field.undoState
+        val hasStep = if (isAhead) history.canRedo else history.canUndo
+        if (!hasStep) return Likeness.None
+        if (isAhead) history.redo() else history.undo()
+        val there = place()
+        if (isAhead) history.undo() else history.redo()
+        return when {
+            there.text != steppedFrom -> Likeness.None
+            there == steppedFromPlace -> Likeness.Place
+            else -> Likeness.Text
+        }
+    }
+
+    private fun place(): Place {
+        val history = field.undoState
+        return Place(text = field.text.toString(), hasEarlier = history.canUndo, hasLater = history.canRedo)
+    }
+
+    private fun write(value: String, selection: TextRange) {
         field.edit {
             replace(start = 0, end = length, text = value)
-            selection = TextRange(
-                start = kept.start.coerceAtMost(maximumValue = length),
-                end = kept.end.coerceAtMost(maximumValue = length),
+            this.selection = TextRange(
+                start = selection.start.coerceAtMost(maximumValue = length),
+                end = selection.end.coerceAtMost(maximumValue = length),
             )
         }
     }
 
     private enum class Source { None, Edit, History }
+
+    // How much a place in the history is like the one a refused step began from, the least first.
+    private enum class Likeness { None, Text, Place }
+
+    // A text, and whether the undo history has steps before it and steps after it.
+    private data class Place(val text: String, val hasEarlier: Boolean, val hasLater: Boolean)
 }
+
+// Where a selection in the text [from] goes in the text [to] that the caller answered an edit with.
+private fun TextRange.moved(from: String, to: String): TextRange =
+    TextRange(start = start.moved(from = from, to = to), end = end.moved(from = from, to = to))
+
+// A place stays as far from the end as it was while the text after it is the same, so the cursor stays after what
+// the user typed when the caller put something before it, or took out a letter from before it. Otherwise it stays as
+// far from the start, which write() holds to the text's length.
+private fun Int.moved(from: String, to: String): Int {
+    val after = from.length - this
+    val isSameAfter = after in 0..to.length &&
+        from.regionMatches(thisOffset = this, other = to, otherOffset = to.length - after, length = after)
+    return if (isSameAfter) to.length - after else this
+}
+
+// Saves the field with its cursor, selection and undo history. The caller saves its own text, and reconcile() puts
+// that one in if the two came back different.
+private val ControlledTextSaver: Saver<ControlledText, Any> = Saver(
+    save = { controlled -> with(TextFieldState.Saver) { save(controlled.field) } },
+    restore = { saved -> TextFieldState.Saver.restore(saved)?.let(::ControlledText) },
+)
 
 // The state for a field that shows [value]. It brings its caller's composition back after every edit, to compare the
 // edit with the value the caller passes then.
 @Composable
 internal fun rememberControlledText(value: String, onValueChange: (String) -> Unit): ControlledText {
-    val controlled = remember { ControlledText(initial = value) }
+    val controlled = rememberSaveable(saver = ControlledTextSaver) {
+        ControlledText(field = TextFieldState(initialText = value))
+    }
     controlled.shown()
     SideEffect {
         controlled.onValueChange = onValueChange

@@ -10,8 +10,9 @@ import androidx.compose.ui.input.key.onKeyEvent
  * The previous and next page buttons that Riso's paged containers show, for a place of your own, such as a bar that
  * also shows the page number. Turn the container's own buttons off with its `pageButtons` parameter.
  *
- * Each button is disabled while there is no page that way, and both keep their place. Page Up, Page Down and the
- * volume keys turn pages while one of the buttons has focus.
+ * Each button is disabled while there is no page that way, and both keep their place. A [RisoPageState] knows its
+ * pages once its region is laid out, so both buttons are disabled in the first frame, as they are while the region is
+ * hidden. Page Up, Page Down and the volume keys turn pages while one of the buttons has focus.
  *
  * @param pager What the buttons turn the pages of: a [RisoPagedListState] or a [RisoPageState].
  * @param modifier The modifier applied to the row of buttons.

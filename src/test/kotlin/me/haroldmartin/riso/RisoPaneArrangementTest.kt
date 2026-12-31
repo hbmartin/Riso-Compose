@@ -161,6 +161,54 @@ class RisoPaneArrangementTest {
         assertEquals(primary.top, secondary.top)
     }
 
+    // Panes held to a width have that width to share, however wide the area around them is.
+    @Test
+    fun autoChoosesFromTheWidthThePanesAreHeldTo() {
+        val size = showAutoPanes(size = DpSize(width = 1200.dp, height = 700.dp), maxContentWidth = 839.dp)
+        composeRule.onNodeWithText("Side").assertDoesNotExist()
+
+        // Taller than the panes are wide together, and tall enough to stack.
+        composeRule.runOnIdle { size.value = DpSize(width = 1200.dp, height = 840.dp) }
+        val primary = composeRule.onNodeWithText("Main").getBoundsInRoot()
+        val secondary = composeRule.onNodeWithText("Side").getBoundsInRoot()
+        assertEquals(primary.left, secondary.left)
+        assertEquals(true, secondary.top > primary.bottom)
+    }
+
+    @Test
+    fun autoPutsPanesSideBySideWhenTheWidthTheyAreHeldToIsEnough() {
+        showAutoPanes(size = DpSize(width = 1200.dp, height = 700.dp), maxContentWidth = 840.dp)
+
+        val primary = composeRule.onNodeWithText("Main").getBoundsInRoot()
+        val secondary = composeRule.onNodeWithText("Side").getBoundsInRoot()
+        assertEquals(primary.top, secondary.top)
+        assertEquals(true, secondary.left > primary.right)
+    }
+
+    // The window is taller than wide and wide enough to stack the panes, but the panes together are not.
+    @Test
+    fun scaffoldChoosesFromTheWidthThePanesAreHeldTo() {
+        var maxContentWidth by mutableStateOf(479.dp)
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    scrollPanes = false,
+                    maxContentWidth = maxContentWidth,
+                    primaryPane = { Box(modifier = Modifier.fillMaxSize().testTag("primary")) },
+                    secondaryPane = { Box(modifier = Modifier.fillMaxSize().testTag("secondary")) },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("primary").assertIsDisplayed()
+        composeRule.onNodeWithTag("secondary").assertDoesNotExist()
+
+        composeRule.runOnIdle { maxContentWidth = 480.dp }
+        val primary = composeRule.onNodeWithTag("primary").getBoundsInRoot()
+        val secondary = composeRule.onNodeWithTag("secondary").getBoundsInRoot()
+        assertEquals(primary.left, secondary.left)
+        assertEquals(true, secondary.top > primary.bottom)
+    }
+
     // A height without a limit, as inside a scrolling column, can't be compared with the width.
     @Test
     fun autoDoesNotStackAnAreaOfUnboundedHeight() {
@@ -330,12 +378,14 @@ class RisoPaneArrangementTest {
     private fun showAutoPanes(
         size: DpSize,
         layout: RisoLayoutTokens = RisoThemeDefaults.layout,
+        maxContentWidth: Dp = Dp.Unspecified,
     ): androidx.compose.runtime.MutableState<DpSize> {
         val area = mutableStateOf(size)
         composeRule.setContent {
             RisoTheme(layout = layout) {
                 RisoAdaptivePaneLayout(
                     modifier = Modifier.size(area.value),
+                    maxContentWidth = maxContentWidth,
                     primaryPane = { Text("Main") },
                     secondaryPane = { Text("Side") },
                 )

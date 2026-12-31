@@ -48,7 +48,8 @@ private val placeKey: (IndexedValue<*>) -> Any = { it.index }
  * @param T The type of the options.
  * @param state Holds the query. Create it with `rememberTextFieldState()`. The field's clear button empties it.
  * @param options The options to show for the query, in display order.
- * @param selected The selected option, or `null` for none. It is marked when it is among [options].
+ * @param selected The selected option, or `null` for none. It is marked when it is among [options]. If several
+ * options equal it, only the first is marked.
  * @param onSelectionChange Called with an option when it is clicked.
  * @param label The label shown above the search field and announced with it.
  * @param modifier The modifier applied to the field and the list together.
@@ -78,6 +79,8 @@ public fun <T> RisoSearchPicker(
     LaunchedEffect(key1 = state, key2 = listState) {
         snapshotFlow { state.text.toString() }.drop(count = 1).collect { listState.showItem(index = 0) }
     }
+    // One choice has one mark, and options needn't be unique.
+    val selectedPlace = remember(options, selected) { options.indexOf(selected) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
         RisoSearchField(
             state = state,
@@ -96,9 +99,9 @@ public fun <T> RisoSearchPicker(
                 itemKey = placeKey,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 state = listState,
-            ) { (_, option) ->
+            ) { (place, option) ->
                 RisoRadioRow(
-                    selected = option == selected,
+                    selected = place == selectedPlace,
                     onClick = { onSelectionChange(option) },
                     enabled = enabled,
                 ) { Text(optionLabel(option)) }

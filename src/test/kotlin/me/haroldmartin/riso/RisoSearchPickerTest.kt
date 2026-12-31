@@ -142,6 +142,28 @@ class RisoSearchPickerTest {
         composeRule.runOnIdle { assertEquals("", field().fetchSemanticsNode().config[SemanticsProperties.EditableText].text) }
     }
 
+    // Options needn't be unique, and one choice has one mark.
+    @Test
+    fun onlyTheFirstOfEqualOptionsIsMarked() {
+        composeRule.setContent {
+            RisoTheme {
+                Box(modifier = Modifier.size(width = 320.dp, height = 320.dp)) {
+                    RisoSearchPicker(
+                        options = listOf("Oslo", "Bern", "Bern"),
+                        selected = "Bern",
+                        onSelectionChange = {},
+                        label = "City",
+                    ) { it }
+                }
+            }
+        }
+
+        val marks = composeRule.onAllNodesWithText("Bern").fetchSemanticsNodes().map { row ->
+            row.config[SemanticsProperties.Selected]
+        }
+        assertEquals(listOf(true, false), marks)
+    }
+
     @Test
     fun aQueryWithoutAMatchSaysSoAndTheClearButtonBringsTheOptionsBack() {
         setPicker()

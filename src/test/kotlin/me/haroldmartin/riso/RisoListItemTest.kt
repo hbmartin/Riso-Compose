@@ -152,8 +152,8 @@ class RisoListItemTest {
         assertEquals(null, next.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
     }
 
-    // The outline is on the row's edge, where the focus ring would be. The ring moves inside it above and below,
-    // and stays off the place where the title starts.
+    // The outline is on the row's edge, where the focus ring would be. The ring moves inside it on every side the
+    // body shares with the row, and stays off the place where the title starts.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theFocusRingOfASelectedItemShowsInsideItsOutline() {
@@ -182,7 +182,44 @@ class RisoListItemTest {
         assertTrue("a gap below the outline", !focused[middle, 2].isInk())
         assertTrue("the ring above", focused[middle, 3].isInk() && focused[middle, 4].isInk())
         assertTrue("the ring below", focused[middle, focused.height - 4].isInk())
-        assertTrue("the title's place stays clear", (3..12).none { x -> focused[x, halfway].isInk() })
+        assertTrue("a gap beside the outline", !focused[2, halfway].isInk())
+        assertTrue("the ring at the start", focused[3, halfway].isInk() && focused[4, halfway].isInk())
+        assertTrue("the ring at the end", focused[focused.width - 4, halfway].isInk())
+        assertTrue("the title's place stays clear", (5..12).none { x -> focused[x, halfway].isInk() })
+    }
+
+    // Beside a control the body's edge is inside the row, away from the outline, and the ring stays on it.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theFocusRingOfASelectedItemStaysOnTheBodysEdgeBesideAControl() {
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                Column(modifier = Modifier.width(320.dp).background(Color.White)) {
+                    RisoListItem(
+                        title = {},
+                        modifier = Modifier.testTag("row"),
+                        onClick = {},
+                        selected = true,
+                        leading = { RisoCheckbox(checked = false, onCheckedChange = {}) },
+                    )
+                }
+            }
+        }
+        val bodyStart = with(composeRule.density) {
+            (RisoThemeDefaults.layout.minimumTouchTarget + RisoThemeDefaults.spacing.extraSmall).roundToPx()
+        }
+
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNode(hasClickAction() and isToggleable().not()).requestFocus().assertIsFocused()
+        val focused = composeRule.onNodeWithTag("row").captureToImage().toPixelMap()
+        val halfway = focused.height / 2
+
+        assertTrue("nothing before the body", !focused[bodyStart - 1, halfway].isInk())
+        assertTrue("the ring on the body's edge", focused[bodyStart, halfway].isInk())
+        assertTrue("a gap beside the outline", !focused[focused.width - 3, halfway].isInk())
+        assertTrue("the ring inside the outline", focused[focused.width - 4, halfway].isInk())
     }
 
     // A control at the row's edge has three sides of its ring on the outline. The fourth still shows, and closes a

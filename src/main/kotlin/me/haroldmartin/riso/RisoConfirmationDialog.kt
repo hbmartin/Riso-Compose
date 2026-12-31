@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
  * @param message The localized explanation of the action and any irreversible consequence.
  * @param confirm The emphasized confirmation action, including its label, click handler, and enabled state.
  * @param dismissLabel The localized label for the cancellation button that invokes [onDismissRequest].
- * @param onDismissRequest Called on dismiss button activation, Back, or a tap outside the dialog surface.
+ * @param onDismissRequest Called on dismiss button activation, Back, Escape, or a tap outside the dialog surface.
  * @param modifier Applied to the dialog surface inside the window limits.
  */
 @Composable

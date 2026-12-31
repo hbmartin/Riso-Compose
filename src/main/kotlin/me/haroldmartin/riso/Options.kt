@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 
 /**
@@ -84,6 +85,9 @@ public fun RisoToggleButton(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
+    // The label's style on top of the one around the button, as a RisoButton has it. The button's own style is no use
+    // here: it is bold while the button is checked, and the unchecked look is measured then too.
+    val style = LocalTextStyle.current.merge(other = RisoTheme.typography.label)
     RisoButton(
         onClick = { onCheckedChange(!checked) },
         modifier = modifier.semantics { toggleableState = ToggleableState(checked) },
@@ -92,16 +96,21 @@ public fun RisoToggleButton(
         emphasis = if (checked) RisoButtonEmphasis.Strong else RisoButtonEmphasis.Standard,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            ToggleForm(isChecked = true, isShown = checked, content = content)
-            ToggleForm(isChecked = false, isShown = !checked, content = content)
+            ToggleForm(isChecked = true, isShown = checked, style = style, content = content)
+            ToggleForm(isChecked = false, isShown = !checked, style = style, content = content)
         }
     }
 }
 
-// One of a toggle button's two looks. The one that isn't shown still takes its room, and nothing else.
+// One of a toggle button's two looks, which differ in the check and the label's weight. The one that isn't shown
+// still takes its room, and nothing else.
 @Composable
-private fun ToggleForm(isChecked: Boolean, isShown: Boolean, content: @Composable RowScope.() -> Unit) {
-    val label = RisoTheme.typography.label
+private fun ToggleForm(
+    isChecked: Boolean,
+    isShown: Boolean,
+    style: TextStyle,
+    content: @Composable RowScope.() -> Unit,
+) {
     Row(
         modifier = if (isShown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
         verticalAlignment = Alignment.CenterVertically,
@@ -115,7 +124,7 @@ private fun ToggleForm(isChecked: Boolean, isShown: Boolean, content: @Composabl
             )
         }
         CompositionLocalProvider(
-            LocalTextStyle provides if (isChecked) label.copy(fontWeight = FontWeight.Bold) else label,
+            LocalTextStyle provides if (isChecked) style.copy(fontWeight = FontWeight.Bold) else style,
         ) {
             content()
         }

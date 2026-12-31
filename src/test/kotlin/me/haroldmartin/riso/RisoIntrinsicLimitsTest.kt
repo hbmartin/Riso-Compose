@@ -612,15 +612,16 @@ class RisoIntrinsicLimitsTest {
         }
 
         val ring = toPx(RisoThemeDefaults.borders.ringDepth())
+        val inset = toPx(RisoThemeDefaults.borders.rowInset(spacing = RisoThemeDefaults.spacing))
         val small = toPx(RisoThemeDefaults.spacing.small)
         val wideRow = node("wideRow")
         assertEquals(BEYOND_CONSTRAINTS + rowInsetsPx(), wideRow.size.width)
         val start = (node("wide").positionInRoot.x - wideRow.positionInRoot.x).roundToInt()
-        assertEquals("content starts after the ring, the checkbox and the gap", rowInsetsPx() - ring, start)
+        assertEquals("content starts after the row's inset, the checkbox and the gap", rowInsetsPx() - inset, start)
 
         val wideActionRow = node("wideActionRow")
         val actionStart = (node("wideAction").positionInRoot.x - wideActionRow.positionInRoot.x).roundToInt()
-        assertEquals("end-marked action content starts right after the leading ring", ring, actionStart)
+        assertEquals("end-marked action content starts at the row's inset", inset, actionStart)
 
         val maxLayoutWideRow = node("maxLayoutWideRow")
         assertEquals(MAX_LAYOUT_DIMENSION, maxLayoutWideRow.size.width)
@@ -719,8 +720,8 @@ class RisoIntrinsicLimitsTest {
     private fun toPx(size: Dp): Int = with(composeRule.density) { size.roundToPx() }
 
     // Everything a checkbox row adds to the width of its content.
-    private fun rowInsetsPx(): Int =
-        ringInsetsPx() + toPx(RisoThemeDefaults.layout.checkboxSize) + toPx(RisoThemeDefaults.spacing.small)
+    private fun rowInsetsPx(): Int = toPx(RisoThemeDefaults.borders.rowInset(spacing = RisoThemeDefaults.spacing)) * 2 +
+        toPx(RisoThemeDefaults.layout.checkboxSize) + toPx(RisoThemeDefaults.spacing.small)
 
     // The ring space on both sides.
     private fun ringInsetsPx(): Int = toPx(RisoThemeDefaults.borders.ringDepth()) * 2

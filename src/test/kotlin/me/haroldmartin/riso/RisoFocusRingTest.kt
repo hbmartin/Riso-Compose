@@ -278,7 +278,8 @@ class RisoFocusRingTest {
         val label = composeRule.onNodeWithTag("label", useUnmergedTree = true)
         val before = label.fetchSemanticsNode().boundsInRoot
         val outer = row.fetchSemanticsNode().boundsInRoot
-        val space = with(composeRule.density) { 5.dp.toPx() }
+        // The ring's 5dp, and the room that keeps a row's content clear of the outline of a selected list item.
+        val space = with(composeRule.density) { borders.value.rowInset(spacing = RisoThemeDefaults.spacing).toPx() }
         val end = if (direction == LayoutDirection.Ltr) outer.right - before.right else before.left - outer.left
         assertEquals(space, end, 1f)
         val unfocused = row.pixels()

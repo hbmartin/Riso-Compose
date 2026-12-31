@@ -65,7 +65,8 @@ showcase app. Use the terms in `GLOSSARY.md`.
   pane keeps its state and focus between side by side and stacked. Don't move the panes with `movableContentOf`:
   Compose Runtime crashes when content that moves gains nested movable content while new movable content appears after
   it (#115), and `RisoTextField` has some. `RisoScaffold` resolves `Auto` from its whole body, bars included, so a bar
-  can't change the arrangement, and gives its bars the width of its panes.
+  can't change the arrangement, and gives its bars the width of its panes. `Auto` goes by the width the panes are held
+  to: an explicit `maxContentWidth` below a breakpoint keeps the panes from the arrangement that breakpoint starts.
 - Nothing times out, blinks or spins. A message stays until the caller removes it.
 - Inside an extension function or a function with a receiver, a class property loses to a member of the receiver with
   the same name, without a warning: `length` in `TextFieldBuffer.transformInput()`, or `locale` in an extension of
@@ -85,17 +86,29 @@ showcase app. Use the terms in `GLOSSARY.md`.
   `RisoTextField`'s `String` overload keeps a `TextFieldState` only to leave the keyboard's composing text alone, and
   puts the caller's value back after every composition (`ControlledText.kt`). A programmatic edit is an undo step of
   its own, so an edit the caller rewrites comes out of the undo history before the caller's text goes in: left in,
-  undo stops at the rewritten text for good. Robolectric types a letter for Ctrl+Z, so its test undoes through
-  `TextFieldState.undoState`.
+  undo stops at the rewritten text for good. The cursor then keeps its distance from the end of the text when the text
+  after it is unchanged, and collapses to the end of the selection when the caller's text is what undo already shows.
+  An undo or redo the caller refuses is stepped back with its opposite, which keeps the history; only a step answered
+  with a third text ends it. The state doesn't say which of the two the step was, so the step back goes to the
+  neighbor that has the caller's text, and, when both have it, the same ends of the history as the place the step
+  began. The selection the user had there goes back in afterwards, in place of the one the step back brings. The
+  state is saved with `TextFieldState.Saver`, so the cursor and the history outlast a configuration change.
+  Robolectric types a letter for Ctrl+Z, so its test undoes through `TextFieldState.undoState`.
 - A control that must not change size with its state measures both looks: `RisoToggleButton` composes its label once
-  for each and draws one, and `RisoSegmentedControl` measures its labels in bold.
+  for each and draws one, and `RisoSegmentedControl` measures its labels in bold. A look changes only what it must of
+  the style around it, so a toggle button's label takes that style the way a `RisoButton`'s does.
 - Interactive components use the internal `risoClickable` (no ripple; a static focus ring drawn inside the bounds), keep
   the `minimumTouchTarget`, and never convey state with color: there is no accent. Apply `risoClickable` before any
   `clip`: Compose hit-tests against the clip shape, so a clip first shrinks the touch target. A control that draws its own
   outline passes that shape as `outline`, so the ring is inset past the outline in the same shape, inside the control's
   own padding. Apply ringSpace inside the click target on borderless controls. Full-width rows reserve
-  horizontal room for the square ring. Shrink the gap between the mark and the content only when the row's height is
-  bounded below the touch target plus both ring depths, so start-marked labels in an ordinary column start together.
+  horizontal room for the square ring, and keep what they show `rowInset()` from their edges: `RisoSpacing.small`, or
+  more when the borders are thick, which clears the outline of a selected `RisoListItem` and a ring inside it.
+  `RisoSectionHeading` starts there too. A group's label (`LabeledGroup`) doesn't: it stays at the group's edge, in
+  line with the labels of fields, so the rows of a `RisoRadioGroup` start further in than their label. Give the
+  content that padding, and up to both ring depths of the gap between the mark and the content, only when the row's
+  height is bounded below the touch target plus both ring depths and the content needs it, so start-marked labels in
+  an ordinary column start together.
   Measure caller content once without probing its intrinsics. A multi-slot layout still answers a parent's intrinsic
   queries with the same split it measures with: the defaults report each slot's cross-axis size as the query bound,
   so height queries see each slot as wide as the whole query. Only links check
@@ -116,6 +129,8 @@ showcase app. Use the terms in `GLOSSARY.md`.
   `PickerLayout.kt` in start-relative pixels. Use `placeRelative` once. Use `RisoDialog` for a custom title, footer or
   layout. With `onBack`, the system's Back goes to it through a `BackHandler` on the dialog window's own dispatcher.
   Escape needs the dialog's key listener: Compose's dialog answers Escape by asking for dismissal, past the dispatcher.
+  Only a press that began in the dialog goes back, so a repeat of a press the content took doesn't count. Find the
+  dialog through the view tree's `OnBackPressedDispatcherOwner`: a window's callback may be wrapped.
 - `RisoMonthGrid` splits its width the way a `Row` of equal weights does, so `RisoDatePicker`, which is built on it,
   keeps its reference images. With a fixed height its weeks share it, and a Compose test's root fixes the height: a
   test that wants the grid's own height puts it in a scrolling parent. A week with nothing drawn takes the height of
@@ -123,16 +138,23 @@ showcase app. Use the terms in `GLOSSARY.md`.
   reports no height, and the grid finds such weeks by `measuredHeight`: `height` is held to the week's share of a
   least height, so it can't tell an empty place from a day. `RisoDayCell` places its content with a
   layout of its own: a `Column` whose height is unbounded gives a weighted child only what its least height leaves.
-- A selected `RisoListItem` draws its outline on the row's edge, where the body keeps room for its focus ring, so
-  selecting moves nothing. The ring would lie on that outline, so it moves inside it above and below and stays on the
-  body's edge at the sides (`SidewaysOutline`): the body has room for it there, and none beside the title.
+  A day says whether it is selected only when it can be chosen or is the chosen one: "not selected" on a day that
+  only shows is noise. `CalendarText` formats numbers under a lock, because a `NumberFormat` can't be shared between
+  threads.
+- A selected `RisoListItem` draws its outline on the row's edge, where every row keeps room for it, so selecting
+  moves nothing. The ring would lie on that outline, so it goes inside it wherever the body lies on the row's edge:
+  above, below, and at a side without a control. Beside a control the body's edge is inside the row, and the ring
+  stays on it (`SidewaysOutline`).
   `RisoValueRow` asks its two texts for their widths to decide between one line and two, and its intrinsic sizes ask
   the same way. Row tests that need text to wrap run with `@GraphicsMode(NATIVE)`: Robolectric's own text is one
   pixel wide for each letter.
 - `RisoChipField`'s chips aren't keyed: the chip after a removed one takes its place and its focus, and only the
-  last chip's focus has to be sent on, to the field. `RisoSearchPicker` keys its rows by their place among the
-  options shown, because options needn't be unique or fit in a `Bundle`. A paged column keeps rows in the tree that
-  aren't on the page, so its tests ask whether a row is displayed, never whether it exists.
+  last chip's focus has to be sent on, to the field. Suggestions pass focus on the same way when one is added. A
+  chip's text is silent, because the chip's description names it: Compose reads a clickable parent's description
+  beside its children's text, not in place of it. `RisoSearchPicker` keys its rows by their place among the
+  options shown, because options needn't be unique or fit in a `Bundle`, and marks only the first that equals the
+  selected one. A paged column keeps rows in the tree that aren't on the page, so its tests ask whether a row is
+  displayed, never whether it exists.
 - detekt allows no `CompositionLocal` that isn't private. Pass what a child needs as a parameter, as `adjacent` on
   `RisoDayCell`.
 - Library string resources use the `riso_` prefix (enforced by `resourcePrefix`) and are translated in all six locales.

@@ -104,7 +104,7 @@ public data class RisoTypography(
  * The spacing scale used for padding and gaps.
  *
  * @property extraSmall The tightest gap, between a label and its control.
- * @property small The gap between related items.
+ * @property small The gap between related items, and how far a full-width row keeps its content from its edges.
  * @property medium The standard content padding.
  * @property large The gap between groups.
  * @property extraLarge The gap between sections.

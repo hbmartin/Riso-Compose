@@ -166,7 +166,7 @@ class RisoReviewFixesTest {
         assertEquals(left("short"), left("long"), 0.5f)
         // Gap after mark keeps RisoThemeDefaults.spacing.small (8dp) rather than collapsing.
         val expectedMinLeft = with(composeRule.density) {
-            (RisoThemeDefaults.borders.ringDepth() + RisoThemeDefaults.layout.checkboxSize + RisoThemeDefaults.spacing.small).toPx()
+            (RisoThemeDefaults.borders.rowInset(spacing = RisoThemeDefaults.spacing) + RisoThemeDefaults.layout.checkboxSize + RisoThemeDefaults.spacing.small).toPx()
         }
         assertTrue("label left ${left("short")} < $expectedMinLeft", left("short") >= expectedMinLeft - 1f)
     }
@@ -490,7 +490,7 @@ class RisoReviewFixesTest {
         }
 
         val pixels = composeRule.onNodeWithTag("disclosure").pixels()
-        val depth = with(composeRule.density) { RisoThemeDefaults.borders.ringDepth().toPx() }.toInt()
+        val depth = with(composeRule.density) { RisoThemeDefaults.borders.rowInset(spacing = RisoThemeDefaults.spacing).toPx() }.toInt()
         val markSize = with(composeRule.density) { RisoThemeDefaults.layout.disclosureSize.toPx() }.toInt()
         val whitePixels = (depth until depth + markSize).sumOf { x ->
             (0 until pixels.height).count { y -> pixels[x, y] == Color.White }

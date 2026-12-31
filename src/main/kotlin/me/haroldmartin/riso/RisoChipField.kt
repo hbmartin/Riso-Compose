@@ -11,23 +11,24 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 
-private const val NO_ENTRY = -1
+private const val NO_CHIP = -1
 
 /**
  * A text field for a list of entries, such as the guests of an event or the tags of a note. The entries stand above
@@ -53,7 +54,8 @@ private const val NO_ENTRY = -1
  * ```
  *
  * Nothing but a chip removes an entry: Backspace in an empty field leaves the last one alone. When the chip that has
- * keyboard focus is removed, focus goes to the chip after it, or to the field when it was the last.
+ * keyboard focus is removed, focus goes to the chip after it, or to the field when it was the last. The same goes for
+ * a suggestion that leaves [suggestions].
  *
  * Accessibility services hear a chip as a button that removes its entry, and a suggestion as a button that adds one.
  *
@@ -72,6 +74,8 @@ private const val NO_ENTRY = -1
  * @param isError Whether the text can't be an entry as it stands.
  * @param supportingText Helper or error text shown below the field, or `null` for none.
  * @param placeholder An example shown in italics while the field is empty, or `null` for none.
+ * @param keyboardOptions The software keyboard options, such as the keyboard for an email address. The action button
+ * says "Done" unless you choose another action, and calls [onAdd] whichever it shows.
  * @param entryLabel The text of an entry's chip and of a suggestion.
  */
 @Composable
@@ -89,19 +93,12 @@ public fun <T> RisoChipField(
     isError: Boolean = false,
     supportingText: String? = null,
     placeholder: String? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     entryLabel: @Composable (T) -> String,
 ) {
     val fieldFocus = remember { FocusRequester() }
-    var focusedEntry by remember { mutableIntStateOf(NO_ENTRY) }
-    val isCurrentEnabled by rememberUpdatedState(enabled)
-    // The chips aren't keyed, so the chip after a removed one takes its place and its focus. Only the last chip has
-    // none after it, and its focus would be lost with it.
-    if (focusedEntry >= entries.size) {
-        SideEffect {
-            focusedEntry = NO_ENTRY
-            if (isCurrentEnabled) fieldFocus.requestFocus()
-        }
-    }
+    val focusedEntry = rememberFocusedChip(count = entries.size, isEnabled = enabled, fieldFocus = fieldFocus)
+    val focusedSuggestion = rememberFocusedChip(count = suggestions.size, isEnabled = enabled, fieldFocus = fieldFocus)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
         if (entries.isNotEmpty()) {
             Chips {
@@ -113,13 +110,7 @@ public fun <T> RisoChipField(
                         glyph = RisoGlyphKind.Close,
                         enabled = enabled,
                         onClick = { onRemove(entry) },
-                        modifier = Modifier.onFocusChanged { focus ->
-                            if (focus.isFocused) {
-                                focusedEntry = index
-                            } else if (focusedEntry == index) {
-                                focusedEntry = NO_ENTRY
-                            }
-                        },
+                        modifier = Modifier.tellsFocus(focused = focusedEntry, index = index),
                     )
                 }
             }
@@ -134,11 +125,12 @@ public fun <T> RisoChipField(
                 isError = isError,
                 supportingText = supportingText,
                 placeholder = placeholder,
+                keyboardOptions = keyboardOptions,
             ),
         )
         if (suggestions.isNotEmpty()) {
             Chips {
-                suggestions.forEach { suggestion ->
+                suggestions.forEachIndexed { index, suggestion ->
                     val name = entryLabel(suggestion)
                     Chip(
                         text = name,
@@ -146,10 +138,34 @@ public fun <T> RisoChipField(
                         glyph = RisoGlyphKind.Plus,
                         enabled = enabled,
                         onClick = { onSuggestionClick(suggestion) },
+                        modifier = Modifier.tellsFocus(focused = focusedSuggestion, index = index),
                     )
                 }
             }
         }
+    }
+}
+
+// Which chip of a row has keyboard focus. The chips aren't keyed, so the chip after one that leaves takes its place
+// and its focus. Only the last chip has none after it, and its focus would be lost with it, so the field takes it.
+@Composable
+private fun rememberFocusedChip(count: Int, isEnabled: Boolean, fieldFocus: FocusRequester): MutableIntState {
+    val focused = remember { mutableIntStateOf(NO_CHIP) }
+    val isCurrentEnabled by rememberUpdatedState(isEnabled)
+    if (focused.intValue >= count) {
+        SideEffect {
+            focused.intValue = NO_CHIP
+            if (isCurrentEnabled) fieldFocus.requestFocus()
+        }
+    }
+    return focused
+}
+
+private fun Modifier.tellsFocus(focused: MutableIntState, index: Int): Modifier = onFocusChanged { focus ->
+    if (focus.isFocused) {
+        focused.intValue = index
+    } else if (focused.intValue == index) {
+        focused.intValue = NO_CHIP
     }
 }
 
@@ -159,6 +175,7 @@ private data class EntryFieldDisplay(
     val isError: Boolean,
     val supportingText: String?,
     val placeholder: String?,
+    val keyboardOptions: KeyboardOptions,
 )
 
 // Submits the way RisoSearchField does: once for the keyboard's action button or an unmodified Enter, never for a
@@ -197,7 +214,8 @@ private fun EntryField(
         isError = display.isError,
         supportingText = display.supportingText,
         lineLimits = TextFieldLineLimits.SingleLine,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        // Whatever the button says, there is nothing after the field for it to go on to, so it adds the entry.
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done).merge(other = display.keyboardOptions),
         onKeyboardAction = { submit() },
         placeholder = display.placeholder,
     )
@@ -210,7 +228,9 @@ private fun Chips(content: @Composable () -> Unit) {
 }
 
 // A button whose glyph says what a click does: a cross after the text removes an entry, a plus before it adds one.
-// The description says the same to accessibility services. A long text wraps and leaves the glyph its room.
+// The description says the same to accessibility services, with the entry's name in it. They read a button's
+// description and then its text, so the text is kept from them, or they would say the name twice. A long text wraps
+// and leaves the glyph its room, and the padding above and below it keeps the focus ring off its first and last line.
 @Composable
 @Suppress("LongParameterList")
 private fun Chip(
@@ -228,10 +248,10 @@ private fun Chip(
         onClick = onClick,
         modifier = modifier.semantics { contentDescription = description },
         enabled = enabled,
-        contentPadding = PaddingValues(horizontal = RisoTheme.spacing.small, vertical = RisoTheme.spacing.extraSmall),
+        contentPadding = PaddingValues(all = RisoTheme.spacing.small),
     ) {
         if (isGlyphFirst) RisoGlyph(glyph = glyph, modifier = Modifier.padding(end = glyphGap).size(glyphSize))
-        Text(text = text, modifier = Modifier.weight(weight = 1f, fill = false))
+        Text(text = text, modifier = Modifier.weight(weight = 1f, fill = false).clearAndSetSemantics {})
         if (!isGlyphFirst) RisoGlyph(glyph = glyph, modifier = Modifier.padding(start = glyphGap).size(glyphSize))
     }
 }

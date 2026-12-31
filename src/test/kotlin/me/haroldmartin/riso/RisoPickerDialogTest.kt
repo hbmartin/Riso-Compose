@@ -404,6 +404,130 @@ class RisoPickerDialogTest {
         }
     }
 
+    // A held key repeats its press. Content that took the first one and leaves the rest alone still has the press.
+    @Test
+    fun escapeTheContentTookAtFirstDoesNotGoBackWhenItRepeats() {
+        var backs = 0
+        var isTaking = true
+        lateinit var window: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Time zone",
+                    primaryPane = {
+                        window = (LocalView.current.parent as DialogWindowProvider).window
+                        Box(
+                            Modifier
+                                .testTag("menu")
+                                .size(48.dp)
+                                .onKeyEvent { event ->
+                                    val isTaken = isTaking && event.key == Key.Escape
+                                    if (isTaken) isTaking = false
+                                    isTaken
+                                }.focusable(),
+                        )
+                    },
+                    onBack = { backs++ },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("menu").requestFocus()
+
+        composeRule.runOnIdle {
+            window.sendEscape(action = KeyEvent.ACTION_DOWN)
+            window.sendEscape(action = KeyEvent.ACTION_DOWN, repeat = 1)
+            window.sendEscape(action = KeyEvent.ACTION_UP)
+            assertEquals("the press began in the content", 0, backs)
+            window.pressEscape()
+            assertEquals(1, backs)
+        }
+    }
+
+    @Test
+    fun heldEscapeGoesBackOnceWhenItComesUp() {
+        var backs = 0
+        lateinit var window: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Time zone",
+                    primaryPane = { window = (LocalView.current.parent as DialogWindowProvider).window },
+                    onBack = { backs++ },
+                )
+            }
+        }
+
+        composeRule.runOnIdle {
+            window.sendEscape(action = KeyEvent.ACTION_DOWN)
+            window.sendEscape(action = KeyEvent.ACTION_DOWN, repeat = 1)
+            window.sendEscape(action = KeyEvent.ACTION_DOWN, repeat = 2)
+            assertEquals(0, backs)
+            window.sendEscape(action = KeyEvent.ACTION_UP)
+            assertEquals(1, backs)
+        }
+    }
+
+    // The system cancels a press it takes for itself, and a canceled release ends the press without acting on it.
+    @Test
+    fun canceledEscapeDoesNotGoBack() {
+        var backs = 0
+        lateinit var window: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Time zone",
+                    primaryPane = { window = (LocalView.current.parent as DialogWindowProvider).window },
+                    onBack = { backs++ },
+                )
+            }
+        }
+
+        composeRule.runOnIdle {
+            window.sendEscape(action = KeyEvent.ACTION_DOWN)
+            window.sendEscape(action = KeyEvent.ACTION_UP, flags = KeyEvent.FLAG_CANCELED)
+            assertEquals(0, backs)
+            window.pressEscape()
+            assertEquals(1, backs)
+        }
+    }
+
+    // A library that watches windows puts its own callback around the dialog's.
+    @Test
+    fun escapeGoesBackWhenTheWindowsCallbackIsWrapped() {
+        val hasBack = mutableStateOf(false)
+        var backs = 0
+        var dismissals = 0
+        lateinit var window: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoPickerDialog(
+                    onDismissRequest = { dismissals++ },
+                    title = "Time zone",
+                    primaryPane = { window = (LocalView.current.parent as DialogWindowProvider).window },
+                    onBack = if (hasBack.value) {
+                        { backs++ }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+        composeRule.runOnIdle {
+            val dialog = window.callback
+            window.callback = object : Window.Callback by dialog {}
+            hasBack.value = true
+        }
+
+        composeRule.runOnIdle {
+            window.pressEscape()
+            assertEquals(1, backs)
+            assertEquals(0, dismissals)
+        }
+    }
+
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun backButtonComesBeforeTheTitleAndThePanesStartBelowBoth() {
@@ -931,9 +1055,9 @@ class RisoPickerDialogTest {
         sendEscape(action = KeyEvent.ACTION_UP)
     }
 
-    private fun Window.sendEscape(action: Int) {
+    private fun Window.sendEscape(action: Int, repeat: Int = 0, flags: Int = 0) {
         val time = SystemClock.uptimeMillis()
-        callback.dispatchKeyEvent(KeyEvent(time, time, action, KeyEvent.KEYCODE_ESCAPE, 0))
+        callback.dispatchKeyEvent(KeyEvent(time, time, action, KeyEvent.KEYCODE_ESCAPE, repeat, 0, 0, 0, flags))
     }
 
     private companion object {

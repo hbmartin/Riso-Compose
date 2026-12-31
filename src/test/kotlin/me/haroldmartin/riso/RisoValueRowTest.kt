@@ -16,9 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -27,6 +29,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -108,12 +112,11 @@ class RisoValueRowTest {
     @Test
     fun theValueStandsAtTheFarEndOnTheNamesLine() {
         setRow()
-        val depth = RisoThemeDefaults.borders.ringDepth()
         val name = text("Week starts on")
         val value = text("Monday")
 
         assertTrue("$name and $value overlap", name.right < value.left)
-        assertEquals(row().right - depth, value.right)
+        assertEquals(row().right - inset, value.right)
         // The smaller text sits on the larger one's baseline, so it is neither above it nor below it.
         assertTrue("$value isn't within $name", value.top >= name.top && value.bottom <= name.bottom)
         assertEquals(RisoThemeDefaults.layout.minimumTouchTarget, row().height)
@@ -125,7 +128,7 @@ class RisoValueRowTest {
         val name = text("Week starts on")
         val value = text("Monday")
 
-        assertEquals(row().left + RisoThemeDefaults.borders.ringDepth(), value.left)
+        assertEquals(row().left + inset, value.left)
         assertTrue("$value isn't before $name", value.right < name.left)
     }
 
@@ -136,8 +139,8 @@ class RisoValueRowTest {
         val value = text("Monday")
         val markRoom = RisoThemeDefaults.layout.glyphSize + RisoThemeDefaults.spacing.small
 
-        assertEquals(row().left + RisoThemeDefaults.borders.ringDepth(), name.left)
-        assertEquals(row().right - RisoThemeDefaults.borders.ringDepth() - markRoom, value.right)
+        assertEquals(row().left + inset, name.left)
+        assertEquals(row().right - inset - markRoom, value.right)
     }
 
     @Test
@@ -233,11 +236,60 @@ class RisoValueRowTest {
         val heading = composeRule.onNodeWithTag("heading")
 
         heading.assertTextEquals("Calendar").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        // The heading's own bounds reach the column's edge, and its text starts inside them by the ring's depth.
+        // The heading's own bounds reach the column's edge, and its text starts inside them where a row's does.
         val title = composeRule.onNodeWithTag("title", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(0.dp, heading.getUnclippedBoundsInRoot().left)
-        assertEquals(RisoThemeDefaults.borders.ringDepth(), title.left)
+        assertEquals(inset, title.left)
+    }
+
+    // A selected item's outline is on the row's edge and its focus ring just inside that, so every row keeps what
+    // comes first in it clear of both, selected or not, and a heading starts there too.
+    @Test
+    fun aHeadingAndWhatComesFirstInEachRowStartTogetherClearOfASelectedItemsRing() {
+        var borders by mutableStateOf(RisoBorders())
+        composeRule.setContent {
+            RisoTheme(borders = borders) {
+                Column(modifier = Modifier.width(320.dp)) {
+                    Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        RisoSectionHeading(text = "Calendar", modifier = Modifier.testTag("heading"))
+                    }
+                    RisoListItem(title = { Text("Holidays") }, onClick = {}, selected = true)
+                    RisoListItem(title = { Text("Birthdays") }, onClick = {})
+                    RisoValueRow(
+                        label = "Week starts on",
+                        value = "Monday",
+                        onClick = {},
+                        markPosition = RisoMarkPosition.End,
+                    )
+                }
+            }
+        }
+
+        listOf(RisoBorders(), RisoBorders(standard = 2.dp, strong = 4.dp)).forEach { theme ->
+            borders = theme
+            composeRule.waitForIdle()
+            val ring = theme.outlineRingInset(outlineWidth = theme.strong) + theme.ringDepth()
+            val start = text("Holidays").left
+            // The heading is as wide as its text and the room it keeps at both sides.
+            val heading = composeRule.onNodeWithTag("heading")
+            val textWidth = with(composeRule.density) { heading.textLayout().size.width.toDp() }
+
+            assertTrue("the title starts at $start, under a ring that reaches $ring", start >= ring)
+            assertEquals(theme.rowInset(spacing = RisoThemeDefaults.spacing), start)
+            assertEquals(start, text("Birthdays").left)
+            assertEquals(start, text("Week starts on").left)
+            assertEquals(start, (heading.getUnclippedBoundsInRoot().width - textWidth) / 2)
+        }
+    }
+
+    private fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout -> assertTrue(getLayout(layouts)) }
+        return layouts.single()
     }
 
     private fun assertEquals(expected: Dp, actual: Dp) = assertEquals(expected.value, actual.value, 0.51f)
+
+    // How far from its edge a row's content starts.
+    private val inset = RisoThemeDefaults.borders.rowInset(spacing = RisoThemeDefaults.spacing)
 }
