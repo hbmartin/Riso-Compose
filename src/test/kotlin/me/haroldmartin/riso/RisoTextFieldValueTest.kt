@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextRange
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -370,6 +371,105 @@ class RisoTextFieldValueTest {
         }
         assertEquals("12", shownText())
         composeRule.runOnIdle { assertEquals("12", text) }
+    }
+
+    // "a", "ab" and "a" again. The texts on both sides of the refused one are the same, so the text alone doesn't
+    // say which way to step back. The first of them has nothing to undo, and the last has.
+    @Test
+    fun redoTheCallerRefusesGoesBackToTheStartWhenTheNextStepHoldsTheSameText() {
+        var text by mutableStateOf("a")
+        var isAccepting by mutableStateOf(true)
+        lateinit var controlled: ControlledText
+        composeRule.setContent {
+            RisoTheme {
+                controlled = rememberControlledText(value = text, onValueChange = { if (isAccepting) text = it })
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
+            }
+        }
+        field.performTextInput("b")
+        assertEquals("ab", shownText())
+        field.performTextReplacement("a")
+        composeRule.runOnIdle { controlled.field.undoState.undo() }
+        assertEquals("ab", shownText())
+        composeRule.runOnIdle { controlled.field.undoState.undo() }
+        assertEquals("a", shownText())
+
+        composeRule.runOnIdle {
+            assertFalse(controlled.field.undoState.canUndo)
+            isAccepting = false
+            controlled.field.undoState.redo()
+        }
+        assertEquals("a", shownText())
+        composeRule.runOnIdle {
+            assertFalse("it is back at the first text", controlled.field.undoState.canUndo)
+            assertTrue(controlled.field.undoState.canRedo)
+            isAccepting = true
+            controlled.field.undoState.redo()
+        }
+        assertEquals("ab", shownText())
+        composeRule.runOnIdle { controlled.field.undoState.redo() }
+        assertEquals("a", shownText())
+        composeRule.runOnIdle { assertFalse(controlled.field.undoState.canRedo) }
+    }
+
+    // "", "a", "ba" and "a" again. The first "a" has steps on both sides of it, and the last has none after it.
+    @Test
+    fun redoTheCallerRefusesGoesBackToTheMiddleWhenTheLastStepHoldsTheSameText() {
+        var text by mutableStateOf("")
+        var isAccepting by mutableStateOf(true)
+        lateinit var controlled: ControlledText
+        composeRule.setContent {
+            RisoTheme {
+                controlled = rememberControlledText(value = text, onValueChange = { if (isAccepting) text = it })
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
+            }
+        }
+        field.performTextInput("a")
+        // Not where the first letter ended, so the second is a step of its own.
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 0, true) }
+        field.performTextInput("b")
+        assertEquals("ba", shownText())
+        field.performTextReplacement("a")
+        composeRule.runOnIdle { controlled.field.undoState.undo() }
+        assertEquals("ba", shownText())
+        composeRule.runOnIdle { controlled.field.undoState.undo() }
+        assertEquals("a", shownText())
+
+        composeRule.runOnIdle {
+            isAccepting = false
+            controlled.field.undoState.redo()
+        }
+        assertEquals("a", shownText())
+        composeRule.runOnIdle {
+            isAccepting = true
+            controlled.field.undoState.undo()
+        }
+        assertEquals("the step before the first \"a\"", "", shownText())
+    }
+
+    // Taking a step back brings the selection of the edit it reverses: here the "A" that the refused "a" replaced.
+    // A step that isn't taken leaves the cursor where the user has put it since.
+    @Test
+    fun redoTheCallerRefusesLeavesTheCursorWhereTheUserPutIt() {
+        var text by mutableStateOf("AB")
+        lateinit var controlled: ControlledText
+        composeRule.setContent {
+            RisoTheme {
+                controlled = rememberControlledText(value = text, onValueChange = { text = it.uppercase() })
+                RisoTextField(state = controlled.field, inputTransformation = controlled.report)
+            }
+        }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 1, true) }
+        field.performTextInput("a")
+        assertEquals("AB", shownText())
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(2, 2, true) }
+
+        composeRule.runOnIdle { controlled.field.undoState.redo() }
+        assertEquals("AB", shownText())
+        assertEquals(TextRange(2), selection())
+        composeRule.runOnIdle { assertTrue(controlled.field.undoState.canRedo) }
+        field.performTextInput("c")
+        assertEquals("ABC", shownText())
     }
 
     // A refused edit that was a step of its own comes out of the history without a write, and stays behind as a redo.

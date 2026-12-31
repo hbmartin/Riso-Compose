@@ -30,6 +30,14 @@ internal class ControlledText(val field: TextFieldState) {
     // The text an undo or a redo started from, which a caller that refuses the step still has.
     private var steppedFrom = told
 
+    // Where that text stood in the undo history and what was selected there, when the field was looked at there.
+    private var steppedFromPlace: Place? = null
+    private var steppedFromSelection: TextRange? = null
+
+    // Where the field stood when it was last looked at, and what was selected.
+    private var lookedAt = place()
+    private var lookedAtSelection = field.selection
+
     // Changed to have composition look again, when nothing else it reads has changed.
     private var looks by mutableIntStateOf(0)
 
@@ -64,7 +72,10 @@ internal class ControlledText(val field: TextFieldState) {
             // An undo or a redo skips the transformation, so the caller hasn't heard of this text. It may refuse it,
             // which changes nothing that composition reads.
             shown != told -> {
+                val isKnown = lookedAt.text == told
                 steppedFrom = told
+                steppedFromPlace = lookedAt.takeIf { isKnown }
+                steppedFromSelection = lookedAtSelection.takeIf { isKnown }
                 told = shown
                 asked = Source.History
                 onValueChange(shown)
@@ -76,6 +87,8 @@ internal class ControlledText(val field: TextFieldState) {
                 answer(source = answered, value = value)
             }
         }
+        lookedAt = place()
+        lookedAtSelection = field.selection
     }
 
     // Shows the caller's text in place of the one it was told about and didn't take.
@@ -85,10 +98,14 @@ internal class ControlledText(val field: TextFieldState) {
                 replaceEdit(value = value)
             }
 
-            // A step the caller refused is taken back, and the history stays. One it answered with a third text
-            // can't stay: the step back to the text it changed would bring that text up to be changed again.
+            // A step the caller refused is taken back, and the history stays. Taking it back brings the selection
+            // of the edit it reverses, so the selection the user had goes back in. A step the caller answered with a
+            // third text can't stay: the step back to the text it changed would bring that text up to be changed
+            // again.
             Source.History -> {
-                if (value != steppedFrom || !hasSteppedBack(to = value)) {
+                if (value == steppedFrom && hasSteppedBack()) {
+                    steppedFromSelection?.let { kept -> field.edit { selection = kept } }
+                } else {
                     write(value = value, selection = field.selection)
                     field.undoState.clearHistory()
                 }
@@ -123,26 +140,41 @@ internal class ControlledText(val field: TextFieldState) {
         if (!hasStep) history.clearHistory()
     }
 
-    // Undoes the undo or the redo that the caller refused. The state doesn't say which of the two it was, so each is
-    // tried, and the one that brings the caller's text is kept. At either end of the history only one can be tried.
-    private fun hasSteppedBack(to: String): Boolean = hasRedone(to = to) || hasUndone(to = to)
-
-    private fun hasRedone(to: String): Boolean {
+    // Undoes the undo or the redo that the caller refused. The state doesn't say which of the two it was, so the
+    // steps on both sides are looked at, and the field goes to the one that holds the caller's text. A text can stand
+    // on both sides, as after a letter typed and taken out again. Then the field goes to the side that has steps
+    // before it and after it as the place the step began had, and if that doesn't tell them apart either, the step
+    // is taken for an undo.
+    private fun hasSteppedBack(): Boolean {
+        val ahead = likeness(isAhead = true)
+        val behind = likeness(isAhead = false)
         val history = field.undoState
-        if (!history.canRedo) return false
-        history.redo()
-        val isThere = field.text.toString() == to
-        if (!isThere) history.undo()
-        return isThere
+        when {
+            ahead == Likeness.None && behind == Likeness.None -> return false
+            behind > ahead -> history.undo()
+            else -> history.redo()
+        }
+        return true
     }
 
-    private fun hasUndone(to: String): Boolean {
+    // Looks at the step after the field's place in the history, or at the one before it, and comes back.
+    private fun likeness(isAhead: Boolean): Likeness {
         val history = field.undoState
-        if (!history.canUndo) return false
-        history.undo()
-        val isThere = field.text.toString() == to
-        if (!isThere) history.redo()
-        return isThere
+        val hasStep = if (isAhead) history.canRedo else history.canUndo
+        if (!hasStep) return Likeness.None
+        if (isAhead) history.redo() else history.undo()
+        val there = place()
+        if (isAhead) history.undo() else history.redo()
+        return when {
+            there.text != steppedFrom -> Likeness.None
+            there == steppedFromPlace -> Likeness.Place
+            else -> Likeness.Text
+        }
+    }
+
+    private fun place(): Place {
+        val history = field.undoState
+        return Place(text = field.text.toString(), hasEarlier = history.canUndo, hasLater = history.canRedo)
     }
 
     private fun write(value: String, selection: TextRange) {
@@ -156,6 +188,12 @@ internal class ControlledText(val field: TextFieldState) {
     }
 
     private enum class Source { None, Edit, History }
+
+    // How much a place in the history is like the one a refused step began from, the least first.
+    private enum class Likeness { None, Text, Place }
+
+    // A text, and whether the undo history has steps before it and steps after it.
+    private data class Place(val text: String, val hasEarlier: Boolean, val hasLater: Boolean)
 }
 
 // Where a selection in the text [from] goes in the text [to] that the caller answered an edit with.

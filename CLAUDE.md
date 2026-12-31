@@ -89,8 +89,11 @@ showcase app. Use the terms in `GLOSSARY.md`.
   undo stops at the rewritten text for good. The cursor then keeps its distance from the end of the text when the text
   after it is unchanged, and collapses to the end of the selection when the caller's text is what undo already shows.
   An undo or redo the caller refuses is stepped back with its opposite, which keeps the history; only a step answered
-  with a third text ends it. The state is saved with `TextFieldState.Saver`, so the cursor and the history outlast a
-  configuration change. Robolectric types a letter for Ctrl+Z, so its test undoes through `TextFieldState.undoState`.
+  with a third text ends it. The state doesn't say which of the two the step was, so the step back goes to the
+  neighbor that has the caller's text, and, when both have it, the same ends of the history as the place the step
+  began. The selection the user had there goes back in afterwards, in place of the one the step back brings. The
+  state is saved with `TextFieldState.Saver`, so the cursor and the history outlast a configuration change.
+  Robolectric types a letter for Ctrl+Z, so its test undoes through `TextFieldState.undoState`.
 - A control that must not change size with its state measures both looks: `RisoToggleButton` composes its label once
   for each and draws one, and `RisoSegmentedControl` measures its labels in bold. A look changes only what it must of
   the style around it, so a toggle button's label takes that style the way a `RisoButton`'s does.
