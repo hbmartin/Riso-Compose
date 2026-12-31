@@ -92,8 +92,10 @@ showcase app. Use the terms in `GLOSSARY.md`.
   with a third text ends it. The state doesn't say which of the two the step was, so the step back goes to the
   neighbor that has the caller's text, and, when both have it, the same ends of the history as the place the step
   began. The selection the user had there goes back in afterwards, in place of the one the step back brings. The
-  state is saved with `TextFieldState.Saver`, so the cursor and the history outlast a configuration change.
-  Robolectric types a letter for Ctrl+Z, so its test undoes through `TextFieldState.undoState`.
+  state is saved with `TextFieldState.Saver`, so the cursor and the history outlast a configuration change; if the
+  caller comes back with a different text, the restored state is reset before the field is first read so stale text
+  never flashes and old history can't be undone into. Robolectric types a letter for Ctrl+Z, so its test undoes
+  through `TextFieldState.undoState`.
 - A control that must not change size with its state measures both looks: `RisoToggleButton` composes its label once
   for each and draws one, and `RisoSegmentedControl` measures its labels in bold. A look changes only what it must of
   the style around it, so a toggle button's label takes that style the way a `RisoButton`'s does.
@@ -146,8 +148,9 @@ showcase app. Use the terms in `GLOSSARY.md`.
   above, below, and at a side without a control. Beside a control the body's edge is inside the row, and the ring
   stays on it (`SidewaysOutline`).
   `RisoValueRow` asks its two texts for their widths to decide between one line and two, and its intrinsic sizes ask
-  the same way. Row tests that need text to wrap run with `@GraphicsMode(NATIVE)`: Robolectric's own text is one
-  pixel wide for each letter.
+  the same way; in a tight-height `ControlRow` it stays at the normal inset width while its texts fit, borrowing
+  tight-row slack only when needed. Row tests that need text to wrap run with `@GraphicsMode(NATIVE)`: Robolectric's
+  own text is one pixel wide for each letter.
 - `RisoChipField`'s chips aren't keyed: the chip after a removed one takes its place and its focus, and only the
   last chip's focus has to be sent on, to the field. Suggestions pass focus on the same way when one is added. A
   chip's text is silent, because the chip's description names it: Compose reads a clickable parent's description
