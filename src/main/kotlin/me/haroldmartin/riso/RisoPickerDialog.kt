@@ -41,7 +41,8 @@ import androidx.compose.ui.unit.max
  * heading and as the dialog's name. Open the picker from a [RisoActionRow]. Use [RisoDialog] directly for custom
  * titles or controls.
  *
- * @param onDismissRequest Requests dismissal on a tap outside the surface, and on Back unless [onBack] takes it.
+ * @param onDismissRequest Requests dismissal on a tap outside the surface, and on Back or Escape unless [onBack]
+ * takes them.
  * @param title The localized title.
  * @param primaryPane The main choices or form.
  * @param modifier Applied to the dialog surface inside the window limits.
