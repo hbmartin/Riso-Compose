@@ -151,8 +151,11 @@ A day's content that is taller than its share of the month is cut off at the cel
 
 ### Upgrading from 0.6.0
 
-- Recompile everything that uses Riso. `RisoSearchPicker`, `RisoSelectField` and `RisoPageButtons` have a new `keys`
-  parameter that can switch their page keys off. It's `true` by default and comes after the other optional parameters.
+- Recompile callers of `RisoSearchPicker`, `RisoSelectField` and `RisoPageButtons` against 0.7.0. Their JVM signatures
+  changed when the `keys` parameter was added, so rebuild or update any precompiled libraries that call them too.
+- If you pass a label function as the last positional argument to `RisoSearchPicker` or `RisoSelectField`, name it
+  `optionLabel`. For example, change the final argument `zoneLabel` to `optionLabel = zoneLabel`. Calls that already
+  name `optionLabel` or use a trailing lambda still compile. Page keys are on by default.
 
 ### Upgrading from 0.5.0
 
@@ -567,7 +570,8 @@ To search more than the labels, to rank the matches or to search a list too long
 
 Page Up, Page Down and the volume keys turn the list's pages while focus is in it. Pass `keys = false` to stop that. In
 a `RisoPickerDialog`, pass `paging = RisoPaging(keys = false)` to the dialog as well, because its body takes the keys
-the list leaves when it's taller than the window.
+the list leaves when it's taller than the window. When the picker's page buttons don't fit, the Up and Down arrow
+keys can move focus directly to a result on the previous or next page with either `keys` setting.
 
 `RisoToggleButton` is a button that stays on, for a row of choices that can each be on: the days an alarm repeats.
 It is always as wide as its checked form, so checking one moves none of the others.
@@ -702,8 +706,8 @@ To let people switch page keys off in your app, pass the setting to everything t
 `RisoPageKeys`, `keys` on `RisoPagedColumn`, `RisoSearchPicker`, `RisoSelectField` and `RisoPageButtons`, and
 `RisoPaging(keys = ...)` on everything with a `paging` parameter. `RisoConfirmationDialog` always takes them when its
 message is too long to show at once, because it has no page buttons to reach the rest with from a keyboard. With page
-keys off, the volume keys change the volume, and Page Up and Page Down move focus like the arrow keys, as they do
-elsewhere in Compose.
+keys off, Riso leaves the volume keys to the system. Compose can use Page Up and Page Down to move focus in a paged
+list or to scroll in a continuously scrolling container.
 
 ## Your own controls
 

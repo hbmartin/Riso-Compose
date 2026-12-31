@@ -2,8 +2,8 @@
 
 package me.haroldmartin.riso
 
-// Where a paged list is and how it got there. The layout reads this while measuring and writes it once placed, so it's
-// deliberately not snapshot state: a write must not ask for another layout.
+// Where a paged list is and how it got there. Entries updated during measure and placement aren't snapshot state,
+// so writing them doesn't schedule another layout.
 @Suppress("AvoidVarsExceptWithDelegate")
 internal class ListPlace(start: RowPosition) {
     var start: RowPosition = start
@@ -18,6 +18,8 @@ internal class ListPlace(start: RowPosition) {
         private set
 
     var focusedKey: Any? = null
+
+    var arePageButtonsHiddenForSpace: Boolean = false
 
     // Whether the focused row is leaving and another is about to take focus. In between, nothing in the list has it.
     var isFocusMoving: Boolean = false
@@ -45,14 +47,15 @@ internal class ListPlace(start: RowPosition) {
         hasShown = false
     }
 
-    // The candidate rows to focus when a new page or a new list leaves out the focused one. A turned page starts at
-    // its first row; a removed row starts at the row that took its place. If that row isn't focusable, later rows and
-    // then earlier rows on the page are tried. Kept across rapid turns while a previous focus handoff is still pending.
-    fun takeNextFocus(keys: List<Any>, isTurned: Boolean): List<Any> {
+    // The candidate rows to focus when a new page or a new list leaves out the focused one. Start at the first row
+    // on a turn, or the last for an upward arrow. For a removed row, start where it was and try later rows first.
+    // Keep a handoff pending across rapid turns so the final page still receives focus.
+    fun takeNextFocus(keys: List<Any>, isTurned: Boolean, focusLastOnTurn: Boolean): List<Any> {
         val focused = focusedKey?.takeUnless { it in keys }
+        val turnIndex = if (focusLastOnTurn) keys.lastIndex else 0
         val index = when {
-            focused != null -> if (isTurned) 0 else shownKeys.indexOf(focused)
-            isFocusMoving -> 0
+            focused != null -> if (isTurned) turnIndex else shownKeys.indexOf(focused)
+            isFocusMoving -> turnIndex
             else -> return emptyList()
         }
         focusedKey = null
@@ -97,7 +100,7 @@ internal class ListNavigator(
 
     fun move(from: ListTurn, move: ListMove): ListTurn = when (move) {
         ListMove.Forward -> forward(from)
-        ListMove.Backward -> backward(from)
+        ListMove.Backward, ListMove.BackwardToLastRow -> backward(from)
         is ListMove.To -> ListTurn(start = startShowing(move.index), steps = emptyList())
     }
 

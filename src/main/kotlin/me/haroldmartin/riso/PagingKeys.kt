@@ -54,6 +54,24 @@ internal class PagingKeys {
         turningKeys = turningKeys - event.key
         return isTurning
     }
+
+    // When paging is turned off during a press we took, keep its repeats and release without turning another page.
+    fun onKeyWhileDisabled(event: KeyEvent): Boolean = when (event.type) {
+        KeyEventType.KeyDown -> {
+            val isRepeat = event.nativeKeyEvent.repeatCount > 0
+            // A fresh press can arrive after a system interruption dropped the previous release.
+            if (!isRepeat) turningKeys = turningKeys - event.key
+            isRepeat && event.key in turningKeys
+        }
+
+        KeyEventType.KeyUp -> {
+            onRelease(event)
+        }
+
+        else -> {
+            false
+        }
+    }
 }
 
 internal fun PagingKeys.onKey(event: KeyEvent, pager: RisoPager): Boolean =
