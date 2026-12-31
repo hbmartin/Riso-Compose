@@ -6,17 +6,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -24,14 +29,17 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 
@@ -47,7 +55,9 @@ class RisoSelectFieldTest {
     private var selected: String? by mutableStateOf(null)
     private var isError by mutableStateOf(false)
     private var isEnabled by mutableStateOf(true)
+    private var hasPageKeys by mutableStateOf(true)
     private var picks = 0
+    private lateinit var input: InputModeManager
 
     private val field get() = composeRule.onNode(hasRole(Role.DropdownList))
 
@@ -122,12 +132,47 @@ class RisoSelectFieldTest {
         field.performClick()
         inDialog("Option 1").assertIsDisplayed()
 
-        composeRule.runOnUiThread {
-            val dialog = checkNotNull(ShadowDialog.getLatestDialog())
-            assertTrue(checkNotNull(dialog.window).sendKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PAGE_DOWN)))
-        }
+        assertTrue(sendToDialog(KeyEvent.KEYCODE_PAGE_DOWN))
 
         inDialog("Option 1").assertIsNotDisplayed()
+    }
+
+    @Test
+    fun withoutPageKeysTheDialogLeavesThemAloneWithOrWithoutFocus() {
+        hasPageKeys = false
+        options = (1..200).map { "Option $it" }
+        showField()
+        field.performClick()
+
+        assertFalse(sendToDialog(KeyEvent.KEYCODE_PAGE_DOWN))
+        assertFalse(sendToDialog(KeyEvent.KEYCODE_VOLUME_DOWN))
+        inDialog("Option 1").assertIsDisplayed()
+
+        focusInDialog("Option 1")
+        assertFalse(sendToDialog(KeyEvent.KEYCODE_VOLUME_DOWN))
+        inDialog("Option 1").assertIsDisplayed().assertIsFocused()
+
+        // Compose moves focus down on a Page Down that nothing takes, and the page stays.
+        assertTrue(sendToDialog(KeyEvent.KEYCODE_PAGE_DOWN))
+        inDialog("Option 1").assertIsDisplayed()
+        inDialog("Option 2").assertIsFocused()
+    }
+
+    // The dialog's body pages too when it's taller than the window, so a key the list leaves alone must not reach it.
+    @Test
+    @Config(qualifiers = "w320dp-h240dp")
+    fun withoutPageKeysADialogTallerThanItsWindowStaysWhereItIs() {
+        hasPageKeys = false
+        options = (1..200).map { "Option $it" }
+        showField()
+        field.performClick()
+        focusInDialog("Option 1")
+        inDialog("Cancel").assertIsNotDisplayed()
+        val top = inDialog("Repeat").getUnclippedBoundsInRoot().top
+
+        assertFalse(sendToDialog(KeyEvent.KEYCODE_VOLUME_DOWN))
+
+        assertEquals(top, inDialog("Repeat").getUnclippedBoundsInRoot().top)
     }
 
     @Test
@@ -220,6 +265,22 @@ class RisoSelectFieldTest {
         assertEquals(listOf(false), changes)
     }
 
+    private fun sendToDialog(keyCode: Int): Boolean {
+        // The dialog may still be opening.
+        composeRule.waitForIdle()
+        val isHandled = composeRule.runOnUiThread {
+            val dialog = checkNotNull(ShadowDialog.getLatestDialog())
+            checkNotNull(dialog.window).sendKey(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        }
+        composeRule.waitForIdle()
+        return isHandled
+    }
+
+    private fun focusInDialog(text: String) {
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        inDialog(text).requestFocus().assertIsFocused()
+    }
+
     private fun inDialog(text: String) = composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 
     private fun showField() {
@@ -238,7 +299,12 @@ class RisoSelectFieldTest {
                     placeholder = "Choose one",
                     isError = isError,
                     supportingText = if (isError || !isEnabled) "Say how often" else null,
-                ) { it }
+                    keys = hasPageKeys,
+                ) { option ->
+                    // The options are drawn in the dialog's own window.
+                    input = LocalInputModeManager.current
+                    option
+                }
             }
         }
     }

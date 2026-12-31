@@ -287,7 +287,7 @@ public final class me/haroldmartin/riso/RisoMonthGridKt {
 }
 
 public final class me/haroldmartin/riso/RisoPageButtonsKt {
-	public static final fun RisoPageButtons (Lme/haroldmartin/riso/RisoPager;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoPageButtons (Lme/haroldmartin/riso/RisoPager;Landroidx/compose/ui/Modifier;ZLandroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoPageInfo {
@@ -482,8 +482,8 @@ public final class me/haroldmartin/riso/RisoSearchFieldKt {
 }
 
 public final class me/haroldmartin/riso/RisoSearchPickerKt {
-	public static final fun RisoSearchPicker (Landroidx/compose/foundation/text/input/TextFieldState;Ljava/util/List;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Landroidx/compose/ui/Modifier;ZLjava/lang/String;Ljava/lang/String;Lme/haroldmartin/riso/RisoPagedListState;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
-	public static final fun RisoSearchPicker (Ljava/util/List;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Landroidx/compose/ui/Modifier;ZLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoSearchPicker (Landroidx/compose/foundation/text/input/TextFieldState;Ljava/util/List;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Landroidx/compose/ui/Modifier;ZLjava/lang/String;Ljava/lang/String;Lme/haroldmartin/riso/RisoPagedListState;ZLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
+	public static final fun RisoSearchPicker (Ljava/util/List;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Landroidx/compose/ui/Modifier;ZLjava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoSectionHeadingKt {
@@ -499,8 +499,8 @@ public final class me/haroldmartin/riso/RisoSegmentedControlKt {
 }
 
 public final class me/haroldmartin/riso/RisoSelectFieldKt {
-	public static final fun RisoSelectField (Ljava/util/List;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Landroidx/compose/ui/Modifier;ZLjava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
-	public static final fun RisoSelectField (Ljava/util/List;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLjava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
+	public static final fun RisoSelectField (Ljava/util/List;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Landroidx/compose/ui/Modifier;ZLjava/lang/String;ZLjava/lang/String;ZLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
+	public static final fun RisoSelectField (Ljava/util/List;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLjava/lang/String;ZLjava/lang/String;ZLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
 }
 
 public final class me/haroldmartin/riso/RisoShapes {

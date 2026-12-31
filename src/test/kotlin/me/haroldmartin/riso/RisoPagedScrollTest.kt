@@ -18,6 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsEnabled
@@ -200,6 +204,50 @@ class RisoPagedScrollTest {
         assertEquals(600.dp, offset)
         composeRule.onNodeWithContentDescription("Next page").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("Previous page").assertIsFocused()
+    }
+
+    @Test
+    fun pageButtonsOfYourOwnWithoutPageKeysLeaveThemAloneAfterTheReleaseOfAPress() {
+        var hasPageKeys by mutableStateOf(true)
+        val passed = mutableListOf<Pair<Key, KeyEventType>>()
+        show {
+            Column {
+                RisoPagedScroll(modifier = REGION, state = state, paging = NO_OVERLAP, pageButtons = false) {
+                    Tall()
+                }
+                RisoPageButtons(
+                    pager = state,
+                    modifier = Modifier.onKeyEvent { event ->
+                        passed += event.key to event.type
+                        false
+                    },
+                    keys = hasPageKeys,
+                )
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val next = composeRule.onNodeWithContentDescription("Next page").requestFocus()
+
+        // Switched off between a press that turned the page and its release: the release is still taken.
+        next.performKeyInput { keyDown(Key.PageDown) }
+        assertEquals(400.dp, offset)
+        composeRule.runOnIdle { hasPageKeys = false }
+        next.performKeyInput { keyUp(Key.PageDown) }
+        composeRule.runOnIdle { assertEquals(emptyList<Pair<Key, KeyEventType>>(), passed) }
+
+        next.performKeyInput { pressKey(Key.VolumeDown) }
+        assertEquals(400.dp, offset)
+        composeRule.runOnIdle {
+            assertEquals(
+                listOf(Key.VolumeDown to KeyEventType.KeyDown, Key.VolumeDown to KeyEventType.KeyUp),
+                passed,
+            )
+        }
+        next.performKeyInput { pressKey(Key.PageDown) }
+        assertEquals(400.dp, offset)
+
+        next.performClick()
+        assertEquals(600.dp, offset)
     }
 
     @Test

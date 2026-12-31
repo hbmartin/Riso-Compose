@@ -42,8 +42,9 @@ private val placeKey: (IndexedValue<*>) -> Any = { it.index }
  * ```
  *
  * A new query returns the list to its first page. The keyboard's search button hides the keyboard, so the matches
- * show. Page Up, Page Down and the volume keys turn the list's pages while focus is in the list, not while it is in
- * the field. For keys that turn pages wherever focus is, pass [listState] to [RisoPageKeys].
+ * show. Unless [keys] is false, Page Up, Page Down and the volume keys turn the list's pages while focus is in the
+ * list, not while it is in the field. For keys that turn pages wherever focus is, pass [listState] to [RisoPageKeys],
+ * which has a switch of its own.
  *
  * @param T The type of the options.
  * @param state Holds the query. Create it with `rememberTextFieldState()`. The field's clear button empties it.
@@ -57,6 +58,9 @@ private val placeKey: (IndexedValue<*>) -> Any = { it.index }
  * @param placeholder A hint shown in italics while the query is empty, or `null` for none.
  * @param emptyMessage What the list's place says when [options] is empty.
  * @param listState The list's position and page controls.
+ * @param keys Whether Page Up and Page Down, and the volume keys, turn the list's pages while focus is inside the
+ * list. When false, the volume keys pass through, and Page Up and Page Down move focus as the up and down arrow keys
+ * do, which is Compose's default.
  * @param optionLabel The text of an option's row.
  */
 @Composable
@@ -72,6 +76,7 @@ public fun <T> RisoSearchPicker(
     placeholder: String? = null,
     emptyMessage: String = stringResource(R.string.riso_no_matches),
     listState: RisoPagedListState = rememberRisoPagedListState(),
+    keys: Boolean = true,
     optionLabel: @Composable (T) -> String,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -99,6 +104,7 @@ public fun <T> RisoSearchPicker(
                 itemKey = placeKey,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 state = listState,
+                keys = keys,
             ) { (place, option) ->
                 RisoRadioRow(
                     selected = place == selectedPlace,
@@ -128,7 +134,9 @@ public fun <T> RisoSearchPicker(
  * ) { it.city }
  * ```
  *
- * The list opens on the page that starts with [selected]. A new query returns it to its first page.
+ * The list opens on the page that starts with [selected]. A new query returns it to its first page. Unless [keys] is
+ * false, Page Up, Page Down and the volume keys turn its pages while focus is in the list, not while it is in the
+ * field.
  *
  * @param T The type of the options.
  * @param options All the options, in display order.
@@ -140,6 +148,9 @@ public fun <T> RisoSearchPicker(
  * @param enabled Whether the field accepts input and the options can be clicked.
  * @param placeholder A hint shown in italics while the query is empty, or `null` for none.
  * @param emptyMessage What the list's place says when no option matches.
+ * @param keys Whether Page Up and Page Down, and the volume keys, turn the list's pages while focus is inside the
+ * list. When false, the volume keys pass through, and Page Up and Page Down move focus as the up and down arrow keys
+ * do, which is Compose's default.
  * @param optionLabel The text of an option's row, which the query is looked for in.
  */
 @Composable
@@ -153,6 +164,7 @@ public fun <T> RisoSearchPicker(
     enabled: Boolean = true,
     placeholder: String? = null,
     emptyMessage: String = stringResource(R.string.riso_no_matches),
+    keys: Boolean = true,
     optionLabel: @Composable (T) -> String,
 ) {
     val state = rememberTextFieldState()
@@ -174,6 +186,7 @@ public fun <T> RisoSearchPicker(
         listState = rememberRisoPagedListState(
             initialIndex = if (selected == null) 0 else options.indexOf(selected).coerceAtLeast(minimumValue = 0),
         ),
+        keys = keys,
         optionLabel = optionLabel,
     )
 }
