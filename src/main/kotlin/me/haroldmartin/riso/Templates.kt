@@ -27,6 +27,9 @@ public enum class RisoLayoutMode {
      * at least [RisoLayoutTokens.stackedPaneBreakpoint] high and [RisoLayoutTokens.stackedPaneMinimumWidth] wide.
      * Otherwise an area that's at least [RisoLayoutTokens.twoPaneBreakpoint] wide and
      * [RisoLayoutTokens.twoPaneMinimumHeight] high puts them side by side. Any other area shows one pane.
+     *
+     * The area is no wider than a `maxContentWidth` you pass, so panes held to a narrow width aren't put side by side
+     * because the screen around them is wide.
      */
     Auto,
 
@@ -71,6 +74,7 @@ public enum class RisoPane {
  * @param maxContentWidth The widest the panes get together, centered in the layout. When unspecified, a pane with the
  * full width to itself, which is a single pane or either stacked pane, stops at [RisoLayoutTokens.singlePaneMaxWidth],
  * and panes side by side fill the layout. Pass [Dp.Infinity] to fill the layout in every arrangement.
+ * [RisoLayoutMode.Auto] chooses the arrangement from a width you pass here, when the layout is wider than that.
  * @param secondaryPane The secondary pane's content, or `null` for a single-pane layout.
  * @throws IllegalArgumentException If [primaryPaneFraction] isn't more than 0 and less than 1, or [maxContentWidth]
  * isn't more than zero.
@@ -94,6 +98,7 @@ public fun RisoAdaptivePaneLayout(
             hasSecondaryPane = secondaryPane != null,
             width = maxWidth,
             height = maxHeight,
+            maxContentWidth = maxContentWidth,
         )
         PaneLayout(
             arrangement = arrangement,
@@ -149,9 +154,11 @@ internal const val EQUAL_PANES: Float = 0.5f
  * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
  * side, or the height when stacked. The secondary pane gets the rest. Half by default.
  * @param maxContentWidth The widest the bars, the panes together and the docked action get, centered in the screen.
- * When unspecified, a pane with the full width to itself, which is a single pane or either stacked pane, stops at
- * [RisoLayoutTokens.singlePaneMaxWidth], and panes side by side at [RisoLayoutTokens.dialogMaxWidth]. Pass
- * [Dp.Infinity] to fill the screen in every arrangement.
+ * When unspecified, panes side by side stop at [RisoLayoutTokens.dialogMaxWidth], and a pane with the full width to
+ * itself, which is a single pane or either stacked pane, at [RisoLayoutTokens.singlePaneMaxWidth], or at
+ * [RisoLayoutTokens.dialogMaxWidth] where that is narrower. Pass [Dp.Infinity] to fill the screen in every
+ * arrangement. [RisoLayoutMode.Auto] chooses the arrangement from a width you pass here, when the screen is wider
+ * than that.
  * @param secondaryPane The secondary pane's content, or `null` for a single-pane screen.
  * @throws IllegalArgumentException If [primaryPaneFraction] isn't more than 0 and less than 1, or [maxContentWidth]
  * isn't more than zero.
@@ -202,6 +209,7 @@ public fun RisoScaffold(
                 hasSecondaryPane = secondaryPane != null,
                 width = maxWidth,
                 height = maxHeight,
+                maxContentWidth = maxContentWidth,
             )
             val contentWidth = scaffoldContentWidth(arrangement = arrangement, maxContentWidth = maxContentWidth)
             ScaffoldBody(

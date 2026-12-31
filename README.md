@@ -321,7 +321,8 @@ keep. Changing between side by side and stacked keeps all of a pane's state, and
 
 `primaryPaneFraction` is the primary pane's share of the width side by side, or of the height when stacked. A pane
 with the full width to itself, alone or stacked, is centered and stops at `RisoLayoutTokens.singlePaneMaxWidth`. Pass
-`maxContentWidth` for another limit, or `Dp.Infinity` to fill the window.
+`maxContentWidth` for another limit, or `Dp.Infinity` to fill the window. `Auto` chooses from that limit where the
+window is wider, so panes you hold to a narrow width aren't put side by side.
 
 ```kotlin
 // A list that takes two fifths of a window, which a month or a map fills beside it or below it.
