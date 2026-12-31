@@ -95,6 +95,10 @@ A button that is on or off, one of a set whose choices can each be on. When on i
 **Option group**.
 _Avoid_: chip, pill, filter
 
+**Day button**:
+A round **Toggle button** for the initial of a weekday, filled when on.
+_Avoid_: day chip, day circle
+
 **Segmented control**:
 Two to four mutually exclusive choices joined in one outline. It usually changes what a screen shows.
 _Avoid_: tabs, toggle group
@@ -162,6 +166,14 @@ _Avoid_: placeholder, blank slate
 **Loading state**:
 The still text a list or **Pane** shows while its content loads.
 _Avoid_: spinner, progress indicator, skeleton
+
+**Tick ring**:
+A ring of ticks, some of them filled, for a share that changes in steps.
+_Avoid_: progress ring, spinner, gauge
+
+**Tab bar**:
+The bar of an app's main places, each a tab: a mark above a label. The selected tab's mark stands on a filled pill.
+_Avoid_: navigation bar, bottom navigation
 
 ### Layout templates
 

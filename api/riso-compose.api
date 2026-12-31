@@ -123,6 +123,10 @@ public final class me/haroldmartin/riso/RisoDatePickerKt {
 	public static final fun RisoDatePicker (Ljava/time/LocalDate;Lkotlin/jvm/functions/Function1;Ljava/time/YearMonth;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/time/DayOfWeek;Lme/haroldmartin/riso/RisoPaging;Landroidx/compose/runtime/Composer;II)V
 }
 
+public final class me/haroldmartin/riso/RisoDayButtonKt {
+	public static final fun RisoDayButton (ZLkotlin/jvm/functions/Function1;Ljava/lang/String;Landroidx/compose/ui/Modifier;ZLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+}
+
 public final class me/haroldmartin/riso/RisoDayCellKt {
 	public static final fun RisoDayCell (Ljava/time/LocalDate;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function0;ZZZZLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
@@ -199,8 +203,8 @@ public final class me/haroldmartin/riso/RisoLayoutMode : java/lang/Enum {
 public final class me/haroldmartin/riso/RisoLayoutTokens {
 	public static final field $stable I
 	public fun <init> ()V
-	public synthetic fun <init> (FFFFFFFFFFFFFFFFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (FFFFFFFFFFFFFFFFFFFLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (FFFFFFFFFFFFFFFFFFFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (FFFFFFFFFFFFFFFFFFFFFFLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-D9Ej5fM ()F
 	public final fun component10-D9Ej5fM ()F
 	public final fun component11-D9Ej5fM ()F
@@ -213,6 +217,9 @@ public final class me/haroldmartin/riso/RisoLayoutTokens {
 	public final fun component18-D9Ej5fM ()F
 	public final fun component19-D9Ej5fM ()F
 	public final fun component2-D9Ej5fM ()F
+	public final fun component20-D9Ej5fM ()F
+	public final fun component21-D9Ej5fM ()F
+	public final fun component22-D9Ej5fM ()F
 	public final fun component3-D9Ej5fM ()F
 	public final fun component4 ()F
 	public final fun component5 ()F
@@ -220,11 +227,12 @@ public final class me/haroldmartin/riso/RisoLayoutTokens {
 	public final fun component7-D9Ej5fM ()F
 	public final fun component8-D9Ej5fM ()F
 	public final fun component9-D9Ej5fM ()F
-	public final fun copy-w4cAt9Y (FFFFFFFFFFFFFFFFFFF)Lme/haroldmartin/riso/RisoLayoutTokens;
-	public static synthetic fun copy-w4cAt9Y$default (Lme/haroldmartin/riso/RisoLayoutTokens;FFFFFFFFFFFFFFFFFFFILjava/lang/Object;)Lme/haroldmartin/riso/RisoLayoutTokens;
+	public final fun copy-7fLg0do (FFFFFFFFFFFFFFFFFFFFFF)Lme/haroldmartin/riso/RisoLayoutTokens;
+	public static synthetic fun copy-7fLg0do$default (Lme/haroldmartin/riso/RisoLayoutTokens;FFFFFFFFFFFFFFFFFFFFFFILjava/lang/Object;)Lme/haroldmartin/riso/RisoLayoutTokens;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCheckMarkSize-D9Ej5fM ()F
 	public final fun getCheckboxSize-D9Ej5fM ()F
+	public final fun getDayButtonSize-D9Ej5fM ()F
 	public final fun getDialogHeightFraction ()F
 	public final fun getDialogMaxWidth-D9Ej5fM ()F
 	public final fun getDialogWidthFraction ()F
@@ -240,6 +248,8 @@ public final class me/haroldmartin/riso/RisoLayoutTokens {
 	public final fun getSwitchHeight-D9Ej5fM ()F
 	public final fun getSwitchThumbSize-D9Ej5fM ()F
 	public final fun getSwitchWidth-D9Ej5fM ()F
+	public final fun getTabMarkHeight-D9Ej5fM ()F
+	public final fun getTabMarkWidth-D9Ej5fM ()F
 	public final fun getTwoPaneBreakpoint-D9Ej5fM ()F
 	public final fun getTwoPaneMinimumHeight-D9Ej5fM ()F
 	public fun hashCode ()I
@@ -506,15 +516,17 @@ public final class me/haroldmartin/riso/RisoSelectFieldKt {
 public final class me/haroldmartin/riso/RisoShapes {
 	public static final field $stable I
 	public fun <init> ()V
-	public fun <init> (Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;)V
-	public synthetic fun <init> (Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;)V
+	public synthetic fun <init> (Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Landroidx/compose/foundation/shape/CornerBasedShape;
 	public final fun component2 ()Landroidx/compose/foundation/shape/CornerBasedShape;
-	public final fun copy (Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;)Lme/haroldmartin/riso/RisoShapes;
-	public static synthetic fun copy$default (Lme/haroldmartin/riso/RisoShapes;Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;ILjava/lang/Object;)Lme/haroldmartin/riso/RisoShapes;
+	public final fun component3 ()Landroidx/compose/foundation/shape/CornerBasedShape;
+	public final fun copy (Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;)Lme/haroldmartin/riso/RisoShapes;
+	public static synthetic fun copy$default (Lme/haroldmartin/riso/RisoShapes;Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;Landroidx/compose/foundation/shape/CornerBasedShape;ILjava/lang/Object;)Lme/haroldmartin/riso/RisoShapes;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getControl ()Landroidx/compose/foundation/shape/CornerBasedShape;
 	public final fun getSurface ()Landroidx/compose/foundation/shape/CornerBasedShape;
+	public final fun getSwitch ()Landroidx/compose/foundation/shape/CornerBasedShape;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -547,6 +559,11 @@ public final class me/haroldmartin/riso/RisoSpacing {
 
 public final class me/haroldmartin/riso/RisoStepperKt {
 	public static final fun RisoStepper (ILkotlin/jvm/functions/Function1;Lkotlin/ranges/IntRange;Landroidx/compose/ui/Modifier;ILjava/lang/String;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class me/haroldmartin/riso/RisoTabBarKt {
+	public static final fun RisoTab (Landroidx/compose/foundation/layout/RowScope;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Landroidx/compose/ui/Modifier;ZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RisoTabBar (Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoTextFieldKt {
@@ -582,6 +599,10 @@ public final class me/haroldmartin/riso/RisoThemeDefaults {
 
 public final class me/haroldmartin/riso/RisoThemeKt {
 	public static final fun RisoTheme (Lme/haroldmartin/riso/RisoColors;Lme/haroldmartin/riso/RisoTypography;Lme/haroldmartin/riso/RisoSpacing;Lme/haroldmartin/riso/RisoBorders;Lme/haroldmartin/riso/RisoShapes;Lme/haroldmartin/riso/RisoLayoutTokens;Lme/haroldmartin/riso/RisoFieldTokens;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class me/haroldmartin/riso/RisoTickRingKt {
+	public static final fun RisoTickRing (ILandroidx/compose/ui/Modifier;ILkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class me/haroldmartin/riso/RisoTimePickerKt {
