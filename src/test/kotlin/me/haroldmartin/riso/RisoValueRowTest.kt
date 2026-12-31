@@ -31,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -280,6 +281,73 @@ class RisoValueRowTest {
             assertEquals(start, text("Week starts on").left)
             assertEquals(start, (heading.getUnclippedBoundsInRoot().width - textWidth) / 2)
         }
+    }
+
+    // A RisoValueRow held to 48dp stays aligned with unconstrained rows while its label and value fit without
+    // borrowing tight-row slack.
+    @Test
+    fun aTightHeightValueRowKeepsTheRoomAtItsEndsWhileItsTextsFit() {
+        composeRule.setContent {
+            RisoTheme {
+                Column(modifier = Modifier.width(320.dp)) {
+                    RisoValueRow(label = "Week starts on", value = "Monday", onClick = {})
+                    RisoValueRow(
+                        label = "Tight start",
+                        value = "Tue",
+                        onClick = {},
+                        modifier = Modifier.height(48.dp),
+                    )
+                    RisoValueRow(
+                        label = "Time zone",
+                        value = "Berlin",
+                        onClick = {},
+                        markPosition = RisoMarkPosition.End,
+                    )
+                    RisoValueRow(
+                        label = "Tight end",
+                        value = "Oslo",
+                        onClick = {},
+                        modifier = Modifier.height(48.dp),
+                        markPosition = RisoMarkPosition.End,
+                    )
+                }
+            }
+        }
+
+        assertEquals(text("Week starts on").left, text("Tight start").left)
+        assertEquals(text("Monday").right, text("Tue").right)
+        assertEquals(text("Time zone").left, text("Tight end").left)
+        assertEquals(text("Berlin").right, text("Oslo").right)
+    }
+
+    // When a 48dp RisoValueRow needs tight-row slack to keep both texts on one line, it borrows only what it needs.
+    @Test
+    fun aTightHeightValueRowBorrowsSlackWhenItsTextsNeedItToStayOnOneLine() {
+        val labelText = "Week starts on"
+        val valueText = "Monday"
+        composeRule.setContent {
+            RisoTheme {
+                val width = with(composeRule.density) {
+                    val measurer = rememberTextMeasurer()
+                    val labelWidth = measurer.measure(text = labelText, style = RisoTheme.typography.body).size.width
+                    val valueWidth = measurer.measure(
+                        text = valueText,
+                        style = RisoTheme.typography.supporting,
+                    ).size.width
+                    // 4dp narrower than the normal inset width, so the pair only fits on one line by borrowing slack.
+                    (labelWidth + valueWidth).toDp() + RisoTheme.spacing.medium +
+                        RisoTheme.layout.glyphSize + RisoTheme.spacing.small + inset * 2 - 4.dp
+                }
+                Column(modifier = Modifier.width(width)) {
+                    RisoValueRow(label = labelText, value = valueText, onClick = {}, modifier = Modifier.height(48.dp))
+                }
+            }
+        }
+
+        val labelBounds = text(labelText)
+        val valueBounds = text(valueText)
+        assertTrue("expected one line, got label=$labelBounds value=$valueBounds", labelBounds.right < valueBounds.left)
+        assertTrue("value wrapped below label", valueBounds.top >= labelBounds.top && valueBounds.bottom <= labelBounds.bottom)
     }
 
     private fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {

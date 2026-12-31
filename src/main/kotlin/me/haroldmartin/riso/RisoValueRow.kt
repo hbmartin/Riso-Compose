@@ -48,7 +48,19 @@ public fun RisoValueRow(
     markPosition: RisoMarkPosition = RisoMarkPosition.Start,
 ) {
     val gap = RisoTheme.spacing.medium
-    val policy = remember(gap) { ValueRowMeasurePolicy(gap = gap) }
+    val rowSpacing = RisoTheme.spacing.small
+    val ringDepth = RisoTheme.borders.ringDepth()
+    val edgePadding = rowEdgePadding()
+    val tightHeight = controlRowTightHeight()
+    val policy = remember(gap, rowSpacing, ringDepth, edgePadding, tightHeight) {
+        ValueRowMeasurePolicy(
+            gap = gap,
+            rowSpacing = rowSpacing,
+            ringDepth = ringDepth,
+            edgePadding = edgePadding,
+            tightHeight = tightHeight,
+        )
+    }
     RisoActionRow(onClick = onClick, modifier = modifier, enabled = enabled, markPosition = markPosition) {
         Layout(
             content = {
@@ -64,8 +76,15 @@ public fun RisoValueRow(
 // wrapping and with the gap between them. Otherwise the value goes below the name, and each has the whole width to
 // wrap in. Both are the row's own text, so asking how wide they want to be costs no caller anything, and the intrinsic
 // sizes ask the same way. It takes the width it is offered and no weight: a weight in a row of unbounded width gets
-// no width at all.
-private class ValueRowMeasurePolicy(private val gap: Dp) : MeasurePolicy {
+// no width at all. In a tight-height ControlRow, it stays at the normal inset width while its texts fit, so the row
+// keeps its gap and end padding and only borrows slack when the texts need it.
+private class ValueRowMeasurePolicy(
+    private val gap: Dp,
+    private val rowSpacing: Dp,
+    private val ringDepth: Dp,
+    private val edgePadding: Dp,
+    private val tightHeight: Dp,
+) : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val (label, value) = measurables
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
@@ -78,7 +97,18 @@ private class ValueRowMeasurePolicy(private val gap: Dp) : MeasurePolicy {
             maxOf(a = labelPlaceable.width, b = valuePlaceable.width)
         }
         // With a width to fill, the value stands at its end. Without one, the two stand a gap apart.
-        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.constrainWidth(wanted)
+        val isTight = constraints.hasBoundedHeight && constraints.maxHeight < tightHeight.roundToPx()
+        val width = if (constraints.hasBoundedWidth) {
+            val slack = if (isTight) {
+                controlRowTightSlack(spacing = rowSpacing, depth = ringDepth, edgePadding = edgePadding)
+            } else {
+                0
+            }
+            val preferredWidth = (constraints.maxWidth - slack).coerceAtLeast(minimumValue = 0)
+            constraints.constrainWidth(maxOf(a = preferredWidth, b = wanted))
+        } else {
+            constraints.constrainWidth(wanted)
+        }
         val height = constraints.constrainHeight(
             if (isOneLine) {
                 maxOf(a = labelPlaceable.height, b = valuePlaceable.height)

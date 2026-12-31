@@ -57,7 +57,7 @@ internal fun ControlRow(
     val spacing = RisoTheme.spacing.small
     val depth = RisoTheme.borders.ringDepth()
     val edgePadding = rowEdgePadding()
-    val tightHeight = RisoTheme.layout.minimumTouchTarget + depth * 2
+    val tightHeight = controlRowTightHeight()
     val measurePolicy = remember(isMarkAtEnd, spacing, depth, edgePadding, tightHeight) {
         ControlRowMeasurePolicy(
             isMarkAtEnd = isMarkAtEnd,
@@ -107,6 +107,19 @@ internal fun RisoBorders.rowInset(spacing: RisoSpacing): Dp =
 internal fun rowEdgePadding(): Dp {
     val borders = RisoTheme.borders
     return borders.rowInset(spacing = RisoTheme.spacing) - borders.ringDepth()
+}
+
+// Below this height a row can't grow to wrap its content, so its content may borrow padding and gap.
+@Composable
+@ReadOnlyComposable
+internal fun controlRowTightHeight(): Dp = RisoTheme.layout.minimumTouchTarget + RisoTheme.borders.ringDepth() * 2
+
+// The extra width a tight ControlRow offers its content beyond the normal gap and end padding.
+internal fun Density.controlRowTightSlack(spacing: Dp, depth: Dp, edgePadding: Dp): Int {
+    val preferred = spacing.roundToPx().coerceAtLeast(minimumValue = 0)
+    val edges = edgePadding.roundToPx().coerceAtLeast(minimumValue = 0) * 2
+    val tightKept = (preferred - depth.roundToPx() * 2).coerceAtLeast(minimumValue = 0)
+    return preferred + edges - tightKept
 }
 
 // A parent sizing the row by its intrinsics gets the split measuring uses: the mark at its natural width, the
