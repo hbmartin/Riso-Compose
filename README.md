@@ -149,6 +149,11 @@ RisoScaffold(
 
 A day's content that is taller than its share of the month is cut off at the cell's edge, so show what matters first.
 
+### Upgrading from 0.6.0
+
+- Recompile everything that uses Riso. `RisoSearchPicker`, `RisoSelectField` and `RisoPageButtons` have a new `keys`
+  parameter that can switch their page keys off. It's `true` by default and comes after the other optional parameters.
+
 ### Upgrading from 0.5.0
 
 - Rename `RisoGlyphs` to `RisoGlyphKind`. The composable is still `RisoGlyph`.
@@ -560,6 +565,10 @@ To search more than the labels, to rank the matches or to search a list too long
 `TextFieldState` and the options to show for it. That overload also takes the list's `RisoPagedListState`, for
 `RisoPageKeys`.
 
+Page Up, Page Down and the volume keys turn the list's pages while focus is in it. Pass `keys = false` to stop that. In
+a `RisoPickerDialog`, pass `paging = RisoPaging(keys = false)` to the dialog as well, because its body takes the keys
+the list leaves when it's taller than the window.
+
 `RisoToggleButton` is a button that stays on, for a row of choices that can each be on: the days an alarm repeats.
 It is always as wide as its checked form, so checking one moves none of the others.
 
@@ -688,6 +697,13 @@ Give each physical key press one owner across panes, text editors, and dialogs:
   `rememberRisoPageState()`, and point `RisoPageKeys` at it while the form is the active pane.
   [`CollectionScreen.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/CollectionScreen.kt) does the same
   with two lists.
+
+To let people switch page keys off in your app, pass the setting to everything that takes them: `enabled` on
+`RisoPageKeys`, `keys` on `RisoPagedColumn`, `RisoSearchPicker`, `RisoSelectField` and `RisoPageButtons`, and
+`RisoPaging(keys = ...)` on everything with a `paging` parameter. `RisoConfirmationDialog` always takes them when its
+message is too long to show at once, because it has no page buttons to reach the rest with from a keyboard. With page
+keys off, the volume keys change the volume, and Page Up and Page Down move focus like the arrow keys, as they do
+elsewhere in Compose.
 
 ## Your own controls
 

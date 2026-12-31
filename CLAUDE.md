@@ -81,6 +81,11 @@ showcase app. Use the terms in `GLOSSARY.md`.
   the same behavior from the public `Modifier.risoVerticalScroll`, which only delegates to it. A scaffold pane,
   `RisoPagedScroll` and that modifier with a `RisoPageState` all go through `ObservedScroll.kt`, so a page is the same
   step in each. The page state is published after the first frame, so a screenshot preview that needs it sets it.
+- Whatever turns pages on Page Up, Page Down and the volume keys can be told not to, by `keys` or `RisoPaging.keys`, so
+  an app can offer that as a setting. `RisoConfirmationDialog` can't: it has no page buttons, so without the keys a
+  keyboard couldn't reach the end of a long message. A component that puts a list in a `RisoPickerDialog` passes the
+  setting to the dialog's `paging` too, because its body takes the keys the list leaves alone. A Page Up or Page Down
+  that nothing takes moves focus, as Compose does for the arrow keys, so a test that focus stays presses a volume key.
 - Public state belongs to callers. Components take a value and a change callback; only presentational UI state
   (`RisoExpandableSection`, `RisoSelectField`, and `RisoDatePicker`'s convenience overloads) keeps its own state.
   `RisoTextField`'s `String` overload keeps a `TextFieldState` only to leave the keyboard's composing text alone, and

@@ -14,6 +14,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -279,6 +280,65 @@ class RisoSearchPickerTest {
         option("Amsterdam").requestFocus()
         option("Amsterdam").performKeyInput { pressKey(Key.PageDown) }
         composeRule.runOnIdle { assertTrue(checkNotNull(listState.position).firstIndex > 0) }
+        option("Amsterdam").assertIsNotDisplayed()
+    }
+
+    @Test
+    fun withoutPageKeysTheCallersListLeavesThemAlone() = assertPageKeysPassOn {
+        RisoSearchPicker(
+            state = rememberTextFieldState(),
+            options = cities,
+            selected = city,
+            onSelectionChange = { city = it },
+            label = "City",
+            keys = false,
+        ) { it }
+    }
+
+    @Test
+    fun withoutPageKeysThePickersOwnListLeavesThemAlone() = assertPageKeysPassOn {
+        RisoSearchPicker(
+            options = cities,
+            selected = city,
+            onSelectionChange = { city = it },
+            label = "City",
+            keys = false,
+        ) { it }
+    }
+
+    private fun assertPageKeysPassOn(picker: @Composable () -> Unit) {
+        val passed = mutableListOf<Pair<Key, KeyEventType>>()
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                Box(
+                    modifier = Modifier.size(width = 320.dp, height = 320.dp).onKeyEvent { event ->
+                        passed += event.key to event.type
+                        false
+                    },
+                ) { picker() }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        option("Amsterdam").requestFocus()
+
+        option("Amsterdam").performKeyInput { pressKey(Key.VolumeDown) }
+
+        option("Amsterdam").assertIsDisplayed().assertIsFocused()
+        composeRule.runOnIdle {
+            assertEquals(
+                listOf(Key.VolumeDown to KeyEventType.KeyDown, Key.VolumeDown to KeyEventType.KeyUp),
+                passed,
+            )
+        }
+
+        // Compose moves focus down on a Page Down that nothing takes, and the page stays.
+        option("Amsterdam").performKeyInput { pressKey(Key.PageDown) }
+        option("Amsterdam").assertIsDisplayed()
+        option("Athens").assertIsFocused()
+
+        // The list's own buttons still turn its pages.
+        composeRule.onNodeWithContentDescription("Next page").performClick()
         option("Amsterdam").assertIsNotDisplayed()
     }
 

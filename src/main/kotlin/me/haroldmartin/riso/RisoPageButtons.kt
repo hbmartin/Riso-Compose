@@ -12,20 +12,25 @@ import androidx.compose.ui.input.key.onKeyEvent
  *
  * Each button is disabled while there is no page that way, and both keep their place. A [RisoPageState] knows its
  * pages once its region is laid out, so both buttons are disabled in the first frame, as they are while the region is
- * hidden. Page Up, Page Down and the volume keys turn pages while one of the buttons has focus.
+ * hidden.
  *
  * @param pager What the buttons turn the pages of: a [RisoPagedListState] or a [RisoPageState].
  * @param modifier The modifier applied to the row of buttons.
+ * @param keys Whether Page Up and Page Down, and the volume keys, turn pages while one of the buttons has focus. The
+ * buttons themselves turn pages either way. When false, the volume keys pass through, and Page Up and Page Down move
+ * focus as the up and down arrow keys do, which is Compose's default.
  */
 @Composable
-public fun RisoPageButtons(pager: RisoPager, modifier: Modifier = Modifier) {
-    val keys = remember { PagingKeys() }
+public fun RisoPageButtons(pager: RisoPager, modifier: Modifier = Modifier, keys: Boolean = true) {
+    val pagingKeys = remember { PagingKeys() }
     PageButtons(
         hasPrevious = pager.hasPrevious,
         hasNext = pager.hasNext,
         onMove = pager::turnPage,
         modifier = modifier
-            .onFocusChanged { if (!it.hasFocus) keys.clear() }
-            .onKeyEvent { event -> keys.onKey(event = event, pager = pager) },
+            .onFocusChanged { if (!it.hasFocus) pagingKeys.clear() }
+            .onKeyEvent { event ->
+                if (keys) pagingKeys.onKey(event = event, pager = pager) else pagingKeys.onRelease(event)
+            },
     )
 }
