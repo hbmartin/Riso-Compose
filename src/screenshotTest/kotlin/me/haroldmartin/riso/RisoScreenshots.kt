@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
@@ -126,6 +128,60 @@ private fun ToggleButtons() = Gallery {
         }
     }
     RisoToggleButton(checked = true, onCheckedChange = {}, enabled = false) { Text("Disabled") }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun DayButtons() = Gallery {
+    Row {
+        listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday").forEach { day ->
+            RisoDayButton(
+                checked = day == "Monday" || day == "Wednesday",
+                onCheckedChange = {},
+                contentDescription = day,
+                modifier = Modifier.weight(1f),
+                enabled = day != "Sunday",
+            ) { Text(day.take(1)) }
+        }
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun RoundSwitches() = RisoTheme(shapes = RisoShapes(switch = CircleShape)) {
+    Column(modifier = Modifier.padding(RisoTheme.spacing.medium)) {
+        RisoSwitchRow(checked = true, onCheckedChange = {}) { Text("On") }
+        RisoSwitchRow(checked = false, onCheckedChange = {}) { Text("Off") }
+        RisoSwitchRow(checked = true, onCheckedChange = {}, enabled = false) { Text("Disabled") }
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun TabBars() = Gallery {
+    RisoTabBar {
+        listOf(
+            "Notes" to RisoGlyphKind.Edit,
+            "Calendar" to RisoGlyphKind.Calendar,
+            "Search" to RisoGlyphKind.Search,
+            "Settings" to RisoGlyphKind.Settings,
+        ).forEach { (name, glyph) ->
+            RisoTab(selected = name == "Calendar", onClick = {}, icon = { RisoGlyph(glyph = glyph) }) { Text(name) }
+        }
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun TickRings() = Gallery {
+    Row(horizontalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium)) {
+        RisoTickRing(filled = 25, modifier = Modifier.weight(1f).aspectRatio(ratio = 1f)) { Text("25 min") }
+        RisoTickRing(filled = 3, modifier = Modifier.weight(1f).aspectRatio(ratio = 1f), count = 12) { Text("3 of 12") }
+    }
 }
 
 @PreviewTest

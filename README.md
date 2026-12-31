@@ -153,6 +153,8 @@ A day's content that is taller than its share of the month is cut off at the cel
 
 - Recompile everything that uses Riso. `RisoSearchPicker`, `RisoSelectField` and `RisoPageButtons` have a new `keys`
   parameter that can switch their page keys off. It's `true` by default and comes after the other optional parameters.
+  `RisoShapes` has a new property, `switch`, and `RisoLayoutTokens` has three: `dayButtonSize`, `tabMarkWidth` and
+  `tabMarkHeight`. All have defaults, and switches look as they did.
 
 ### Upgrading from 0.5.0
 
@@ -249,7 +251,8 @@ RisoTheme(layout = RisoLayoutTokens(checkboxSize = 32.dp, radioButtonSize = 32.d
 
 `RisoColors`, `RisoTypography`, `RisoSpacing`, `RisoBorders`, `RisoShapes`, `RisoLayoutTokens` and `RisoFieldTokens` can
 each be replaced independently. `RisoLayoutTokens` sets the size of every control mark: the checkbox, radio button,
-switch track and thumb, glyph, disclosure triangle and choice check. The default theme is light. `RisoTheme` also
+switch track and thumb, glyph, disclosure triangle, choice check, day button and the pill of a selected tab. The
+default theme is light. `RisoTheme` also
 maps every Material 3 color role onto its colors, so a Material component inside it draws in Riso's colors, and
 provides `RisoColors.content` as the content color. `RisoSurface` and `RisoCard` provide their own content color, so
 Material 3 `Text` inside them stays legible with custom colors.
@@ -274,20 +277,20 @@ override the theme when they aren't `null`. The field announces the error either
 
 - Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`, `RisoValueRow`
 - Selection: `RisoCheckbox`, `RisoCheckboxRow`, `RisoSwitch`, `RisoSwitchRow`, `RisoRadioButton`, `RisoRadioRow`,
-  `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`, `RisoToggleButton`, `RisoSegmentedControl`,
-  `RisoSelectField`, `RisoSearchPicker`
+  `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`, `RisoToggleButton`, `RisoDayButton`,
+  `RisoSegmentedControl`, `RisoSelectField`, `RisoSearchPicker`
 - Forms: `RisoTextField`, `RisoSearchField`, and `RisoSecureTextField` (backed by `TextFieldState`; `RisoTextField`
   also takes a `String` and a callback), `RisoChipField`, `RisoPinField`, `RisoStepper`, `RisoDatePicker`,
   `RisoTimePicker`, `RisoColorChooser`
 - Calendars: `RisoMonthGrid`, `RisoDayCell`
 - Lists: `RisoPagedColumn`, `RisoListItem`, `RisoSectionHeading`, `RisoPagedScroll`
-- Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`
+- Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`, `RisoTickRing`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
 - Glyphs: `RisoGlyph` with `RisoGlyphKind.ArrowUp`, `ArrowDown`, `ArrowBack`, `ArrowForward`, `Close`, `Check`,
   `DisclosureCollapsed`, `DisclosureExpanded`, `Error`, `Ellipsis`, `Plus`, `Search`, `Settings`, `Calendar`, `Edit`,
   `Delete`, `Refresh`
-- Templates: `RisoScaffold`, `RisoTopBar`, `RisoDialog`, `RisoPickerDialog`, `RisoConfirmationDialog`,
-  `RisoAdaptivePaneLayout`
+- Templates: `RisoScaffold`, `RisoTopBar`, `RisoTabBar`, `RisoTab`, `RisoDialog`, `RisoPickerDialog`,
+  `RisoConfirmationDialog`, `RisoAdaptivePaneLayout`
 - Interaction: `Modifier.risoClickable`, `Modifier.risoFocusRing` and `Modifier.risoFocusRingPadding` for
   [your own controls](#your-own-controls), `RisoPageKeys` for the device's page buttons, `RisoPageButtons` for the
   ones on screen
@@ -305,6 +308,7 @@ override the theme when they aren't `null`. The field announces the error either
 | What a screen shows, from two to four short choices | `RisoSegmentedControl` |
 | One of a few short choices in a form | `RisoOptionGroup` |
 | Any number of a few short choices, such as weekdays | `RisoToggleButton` |
+| The days of a week, in one row of initials | `RisoDayButton` |
 | One of a few choices that need a line each | `RisoRadioGroup` |
 | One of many, in one line of a form | `RisoSelectField` |
 | One of so many that it has to be searched for, such as a time zone | `RisoSearchPicker` |
@@ -570,7 +574,33 @@ a `RisoPickerDialog`, pass `paging = RisoPaging(keys = false)` to the dialog as 
 the list leaves when it's taller than the window.
 
 `RisoToggleButton` is a button that stays on, for a row of choices that can each be on: the days an alarm repeats.
-It is always as wide as its checked form, so checking one moves none of the others.
+It is always as wide as its checked form, so checking one moves none of the others. `RisoDayButton` is its round
+sibling for initials: seven of them fit in a row on a phone. An initial doesn't say which day it is, so it takes the
+day's name as a `contentDescription`.
+
+Switches have the corners of buttons. To make them round, and nothing else, set their shape in the theme:
+
+```kotlin
+RisoTheme(shapes = RisoShapes(switch = CircleShape)) {
+    RisoSwitchRow(checked = isOn, onCheckedChange = { isOn = it }) { Text("Wi-Fi") }
+}
+```
+
+`RisoTabBar` holds an app's three to five main places. The selected `RisoTab` has a filled pill behind its mark and a
+bold label, and selecting another moves nothing.
+
+```kotlin
+RisoTabBar {
+    Place.entries.forEach { place ->
+        RisoTab(selected = place == current, onClick = { current = place }, icon = { PlaceIcon(place) }) {
+            Text(place.title)
+        }
+    }
+}
+```
+
+`RisoTickRing` shows a share that changes in steps, such as the time a timer has left. It never moves by itself, and
+says nothing to accessibility services: put what it shows in words in its middle.
 
 `RisoDatePicker` and `RisoTimePicker` follow the device locale for names, numerals, first day of the week
 (overridable via `firstDayOfWeek`), and 12/24-hour formatting (overridable via `is24Hour`). Both keep caller-owned

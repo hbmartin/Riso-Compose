@@ -34,6 +34,14 @@ notebooks are selected.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/ToggleButtons_ltr_dbcad07b_0.png" width="400" alt="RisoToggleButton">
 
+### `RisoDayButton`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/DayButtons_ltr_dbcad07b_0.png" width="400" alt="RisoDayButton">
+
+### `RisoSwitchRow` with a round `RisoShapes.switch`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/RoundSwitches_ltr_dbcad07b_0.png" width="400" alt="RisoSwitchRow with a round RisoShapes.switch">
+
 ### `RisoSegmentedControl`
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/SegmentedControls_ltr_dbcad07b_0.png" width="400" alt="RisoSegmentedControl">
@@ -112,7 +120,15 @@ fixed height among its weeks.
 
 <img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/States_ltr_dbcad07b_0.png" width="400" alt="RisoEmptyState, RisoLoadingState">
 
+### `RisoTickRing`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/TickRings_ltr_dbcad07b_0.png" width="400" alt="RisoTickRing">
+
 ## Structure and templates
+
+### `RisoTabBar`, `RisoTab`
+
+<img src="../src/screenshotTestDebug/reference/me/haroldmartin/riso/RisoScreenshotsKt/TabBars_ltr_dbcad07b_0.png" width="400" alt="RisoTabBar, RisoTab">
 
 ### `RisoCard`, `RisoSurface`
 

@@ -108,7 +108,8 @@ public fun RisoCheckboxRow(
 }
 
 /**
- * An outlined switch whose thumb sits at the end and fills with the content color when checked.
+ * An outlined switch whose thumb sits at the end and fills with the content color when checked. Set
+ * [RisoShapes.switch] to make every switch of a theme round.
  *
  * @param checked Whether the switch is on.
  * @param onCheckedChange Called with the new state when clicked, or `null` when a surrounding row handles clicks.
@@ -152,18 +153,18 @@ public fun RisoSwitch(
         Box(
             modifier = Modifier
                 .size(width = layout.switchWidth, height = layout.switchHeight)
-                .clip(RisoTheme.shapes.control)
+                .clip(RisoTheme.shapes.switch)
                 .background(colors.surface)
-                .border(RisoTheme.borders.standard, outline, RisoTheme.shapes.control),
+                .border(RisoTheme.borders.standard, outline, RisoTheme.shapes.switch),
         ) {
             Box(
                 modifier = Modifier
                     .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                     .padding(thumbInset)
                     .size(layout.switchThumbSize)
-                    .clip(RisoTheme.shapes.control)
+                    .clip(RisoTheme.shapes.switch)
                     .background(fill)
-                    .border(RisoTheme.borders.standard, outline, RisoTheme.shapes.control),
+                    .border(RisoTheme.borders.standard, outline, RisoTheme.shapes.switch),
             )
         }
     }

@@ -204,6 +204,29 @@ class RisoFocusRingTest {
     }
 
     @Test
+    fun ringLeavesADayButtonsDiscAlone() {
+        assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
+            RisoDayButton(checked = true, onCheckedChange = {}, contentDescription = "Monday", modifier = focusModifier) {
+                Text("M")
+            }
+        }
+    }
+
+    @Test
+    fun ringLeavesATabsPillAndLabelAlone() {
+        assertRingFollowsFocus(ring = EDGE_RING) { focusModifier ->
+            RisoTabBar {
+                RisoTab(
+                    selected = true,
+                    onClick = {},
+                    icon = { RisoGlyph(glyph = RisoGlyphKind.Edit) },
+                    modifier = focusModifier,
+                ) { Text("Notes") }
+            }
+        }
+    }
+
+    @Test
     fun strongButtonShowsRingInsideItsOwnOutline() {
         assertRingFollowsFocus(ring = INSET_RING) { focusModifier ->
             RisoButton(onClick = {}, modifier = focusModifier, emphasis = RisoButtonEmphasis.Strong) {

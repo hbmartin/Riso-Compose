@@ -138,11 +138,14 @@ public data class RisoBorders(val standard: Dp = 1.dp, val strong: Dp = 2.dp)
  *
  * @property surface The shape of surfaces, cards and dialogs.
  * @property control The shape of buttons, fields and toggles.
+ * @property switch The shape of a switch's track and thumb. It follows [control] unless you set it. A `CircleShape`
+ * makes the track a pill and the thumb a disc.
  */
 @Immutable
 public data class RisoShapes(
     val surface: CornerBasedShape = RoundedCornerShape(0.dp),
     val control: CornerBasedShape = RoundedCornerShape(4.dp),
+    val switch: CornerBasedShape = control,
 )
 
 /**
@@ -170,6 +173,9 @@ public data class RisoShapes(
  * @property stackedPaneBreakpoint The minimum height at which [RisoLayoutMode.Auto] stacks two panes in an area that's
  * taller than it is wide. Set it to [Dp.Infinity] to keep [RisoLayoutMode.Auto] from stacking.
  * @property stackedPaneMinimumWidth The minimum width at which [RisoLayoutMode.Auto] stacks two panes.
+ * @property dayButtonSize The diameter of a [RisoDayButton]'s disc.
+ * @property tabMarkWidth The width of the pill behind the mark of a selected [RisoTab].
+ * @property tabMarkHeight The height of the pill behind the mark of a selected [RisoTab].
  */
 @Immutable
 public data class RisoLayoutTokens(
@@ -192,6 +198,9 @@ public data class RisoLayoutTokens(
     val checkMarkSize: Dp = 16.dp,
     val stackedPaneBreakpoint: Dp = 840.dp,
     val stackedPaneMinimumWidth: Dp = 480.dp,
+    val dayButtonSize: Dp = 40.dp,
+    val tabMarkWidth: Dp = 56.dp,
+    val tabMarkHeight: Dp = 32.dp,
 )
 
 /**
