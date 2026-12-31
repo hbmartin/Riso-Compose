@@ -79,8 +79,8 @@ public fun <T> RisoSearchPicker(
     LaunchedEffect(key1 = state, key2 = listState) {
         snapshotFlow { state.text.toString() }.drop(count = 1).collect { listState.showItem(index = 0) }
     }
-    // One choice has one mark, and options needn't be unique.
-    val selectedPlace = remember(options, selected) { options.indexOf(selected) }
+    // One choice has one mark, and options needn't be unique. A null selection means none, even if options hold null.
+    val selectedPlace = remember(options, selected) { if (selected == null) -1 else options.indexOf(selected) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.small)) {
         RisoSearchField(
             state = state,
@@ -132,7 +132,8 @@ public fun <T> RisoSearchPicker(
  *
  * @param T The type of the options.
  * @param options All the options, in display order.
- * @param selected The selected option, or `null` for none.
+ * @param selected The selected option, or `null` for none. It is marked when it is among [options]. If several
+ * options equal it, only the first is marked.
  * @param onSelectionChange Called with an option when it is clicked.
  * @param label The label shown above the search field and announced with it.
  * @param modifier The modifier applied to the field and the list together.
@@ -171,7 +172,7 @@ public fun <T> RisoSearchPicker(
         placeholder = placeholder,
         emptyMessage = emptyMessage,
         listState = rememberRisoPagedListState(
-            initialIndex = options.indexOf(selected).coerceAtLeast(minimumValue = 0),
+            initialIndex = if (selected == null) 0 else options.indexOf(selected).coerceAtLeast(minimumValue = 0),
         ),
         optionLabel = optionLabel,
     )
