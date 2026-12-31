@@ -45,6 +45,9 @@ import org.junit.runner.RunWith
 
 private const val LIST_END = 600
 
+// More frames than an accessibility scroll of 20 pixels takes.
+private const val ACCESSIBILITY_SCROLL_FRAMES = 120
+
 // A standard Compose list and a sideways row inside a container that turns its page when a swipe ends.
 @RunWith(AndroidJUnit4::class)
 class RisoNestedSwipeTest {
@@ -627,7 +630,9 @@ class RisoNestedSwipeTest {
         try {
             composeRule.onNodeWithTag("custom")
                 .performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, -20f) }
-            while (room > 20.5f) composeRule.mainClock.advanceTimeByFrame()
+            // The scroll takes a few frames. One that never arrives fails the test, where it would hang it.
+            repeat(ACCESSIBILITY_SCROLL_FRAMES) { if (room > 20.5f) composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue("the accessibility scroll arrived, with $room left", room <= 20.5f)
             repeat(2) {
                 composeRule.onNodeWithTag("outer").performTrackpadInput {
                     if (it == 0) {

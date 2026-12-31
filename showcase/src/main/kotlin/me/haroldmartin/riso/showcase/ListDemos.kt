@@ -185,11 +185,12 @@ internal fun ColumnScope.PageButtonsDemo() {
     }
 }
 
+// The state has no page until its region is laid out, which is not the same as one page.
 @Composable
 private fun PagePosition(pageState: RisoPageState) {
     val page = pageState.page
     Text(
-        text = if (page == null) "One page" else "Page ${page.number} of ${page.total}",
+        text = if (page == null) "" else "Page ${page.number} of ${page.total}",
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
