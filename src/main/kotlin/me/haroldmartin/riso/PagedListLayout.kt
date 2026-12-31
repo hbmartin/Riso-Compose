@@ -72,7 +72,11 @@ private fun <T> SubcomposeMeasureScope.layoutPage(
             )
         }
         val keys = (page.start.index until page.end).map(items::key)
-        val nextFocus = state.place.takeNextFocus(keys = keys, isTurned = isTurned)
+        val nextFocus = state.place.takeNextFocus(
+            keys = keys,
+            isTurned = isTurned,
+            focusLastOnTurn = isTurned && request?.move == ListMove.BackwardToLastRow,
+        )
         if (nextFocus.isNotEmpty()) contents.moveFocus(nextFocus)
         state.place.settle(turn = turn, keys = keys)
         contents.retain(rows.measuredKeys())

@@ -14,6 +14,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.flow.drop
@@ -44,7 +50,8 @@ private val placeKey: (IndexedValue<*>) -> Any = { it.index }
  * A new query returns the list to its first page. The keyboard's search button hides the keyboard, so the matches
  * show. Unless [keys] is false, Page Up, Page Down and the volume keys turn the list's pages while focus is in the
  * list, not while it is in the field. For keys that turn pages wherever focus is, pass [listState] to [RisoPageKeys],
- * which has a switch of its own.
+ * which has a switch of its own. When the page buttons don't fit, the Up and Down arrow keys can move focus across
+ * page boundaries regardless of [keys].
  *
  * @param T The type of the options.
  * @param state Holds the query. Create it with `rememberTextFieldState()`. The field's clear button empties it.
@@ -59,8 +66,7 @@ private val placeKey: (IndexedValue<*>) -> Any = { it.index }
  * @param emptyMessage What the list's place says when [options] is empty.
  * @param listState The list's position and page controls.
  * @param keys Whether Page Up and Page Down, and the volume keys, turn the list's pages while focus is inside the
- * list. When false, the volume keys pass through, and Page Up and Page Down move focus as the up and down arrow keys
- * do, which is Compose's default.
+ * list. When false, the volume keys pass through, and Page Up and Page Down use Compose's default focus movement.
  * @param optionLabel The text of an option's row.
  */
 @Composable
@@ -102,7 +108,7 @@ public fun <T> RisoSearchPicker(
             RisoPagedColumn(
                 items = remember(options) { options.withIndex().toList() },
                 itemKey = placeKey,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().onKeyEvent(listState::onResultArrow),
                 state = listState,
                 keys = keys,
             ) { (place, option) ->
@@ -136,7 +142,8 @@ public fun <T> RisoSearchPicker(
  *
  * The list opens on the page that starts with [selected]. A new query returns it to its first page. Unless [keys] is
  * false, Page Up, Page Down and the volume keys turn its pages while focus is in the list, not while it is in the
- * field.
+ * field. When the page buttons don't fit, the Up and Down arrow keys can move focus across page boundaries
+ * regardless of [keys].
  *
  * @param T The type of the options.
  * @param options All the options, in display order.
@@ -149,8 +156,7 @@ public fun <T> RisoSearchPicker(
  * @param placeholder A hint shown in italics while the query is empty, or `null` for none.
  * @param emptyMessage What the list's place says when no option matches.
  * @param keys Whether Page Up and Page Down, and the volume keys, turn the list's pages while focus is inside the
- * list. When false, the volume keys pass through, and Page Up and Page Down move focus as the up and down arrow keys
- * do, which is Compose's default.
+ * list. When false, the volume keys pass through, and Page Up and Page Down use Compose's default focus movement.
  * @param optionLabel The text of an option's row, which the query is looked for in.
  */
 @Composable
@@ -189,4 +195,16 @@ public fun <T> RisoSearchPicker(
         keys = keys,
         optionLabel = optionLabel,
     )
+}
+
+private fun RisoPagedListState.onResultArrow(event: KeyEvent): Boolean {
+    val focused = place.focusedKey
+    val isArrowPagingAvailable = place.arePageButtonsHiddenForSpace && event.nativeKeyEvent.hasNoModifiers()
+    if (focused == null || !isArrowPagingAvailable || event.type != KeyEventType.KeyDown) return false
+    val move = when (event.key) {
+        Key.DirectionDown -> ListMove.Forward.takeIf { hasNext && focused == place.shownKeys.lastOrNull() }
+        Key.DirectionUp -> ListMove.BackwardToLastRow.takeIf { hasPrevious && focused == place.shownKeys.firstOrNull() }
+        else -> null
+    }
+    return move?.let { moves.trySend(it).isSuccess } == true
 }

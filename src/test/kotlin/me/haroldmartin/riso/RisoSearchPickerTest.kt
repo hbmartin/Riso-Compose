@@ -343,6 +343,122 @@ class RisoSearchPickerTest {
     }
 
     @Test
+    fun arrowKeysCrossPagesWhenThePickersOwnListIsTooShortForButtons() {
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                RisoSearchPicker(
+                    options = cities,
+                    selected = null,
+                    onSelectionChange = {},
+                    label = "City",
+                    modifier = Modifier.size(width = 320.dp, height = 150.dp),
+                ) { it }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithContentDescription("Next page").assertDoesNotExist()
+        val firstPage = shown()
+        val last = option(firstPage.last()).requestFocus()
+        last.performKeyInput { pressKey(Key.DirectionDown) }
+
+        val firstOnNextPage = option(cities[firstPage.size])
+        firstOnNextPage.assertIsDisplayed().assertIsFocused()
+        firstOnNextPage.performKeyInput { pressKey(Key.DirectionUp) }
+        assertEquals(firstPage, shown())
+        last.assertIsFocused()
+
+        last.performKeyInput { pressKey(Key.PageDown) }
+        firstOnNextPage.assertIsDisplayed().assertIsFocused()
+    }
+
+    @Test
+    fun arrowKeysCrossPagesInTheCallersNarrowListUntilTheButtonsFit() {
+        var width by mutableStateOf(96.dp)
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                RisoSearchPicker(
+                    state = rememberTextFieldState(),
+                    options = cities,
+                    selected = null,
+                    onSelectionChange = {},
+                    label = "City",
+                    modifier = Modifier.size(width = width, height = 320.dp),
+                    listState = listState,
+                    keys = false,
+                ) { it }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithContentDescription("Next page").assertDoesNotExist()
+        val firstPage = shown()
+        assertTrue(firstPage.size > 1)
+        val first = option(firstPage.first()).requestFocus()
+        first.performKeyInput { pressKey(Key.DirectionUp) }
+        field().assertIsFocused()
+        assertEquals(firstPage, shown())
+
+        first.requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
+        option(firstPage[1]).assertIsFocused()
+        assertEquals(firstPage, shown())
+
+        val last = option(firstPage.last()).requestFocus()
+        last.performKeyInput {
+            pressKey(Key.PageDown)
+            pressKey(Key.VolumeDown)
+        }
+        assertEquals(firstPage, shown())
+        last.performKeyInput { pressKey(Key.DirectionDown) }
+        val firstOnNextPage = option(cities[firstPage.size])
+        firstOnNextPage.assertIsFocused()
+        firstOnNextPage.performKeyInput { pressKey(Key.DirectionUp) }
+        assertEquals(firstPage, shown())
+        last.assertIsFocused()
+
+        composeRule.runOnIdle { listState.showItem(cities.lastIndex) }
+        val lastPage = shown()
+        option(cities.last()).requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
+        assertEquals(lastPage, shown())
+
+        composeRule.runOnIdle { listState.showItem(0) }
+        composeRule.runOnIdle { width = 320.dp }
+        composeRule.onNodeWithContentDescription("Next page").assertExists()
+        val widePage = shown()
+        option(widePage.last()).requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
+        assertEquals(widePage, shown())
+    }
+
+    @Test
+    fun arrowKeysKeepFocusOnAResultThatTakesMoreThanOnePage() {
+        val tall = List(9) { "Line $it" }.joinToString(separator = "\n")
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                RisoSearchPicker(
+                    options = listOf(tall, "Next result"),
+                    selected = null,
+                    onSelectionChange = {},
+                    label = "City",
+                    modifier = Modifier.size(width = 320.dp, height = 150.dp),
+                    keys = false,
+                ) { it }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val row = option(tall).requestFocus()
+        val top = row.getUnclippedBoundsInRoot().top
+
+        row.performKeyInput { pressKey(Key.DirectionDown) }
+        row.assertIsFocused()
+        assertTrue(row.getUnclippedBoundsInRoot().top < top)
+
+        row.performKeyInput { pressKey(Key.DirectionUp) }
+        row.assertIsFocused()
+        assertEquals(top, row.getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
     fun theSearchButtonKeepsTheQueryAndTheMatches() {
         setPicker()
 

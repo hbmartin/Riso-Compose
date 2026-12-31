@@ -147,6 +147,8 @@ internal sealed interface ListMove {
 
     data object Backward : ListMove
 
+    data object BackwardToLastRow : ListMove
+
     data class To(val index: Int) : ListMove
 }
 

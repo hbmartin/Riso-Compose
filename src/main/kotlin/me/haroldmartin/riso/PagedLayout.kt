@@ -35,6 +35,7 @@ internal fun PagedLayout(
     isOverflowing: () -> Boolean,
     buttons: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    onPageButtonsFit: (Boolean) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val gap = RisoTheme.spacing.small
@@ -53,6 +54,7 @@ internal fun PagedLayout(
                 minimumWidth = buttonPx * 2 + gapPx,
             )
         }
+        onPageButtonsFit(reserved > 0)
         // An unbounded height reaches the content unchanged, so it reports the usual error.
         val contentHeight = if (constraints.hasBoundedHeight) {
             (constraints.maxHeight - reserved).coerceAtLeast(minimumValue = 0)

@@ -77,6 +77,7 @@ public fun <T> RisoPagedColumn(
                 if (keys) pagingKeys.onKey(event = event, pager = state) else pagingKeys.onRelease(event)
             }
             .focusGroup(),
+        onPageButtonsFit = { fits -> state.place.arePageButtonsHiddenForSpace = pageButtons && !fits },
         buttons = if (pageButtons) {
             {
                 PageButtons(

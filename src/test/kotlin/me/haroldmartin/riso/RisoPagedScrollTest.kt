@@ -207,7 +207,7 @@ class RisoPagedScrollTest {
     }
 
     @Test
-    fun pageButtonsOfYourOwnWithoutPageKeysLeaveThemAloneAfterTheReleaseOfAPress() {
+    fun pageButtonsOfYourOwnWithoutPageKeysKeepRepeatsAndReleaseOfAPress() {
         var hasPageKeys by mutableStateOf(true)
         val passed = mutableListOf<Pair<Key, KeyEventType>>()
         show {
@@ -226,28 +226,37 @@ class RisoPagedScrollTest {
             }
         }
         composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
-        val next = composeRule.onNodeWithContentDescription("Next page").requestFocus()
+        composeRule.onNodeWithContentDescription("Next page").performClick().requestFocus()
 
-        // Switched off between a press that turned the page and its release: the release is still taken.
-        next.performKeyInput { keyDown(Key.PageDown) }
-        assertEquals(400.dp, offset)
+        val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN)
+        composeRule.runOnUiThread { assertTrue(composeRule.activity.window.sendKey(down)) }
+        assertEquals(600.dp, offset)
+        val previous = composeRule.onNodeWithContentDescription("Previous page").assertIsFocused()
+
+        // The press still belongs to the buttons after Next loses focus and paging is switched off.
         composeRule.runOnIdle { hasPageKeys = false }
-        next.performKeyInput { keyUp(Key.PageDown) }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val repeat = KeyEvent.changeTimeRepeat(down, down.eventTime + 1, 1)
+            assertTrue(composeRule.activity.window.sendKey(repeat))
+            assertTrue(composeRule.activity.window.sendKey(KeyEvent.changeAction(down, KeyEvent.ACTION_UP)))
+        }
+        assertEquals(600.dp, offset)
         composeRule.runOnIdle { assertEquals(emptyList<Pair<Key, KeyEventType>>(), passed) }
 
-        next.performKeyInput { pressKey(Key.VolumeDown) }
-        assertEquals(400.dp, offset)
+        previous.performKeyInput { pressKey(Key.VolumeUp) }
+        assertEquals(600.dp, offset)
         composeRule.runOnIdle {
             assertEquals(
-                listOf(Key.VolumeDown to KeyEventType.KeyDown, Key.VolumeDown to KeyEventType.KeyUp),
+                listOf(Key.VolumeUp to KeyEventType.KeyDown, Key.VolumeUp to KeyEventType.KeyUp),
                 passed,
             )
         }
-        next.performKeyInput { pressKey(Key.PageDown) }
+        previous.performClick()
         assertEquals(400.dp, offset)
 
-        next.performClick()
-        assertEquals(600.dp, offset)
+        previous.requestFocus().performKeyInput { pressKey(Key.PageUp) }
+        composeRule.runOnIdle { assertTrue((Key.PageUp to KeyEventType.KeyDown) in passed) }
     }
 
     @Test
