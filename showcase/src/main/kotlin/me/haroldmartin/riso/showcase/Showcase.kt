@@ -114,10 +114,10 @@ private fun Catalog(focusTarget: Demo?, onClearFocusTarget: () -> Unit, onOpen: 
         }
     }
     Column {
-        Demo.entries.forEach { demo ->
+        focusRequesters.forEach { (demo, focusRequester) ->
             RisoActionRow(
                 onClick = { onOpen(demo) },
-                modifier = Modifier.focusRequester(focusRequesters.getValue(demo)),
+                modifier = Modifier.focusRequester(focusRequester),
                 markPosition = RisoMarkPosition.End,
             ) {
                 Text(demo.title)

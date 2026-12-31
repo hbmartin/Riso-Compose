@@ -52,7 +52,7 @@ internal fun BarLayout(
 
 private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
-        val (startNodes, textNodes, actionNodes) = measurables
+        val (startNodes, textNodes, actionNodes) = threeSlots(measurables)
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val start = startNodes.singleOrNull()?.measure(loose)
         val actions = checkNotNull(actionNodes.singleOrNull()).measure(loose)
@@ -170,7 +170,7 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
 
     private fun IntrinsicMeasureScope.heightAt(measurables: List<List<IntrinsicMeasurable>>, width: Int): Int {
         val safeWidth = intrinsicCrossAxis(width)
-        val (start, text, actions) = measurables.map { it.singleOrNull() }
+        val (start, text, actions) = threeSlots(measurables.map { it.singleOrNull() })
         val startWidth = start.widthWithin(safeWidth)
         val actionsWidth = actions.widthWithin(safeWidth)
         val space = split(total = safeWidth, start = startWidth, actions = actionsWidth, text = checkNotNull(text))
@@ -197,7 +197,8 @@ private class BarMeasurePolicy(private val gap: Dp) : MultiContentMeasurePolicy 
         measurables: List<List<IntrinsicMeasurable>>,
         height: Int,
     ): Int {
-        val (start, text, actions) = measurables.map { it.singleOrNull()?.minIntrinsicWidth(Constraints.Infinity) ?: 0 }
+        val widths = measurables.map { it.singleOrNull()?.minIntrinsicWidth(Constraints.Infinity) ?: 0 }
+        val (start, text, actions) = threeSlots(widths)
         val firstLine = endAfter(end = start.toLong(), gap = gap.roundToPx(), size = text)
         return layoutSize(total = maxOf(a = firstLine, b = actions.toLong()))
     }

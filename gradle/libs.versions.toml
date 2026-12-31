@@ -11,7 +11,7 @@ robolectric = "4.18.1"
 detekt = "2.0.0-alpha.8"
 # Detekt 2 builds of the third-party rule sets.
 composeRules = "0.7.0"
-hbmartinRules = "2.0.0-beta.2"
+hbmartinRules = "2.0.0-beta.3"
 screenshot = "0.0.1-alpha16"
 screenshotValidation = "0.0.1-alpha18"
 

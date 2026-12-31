@@ -118,7 +118,7 @@ public fun RisoDayCell(
 // Both are as wide as the cell, so the default intrinsic sizes measure them as this does.
 private object DayCellMeasurePolicy : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
-        val (numberBox, contentBox) = measurables
+        val (numberBox, contentBox) = twoSlots(measurables)
         val number = numberBox.measure(constraints.copy(minHeight = 0))
         val left = if (constraints.hasBoundedHeight) {
             (constraints.maxHeight - number.height).coerceAtLeast(minimumValue = 0)

@@ -118,7 +118,8 @@ showcase app. Use the terms in `GLOSSARY.md`.
   an ordinary column start together.
   Measure caller content once without probing its intrinsics. A multi-slot layout still answers a parent's intrinsic
   queries with the same split it measures with: the defaults report each slot's cross-axis size as the query bound,
-  so height queries see each slot as wide as the whole query. Only links check
+  so height queries see each slot as wide as the whole query. Take a layout's slots apart with `twoSlots()` or
+  `threeSlots()`, which check how many there are: detekt rejects an unchecked destructuring. Only links check
   the intrinsic height of their own text at the inset width. Give them the full width when wrapping
   would overflow. Use spare height for the ring and disclosure padding.
   The ring can overlap the content edge when space runs out. Focus must never change measurement.

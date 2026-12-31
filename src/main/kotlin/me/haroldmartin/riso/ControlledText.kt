@@ -251,6 +251,10 @@ internal fun rememberControlledText(value: String, onValueChange: (String) -> Un
     val restored = rememberSaveable(saver = ControlledTextSaver) {
         ControlledText(field = TextFieldState(initialText = value))
     }
+
+    // Only a restored state is reset. Keyed by the value too, this would also throw away the undo history whenever the
+    // caller rewrites an edit, which reconcile() answers without losing it.
+    @Suppress("NoMissingRememberKeys")
     val controlled = remember(restored) {
         if (restored.field.text.toString() != value) restored.reset(value = value)
         restored

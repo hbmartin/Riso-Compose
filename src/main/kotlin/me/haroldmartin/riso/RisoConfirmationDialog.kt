@@ -307,7 +307,7 @@ private class ConfirmationContentMeasurePolicy(
     private val viewportCap: ViewportHeightCap,
 ) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
-        val (titleNodes, messageNodes, actionNodes) = measurables
+        val (titleNodes, messageNodes, actionNodes) = threeSlots(measurables)
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val gapPx = actionGap.roundToPx().coerceAtLeast(minimumValue = 0)
         val boundedContentWidth = if (constraints.hasBoundedWidth) {
@@ -411,7 +411,7 @@ private class ConfirmationContentMeasurePolicy(
         measurables: List<List<IntrinsicMeasurable>>,
         height: Int,
     ): Int {
-        val (titleNodes, messageNodes, actionNodes) = measurables
+        val (titleNodes, messageNodes, actionNodes) = threeSlots(measurables)
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val safeHeight = intrinsicCrossAxis(height)
         val titleWidth = checkNotNull(titleNodes.singleOrNull()).minIntrinsicWidth(safeHeight)
@@ -425,7 +425,7 @@ private class ConfirmationContentMeasurePolicy(
         measurables: List<List<IntrinsicMeasurable>>,
         height: Int,
     ): Int {
-        val (titleNodes, messageNodes, actionNodes) = measurables
+        val (titleNodes, messageNodes, actionNodes) = threeSlots(measurables)
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val gapPx = actionGap.roundToPx().coerceAtLeast(minimumValue = 0)
         val safeHeight = intrinsicCrossAxis(height)
@@ -458,7 +458,7 @@ private class ConfirmationContentMeasurePolicy(
         width: Int,
         measureHeight: IntrinsicMeasurable.(Int) -> Int,
     ): Int {
-        val (titleNodes, messageNodes, actionNodes) = measurables
+        val (titleNodes, messageNodes, actionNodes) = threeSlots(measurables)
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val gapPx = actionGap.roundToPx().coerceAtLeast(minimumValue = 0)
         val contentWidth = if (width == Constraints.Infinity) {

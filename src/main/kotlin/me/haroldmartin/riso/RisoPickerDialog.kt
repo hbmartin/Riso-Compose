@@ -165,7 +165,7 @@ private class PickerContentMeasurePolicy(
     private val minimumPaneHeight: Dp,
 ) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
-        val (headerNodes, paneNodes, actionNodes) = measurables
+        val (headerNodes, paneNodes, actionNodes) = threeSlots(measurables)
         // fillMaxSize leaves the viewport height as the minimum inside the scroll. Only the Back button, the title and
         // the buttons measure at natural height. Caller content always receives finite constraints.
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
@@ -228,7 +228,7 @@ private class PickerContentMeasurePolicy(
         measurables: List<List<IntrinsicMeasurable>>,
         height: Int,
     ): Int {
-        val (headerNodes, _, actionNodes) = measurables
+        val (headerNodes, _, actionNodes) = threeSlots(measurables)
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val safeHeight = intrinsicCrossAxis(height)
         val titleWidth = titleInset(headerNodes) + headerNodes.title().minIntrinsicWidth(safeHeight)
@@ -244,7 +244,7 @@ private class PickerContentMeasurePolicy(
         measurables: List<List<IntrinsicMeasurable>>,
         height: Int,
     ): Int {
-        val (headerNodes, _, actionNodes) = measurables
+        val (headerNodes, _, actionNodes) = threeSlots(measurables)
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val gapPx = actionGap.roundToPx().coerceAtLeast(minimumValue = 0)
         val safeHeight = intrinsicCrossAxis(height)
@@ -272,7 +272,7 @@ private class PickerContentMeasurePolicy(
         width: Int,
         measureHeight: IntrinsicMeasurable.(Int) -> Int,
     ): Int {
-        val (headerNodes, _, actionNodes) = measurables
+        val (headerNodes, _, actionNodes) = threeSlots(measurables)
         val insetPx = inset.roundToPx().coerceAtLeast(minimumValue = 0)
         val gapPx = actionGap.roundToPx().coerceAtLeast(minimumValue = 0)
         val contentWidth = if (width == Constraints.Infinity) {
