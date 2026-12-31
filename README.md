@@ -517,21 +517,22 @@ RisoTextField(value = event.title, onValueChange = { title -> event = event.copy
 `RisoChipField` is a text field for a list of entries, such as the guests of an event. The entries stand above the
 field as chips, and a click on a chip removes its entry. The keyboard's action button and Enter call `onAdd` with the
 text: add the entry and clear the field there, or leave the text and set `isError`. Suggestions stand below the field,
-each a button that adds one.
+each a button that adds one. Pass `keyboardOptions` for another keyboard, such as the one for an email address.
 
 ```kotlin
-val name = rememberTextFieldState()
+val address = rememberTextFieldState()
 RisoChipField(
     entries = guests,
     onAdd = { text ->
         guests += text.trim()
-        name.clearText()
+        address.clearText()
     },
     onRemove = { guests -= it },
-    state = name,
+    state = address,
     label = "Guests",
     suggestions = recentGuests - guests.toSet(),
     onSuggestionClick = { guests += it },
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
 ) { it }
 ```
 
