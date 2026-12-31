@@ -128,15 +128,17 @@ internal fun DrawScope.drawDelete(ink: GlyphInk) {
     }
 }
 
-// Most of a circle, drawn clockwise in either layout direction. The stroke leaves the circle at the top right along a
-// straight line, and ends in an arrowhead with one barb upright and one level.
+// Most of a circle, drawn clockwise in either layout direction. The stroke ends at the top right in an arrowhead
+// with one barb upright and one level. The head sits on the circle: the stroke runs straight only far enough to
+// bring the head's corner clear of the curve, so the circle stays in the middle and the head doesn't stand out of it.
 internal fun DrawScope.drawRefresh(ink: GlyphInk) {
     val unit = size.minDimension
-    val middle = glyphPoint(x = 0.47f, y = 0.53f)
+    val middle = glyphPoint(x = 0.5f, y = 0.53f)
     val radius = unit * 0.33f
+    val straight = unit * 0.05f
     val tip = Offset(
-        x = middle.x + (radius + unit * 0.2f) * DIAGONAL,
-        y = middle.y - (radius - unit * 0.2f) * DIAGONAL,
+        x = middle.x + (radius + straight) * DIAGONAL,
+        y = middle.y - (radius - straight) * DIAGONAL,
     )
     val circle = Path().apply {
         arcTo(
@@ -152,7 +154,7 @@ internal fun DrawScope.drawRefresh(ink: GlyphInk) {
         color = ink.color,
         style = Stroke(width = ink.strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
     )
-    val barb = unit * 0.22f
+    val barb = unit * 0.2f
     glyphOutline(
         ink = ink,
         points = listOf(Offset(x = tip.x, y = tip.y - barb), tip, Offset(x = tip.x - barb, y = tip.y)),
