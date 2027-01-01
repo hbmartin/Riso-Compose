@@ -68,8 +68,8 @@ showcase app. Use the terms in `GLOSSARY.md`.
   can't change the arrangement, and gives its bars the width of its panes. It takes the soft keyboard's inset inside
   that body, so the keyboard shortens the panes and can't change the arrangement either: a pane that left would take
   the focused field with it. It consumes the padding Material's `Scaffold` hands it first, or the keyboard's inset
-  would count the navigation bar twice. `Auto` goes by the width the panes are held
-  to: an explicit `maxContentWidth` below a breakpoint keeps the panes from the arrangement that breakpoint starts.
+  would count the navigation bar twice. `Auto` goes by the width the panes are held to: an explicit `maxContentWidth`
+  below a breakpoint keeps the panes from the arrangement that breakpoint starts.
 - Nothing times out, blinks or spins. A message stays until the caller removes it.
 - Inside an extension function or a function with a receiver, a class property loses to a member of the receiver with
   the same name, without a warning: `length` in `TextFieldBuffer.transformInput()`, or `locale` in an extension of
