@@ -12,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.Dp
 
 @Suppress("CompositionLocalAllowlist")
 internal val LocalScaffoldPaneViewport = staticCompositionLocalOf<IntState?> { null }
@@ -24,12 +23,19 @@ internal fun ScaffoldPane(
     scroll: Boolean,
     paging: RisoPaging,
     pageButtons: Boolean,
-    minimumContentHeight: Dp,
+    editing: ScaffoldEditing,
     state: RisoPageState,
     onPageTurn: (RisoPageTurn) -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val area = if (pane == RisoPane.Primary) ScaffoldArea.PrimaryPane else ScaffoldArea.SecondaryPane
+    val inPane = Modifier.scaffoldFocus(focus = editing.focus, area = area)
     if (scroll) {
+        // A pane keeps a touch target of content above its page buttons. With the keyboard open, the pane that is
+        // being edited keeps the editing height instead, so only that pane gives up its page buttons for it. The
+        // focus is looked up last, so that it moving changes nothing while the keyboard is closed.
+        val touchTarget = RisoTheme.layout.minimumTouchTarget
+        val isEdited = editing.editorHeight > touchTarget && editing.focus.area == area
         val viewport = remember { mutableIntStateOf(0) }
         val observed = rememberObservedScroll(
             scroll = rememberScrollState(),
@@ -43,7 +49,8 @@ internal fun ScaffoldPane(
             observed = observed,
             paging = paging,
             pageButtons = pageButtons,
-            minimumContentHeight = minimumContentHeight,
+            modifier = inPane,
+            minimumContentHeight = if (isEdited) editing.editorHeight else touchTarget,
         ) {
             CompositionLocalProvider(LocalScaffoldPaneViewport provides viewport) {
                 PaneColumn(
@@ -56,7 +63,7 @@ internal fun ScaffoldPane(
             }
         }
     } else {
-        PaneColumn(modifier = Modifier.fillMaxSize(), content = content)
+        PaneColumn(modifier = inPane.fillMaxSize(), content = content)
     }
 }
 

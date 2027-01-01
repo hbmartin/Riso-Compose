@@ -140,9 +140,11 @@ internal const val EQUAL_PANES: Float = 0.5f
  * shortens the panes. Inset padding applied by a parent is counted once and can still reduce the space used to choose
  * the arrangement.
  *
- * When there is little room above the keyboard, the scaffold reduces vertical spacing and can temporarily hide the
- * docked action, bottom bar and page buttons to make room for editing. The top bar stays when it fits alongside the
- * panes. The scaffold restores the controls when the keyboard closes.
+ * When there is little room above the keyboard, the scaffold reduces vertical spacing and gives whatever has the
+ * focus its room first. A pane with the focus keeps enough height to edit in, and may omit its page buttons. A bar or
+ * the docked action with the focus always stays. The scaffold then places the top bar, the docked action and the
+ * bottom bar, in that order, while each fits, and temporarily hides the ones that don't. It restores them when the
+ * keyboard closes.
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the scaffold.
@@ -156,7 +158,7 @@ internal const val EQUAL_PANES: Float = 0.5f
  * @param pageButtons Whether a scrolling pane shows previous and next page buttons at its bottom end. When the pane is
  * tall enough to keep at least [RisoLayoutTokens.minimumTouchTarget] of content above the buttons and wide enough to
  * fit them, the pane reserves room for them and shows them while its content overflows that remaining space. With
- * the keyboard open, the pane may leave more room for editing by omitting the page buttons.
+ * the keyboard open, the pane that has the focus may leave more room for editing by omitting the page buttons.
  * @param floatingActionButton The screen's main action, usually a [RisoFloatingActionButton], or `null` for none.
  * @param topBar What stays above the panes, usually a [RisoTopBar], or `null` for nothing.
  * @param bottomBar What stays at the bottom, below the action, such as a [RisoUndoBar], or `null` for nothing. It takes
@@ -201,14 +203,14 @@ public fun RisoScaffold(
     requirePaneSizes(primaryPaneFraction = primaryPaneFraction, maxContentWidth = maxContentWidth)
     val layout = RisoTheme.layout
     val density = LocalDensity.current
-    val editorHeight = scaffoldEditorHeight(layout.minimumTouchTarget)
+    val editing = rememberScaffoldEditing(layout.minimumTouchTarget)
     val scaffoldPane = @Composable { pane: RisoPane, content: @Composable () -> Unit ->
         ScaffoldPane(
             pane = pane,
             scroll = scrollPanes,
             paging = paging,
             pageButtons = pageButtons,
-            minimumContentHeight = maxOf(a = layout.minimumTouchTarget, b = editorHeight),
+            editing = editing,
             state = if (pane == RisoPane.Primary) pagingState.primary else pagingState.secondary,
             onPageTurn = onPageTurn,
             content = content,
@@ -238,7 +240,7 @@ public fun RisoScaffold(
             CompositionLocalProvider(LocalResolvedArrangement provides arrangement) {
                 ScaffoldBody(
                     contentWidth = contentWidth,
-                    editorHeight = editorHeight,
+                    editing = editing,
                     stackedPaneFraction = primaryPaneFraction.takeIf { arrangement == PaneArrangement.Stacked },
                     topBar = topBar,
                     floatingActionButton = floatingActionButton,
@@ -259,13 +261,15 @@ public fun RisoScaffold(
     }
 }
 
-// Leave room for a labeled editor, including its touch target, when the IME takes most of the height.
+// Leave room for a labeled editor, including its touch target, when the IME takes most of the height. The room goes
+// to the part of the scaffold that has the focus.
 @Composable
-private fun scaffoldEditorHeight(touchTarget: Dp): Dp {
+private fun rememberScaffoldEditing(touchTarget: Dp): ScaffoldEditing {
     val keyboard = WindowInsets.ime
     val density = LocalDensity.current
     val hasKeyboard by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
-    return if (hasKeyboard) touchTarget * 2 else 0.dp
+    val focus = remember { ScaffoldFocus() }
+    return ScaffoldEditing(editorHeight = if (hasKeyboard) touchTarget * 2 else 0.dp, focus = focus)
 }
 
 // Use the normal vertical padding to arrange panes even when the visible body trims it.

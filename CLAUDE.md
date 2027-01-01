@@ -68,9 +68,13 @@ showcase app. Use the terms in `GLOSSARY.md`.
   can't change the arrangement, and gives its bars the width of its panes. The body applies the keyboard inset after
   `Auto` resolves. A parent that applies the inset reduces the constraints `Auto` sees. Consume the padding from
   Material's `Scaffold` before the body handles the IME so it counts the navigation bar once. In a tight keyboard
-  viewport the body gives the panes room for editing before it places docked controls. Keep the slots composed so
-  their state survives. An explicit `maxContentWidth` below a breakpoint keeps the panes from the arrangement that
-  breakpoint starts.
+  viewport the body gives what has the focus its room before it places the other docked controls: the editing height
+  to the pane with the focus, or its whole height to a docked slot with the focus, which is never set aside. Stacked
+  panes are reserved the height that gives the focused pane its share, not the smaller pane's: a small pane nobody is
+  editing would take the room of every bar. With the focus outside the panes they have no more claim than with the
+  keyboard closed, and a pane without the focus keeps its page buttons. `ScaffoldFocus` says where the focus is, and
+  the body reads it while measuring. Keep the slots composed so their state survives. An explicit `maxContentWidth`
+  below a breakpoint keeps the panes from the arrangement that breakpoint starts.
 - Nothing times out, blinks or spins. A message stays until the caller removes it.
 - Inside an extension function or a function with a receiver, a class property loses to a member of the receiver with
   the same name, without a warning: `length` in `TextFieldBuffer.transformInput()`, or `locale` in an extension of

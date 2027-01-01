@@ -403,9 +403,11 @@ Give an edge-to-edge activity `android:windowSoftInputMode="adjustResize"` so th
 When the scaffold handles the inset, `Auto` chooses the pane arrangement before the keyboard reduces the available
 height. An ancestor that makes room for the keyboard can still change the constraints that `Auto` sees.
 
-When space above the keyboard is tight, the scaffold reduces vertical spacing and can temporarily set aside docked
-controls and page buttons to make room for editing. It keeps the top bar when there is room for it alongside the
-panes. Dismiss the keyboard to restore controls that were set aside.
+When space above the keyboard is tight, the scaffold reduces vertical spacing and gives whatever has the focus its
+room first. A pane with the focus keeps enough height to edit in, and may leave out its page buttons. A bar with the
+focus, such as one with a search field in it, always stays. The top bar, the docked action and the bottom bar then
+keep their places in that order while each fits, and the scaffold temporarily sets aside the ones that don't. Dismiss
+the keyboard to restore controls that were set aside.
 
 Use `RisoActionRow` for a row that opens a dialog or another screen, such as a `RisoPickerDialog`. It shows an ellipsis
 and is announced as a button. A `RisoDisclosureRow` tells accessibility services that it expands in place, so keep it
