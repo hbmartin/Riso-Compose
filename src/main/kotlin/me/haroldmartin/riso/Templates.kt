@@ -6,8 +6,10 @@ package me.haroldmartin.riso
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Scaffold
@@ -131,6 +133,13 @@ internal const val EQUAL_PANES: Float = 0.5f
  * included, so a bar that appears never rearranges the panes. The bars and the docked action are as wide as the panes
  * are together.
  *
+ * In an edge-to-edge window the scaffold ends at the soft keyboard the way it ends at the navigation bar, so the bars,
+ * the docked action and the panes stay above the keyboard. The activity needs
+ * `android:windowSoftInputMode="adjustResize"`, which is how its window learns the keyboard's size. The keyboard
+ * shortens the panes without rearranging them: [RisoLayoutMode.Auto] chooses from the area without the keyboard, so
+ * the pane that has the focused field can't leave. Insets a parent has consumed aren't applied again, so a parent
+ * with `Modifier.consumeWindowInsets(WindowInsets.ime)` keeps the scaffold at its full height.
+ *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the scaffold.
  * @param layoutMode How to arrange the panes.
@@ -201,10 +210,14 @@ public fun RisoScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = RisoTheme.colors.background,
     ) { innerPadding ->
+        // The arrangement comes from the area the system bars leave, and the keyboard's inset is applied inside it, to
+        // the body. So the keyboard shortens the panes and never changes which of them show. Material's Scaffold
+        // doesn't consume the padding it hands out, and unconsumed it would be in the keyboard's inset a second time.
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
                 .padding(RisoTheme.layout.screenPadding),
         ) {
             val arrangement = RisoTheme.layout.paneArrangement(
@@ -252,8 +265,8 @@ private fun scaffoldContentWidth(arrangement: PaneArrangement, maxContentWidth: 
     }
 }
 
-// The panes take the height the bars and the docked action leave. They get their modifier from here because only a
-// column's own scope can give out its remaining height.
+// The panes take the height the bars and the docked action leave, above the soft keyboard. They get their modifier
+// from here because only a column's own scope can give out its remaining height.
 @Composable
 private fun ScaffoldBody(
     contentWidth: Dp,
@@ -262,7 +275,7 @@ private fun ScaffoldBody(
     bottomBar: (@Composable () -> Unit)?,
     panes: @Composable (Modifier) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (topBar != null) ScaffoldBar(isAbovePanes = true, contentWidth = contentWidth, content = topBar)
         panes(Modifier.weight(1f).scaffoldWidth(contentWidth))
         if (floatingActionButton != null) {

@@ -65,7 +65,10 @@ showcase app. Use the terms in `GLOSSARY.md`.
   pane keeps its state and focus between side by side and stacked. Don't move the panes with `movableContentOf`:
   Compose Runtime crashes when content that moves gains nested movable content while new movable content appears after
   it (#115), and `RisoTextField` has some. `RisoScaffold` resolves `Auto` from its whole body, bars included, so a bar
-  can't change the arrangement, and gives its bars the width of its panes. `Auto` goes by the width the panes are held
+  can't change the arrangement, and gives its bars the width of its panes. It takes the soft keyboard's inset inside
+  that body, so the keyboard shortens the panes and can't change the arrangement either: a pane that left would take
+  the focused field with it. It consumes the padding Material's `Scaffold` hands it first, or the keyboard's inset
+  would count the navigation bar twice. `Auto` goes by the width the panes are held
   to: an explicit `maxContentWidth` below a breakpoint keeps the panes from the arrangement that breakpoint starts.
 - Nothing times out, blinks or spins. A message stays until the caller removes it.
 - Inside an extension function or a function with a receiver, a class property loses to a member of the receiver with
