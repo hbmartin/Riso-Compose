@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.launch
 
 // A scroll whose pages a RisoPageState reports and turns: a scaffold pane's, a RisoPagedScroll's, or one that
@@ -64,6 +65,7 @@ internal fun PagedScrollLayout(
     paging: RisoPaging,
     pageButtons: Boolean,
     modifier: Modifier = Modifier,
+    minimumContentHeight: Dp = RisoTheme.layout.minimumTouchTarget,
     content: @Composable () -> Unit,
 ) {
     val scroll = observed.scroll
@@ -72,6 +74,7 @@ internal fun PagedScrollLayout(
     PagedLayout(
         isOverflowing = remember(scroll) { { isOverflowing } },
         modifier = modifier,
+        minimumContentHeight = minimumContentHeight,
         buttons = if (pageButtons) {
             {
                 PageButtons(

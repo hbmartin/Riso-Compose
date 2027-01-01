@@ -4,7 +4,11 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.LocalContentColor
@@ -13,20 +17,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
@@ -34,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.flow.collectLatest
 
 // What a field shows around its editor, with the theme's defaults filled in. The error is what's announced. The
 // supporting text is what's drawn below the field.
@@ -118,6 +128,7 @@ internal fun DecoratedField(
             // The decorated field is one semantics node, so the editable text, label and error are announced together.
             modifier
                 .onFocusChanged { isFocused = it.isFocused }
+                .revealInScaffold(isFocused)
                 .semantics { if (display.error != null) error(display.error) },
             FieldStyle(
                 text = RisoTheme.typography.body.copy(color = contentColor),
@@ -140,6 +151,28 @@ internal fun DecoratedField(
             ),
         )
     }
+}
+
+// Compose reveals the focused editor. Reveal the label and outline with it when an IME resizes a scaffold pane.
+@Composable
+private fun Modifier.revealInScaffold(isFocused: Boolean): Modifier {
+    val viewport = LocalScaffoldPaneViewport.current ?: return this
+    val fieldHeight = remember { mutableIntStateOf(0) }
+    val requester = remember { BringIntoViewRequester() }
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    LaunchedEffect(key1 = isFocused, key2 = viewport, key3 = keyboard to density) {
+        if (isFocused) {
+            snapshotFlow {
+                val visible = viewport.intValue
+                val field = fieldHeight.intValue
+                (visible to field).takeIf { field in 1..visible && keyboard.getBottom(density) > 0 }
+            }.collectLatest { bounds ->
+                if (bounds != null) requester.bringIntoView()
+            }
+        }
+    }
+    return this.onSizeChanged { fieldHeight.intValue = it.height }.bringIntoViewRequester(requester)
 }
 
 @Composable

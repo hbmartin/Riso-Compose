@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
@@ -34,7 +35,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -579,6 +582,65 @@ class RisoConfirmationDialogTest {
         assertTrue(scroll.value() > 0f)
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w280dp-h144dp")
+    fun aDialogsOwnOverlapControlsTheWholeDialogPageStep() {
+        val overlap = 12.dp
+        val window = showShortConfirmation(theme = RisoPaging(overlap = 32.dp), dialog = RisoPaging(overlap = overlap))
+        val node = overflowingScroll().fetchSemanticsNode()
+        val scroll = node.config[SemanticsProperties.VerticalScrollAxisRange]
+        val expectedStep = node.size.height - with(composeRule.density) { overlap.roundToPx() }
+        val title = composeRule.onNodeWithText("Remove this entire offline archive?")
+        val initialTitleTop = title.fetchSemanticsNode().positionInRoot.y
+        assertTrue("there is room for an unclamped page turn", scroll.maxValue() > node.size.height)
+
+        assertTrue(window.press(KeyEvent.KEYCODE_PAGE_DOWN))
+
+        assertEquals(expectedStep.toFloat(), scroll.value())
+        assertEquals(initialTitleTop - expectedStep, title.fetchSemanticsNode().positionInRoot.y, 0.5f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w280dp-h144dp")
+    fun aDialogsOwnSwipeModeMovesTheWholeDialogBeforeRelease() {
+        showShortConfirmation(
+            theme = RisoPaging(swipeMode = RisoPageSwipeMode.OnRelease),
+            dialog = RisoPaging(swipeMode = RisoPageSwipeMode.FollowFinger),
+        )
+        val viewport = overflowingScroll()
+        val scroll = viewport.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+
+        viewport.performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(x = 0f, y = -visibleSize.height * 0.12f)) }
+        }
+        try {
+            composeRule.runOnIdle { assertTrue("the dialog follows the finger mid-swipe", scroll.value() > 0f) }
+        } finally {
+            viewport.performTouchInput { up() }
+        }
+    }
+
+    // The title and stacked actions need more than this window can give them and a message viewport.
+    private fun showShortConfirmation(theme: RisoPaging, dialog: RisoPaging): Window {
+        composeRule.setContent {
+            RisoTheme(paging = theme) {
+                RisoConfirmationDialog(
+                    title = "Remove this entire offline archive?",
+                    message = "This clears offline chapters and notes. ".repeat(12),
+                    confirm = RisoPickerAction(label = "Remove offline chapters", onClick = {}),
+                    dismissLabel = "Keep the offline archive",
+                    onDismissRequest = {},
+                    paging = dialog,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        return checkNotNull(ShadowDialog.getLatestDialog().window)
+    }
+
     private fun showLongConfirmation(theme: RisoPaging, dialog: RisoPaging): Window {
         composeRule.setContent { RisoTheme(paging = theme) { LongConfirmation(paging = dialog) } }
         composeRule.waitForIdle()
@@ -597,12 +659,16 @@ class RisoConfirmationDialogTest {
         )
     }
 
-    // Where the message is. The dialog around it scrolls too, but only when the window is too short for its buttons.
-    private fun messageScroll(): ScrollAxisRange {
-        val axis = SemanticsProperties.VerticalScrollAxisRange
-        return composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(axis), useUnmergedTree = true)
-            .fetchSemanticsNodes().map { it.config[axis] }.single { it.maxValue() > 0 }
-    }
+    // Only the message overflows in the tall fixture. In the short one, the dialog scrolls around the full message.
+    private fun overflowingScroll(): SemanticsNodeInteraction = composeRule.onNode(
+        SemanticsMatcher("an overflowing vertical scroll") {
+            (it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: 0f) > 0f
+        },
+        useUnmergedTree = true,
+    )
+
+    private fun messageScroll(): ScrollAxisRange =
+        overflowingScroll().fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
 
     private fun Window.press(keyCode: Int): Boolean {
         val isHandled = composeRule.runOnUiThread {
