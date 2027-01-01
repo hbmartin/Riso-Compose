@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.max
  * @param trailing Optional control or mark after the title, such as a [RisoIconButton].
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoListItem(
     title: @Composable () -> Unit,
     modifier: Modifier = Modifier,

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -152,18 +153,18 @@ public fun RisoSwitch(
         Box(
             modifier = Modifier
                 .size(width = layout.switchWidth, height = layout.switchHeight)
-                .clip(RisoTheme.shapes.control)
+                .clip(CircleShape)
                 .background(colors.surface)
-                .border(RisoTheme.borders.standard, outline, RisoTheme.shapes.control),
+                .border(RisoTheme.borders.standard, outline, CircleShape),
         ) {
             Box(
                 modifier = Modifier
                     .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                     .padding(thumbInset)
                     .size(layout.switchThumbSize)
-                    .clip(RisoTheme.shapes.control)
+                    .clip(CircleShape)
                     .background(fill)
-                    .border(RisoTheme.borders.standard, outline, RisoTheme.shapes.control),
+                    .border(RisoTheme.borders.standard, outline, CircleShape),
             )
         }
     }
@@ -293,7 +294,6 @@ public fun RisoRadioRow(
  * @param optionContent Draws the label of an option.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun <T> RisoRadioGroup(
     options: List<T>,
     selected: T,

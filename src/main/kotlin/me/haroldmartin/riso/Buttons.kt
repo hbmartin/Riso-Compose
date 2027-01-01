@@ -49,7 +49,6 @@ public enum class RisoButtonEmphasis {
  * @param content The button's label, which inherits the button's content color and label style.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

@@ -11,6 +11,13 @@ internal enum class Demo(
 ) {
     Todos("Example: Todos", { onBack -> TodosExample(onClose = onBack) }, isFullScreen = true),
     Collection("Example: Collection", { onBack -> CollectionExample(onClose = onBack) }, isFullScreen = true),
+    Tabs("Example: Tabs", { onBack -> TabbedExample(onClose = onBack) }, isFullScreen = true),
+    IconLabel("RisoIconLabel", { IconLabelDemo() }),
+    RoundToggle("RisoRoundToggleButton", { RoundToggleDemo() }),
+    HoldButton("RisoHoldButton", { HoldDemo() }),
+    NumberEntry("RisoNumberEntry", { NumberDemo() }),
+    AutoSize("RisoTextAutoSize", { AutoSizeDemo() }),
+    WindowColors("RisoWindowColors", { WindowColorsDemo() }),
     Button("RisoButton", { ButtonDemo() }),
     IconButton("RisoIconButton", { IconButtonDemo() }),
     FloatingActionButton("RisoFloatingActionButton", { FloatingActionButtonDemo() }),

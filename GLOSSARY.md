@@ -48,6 +48,20 @@ _Avoid_: focus indicator, highlight
 
 ### Components
 
+**Tab bar** (`RisoTabBar`) switches between an app's main destinations. Each `RisoTab` has a name and an icon.
+A **segmented control** chooses among options on one screen.
+
+**Round toggle** (`RisoRoundToggleButton`) is a circular checked control with a short mark and a full spoken name.
+
+**Hold button** (`RisoHoldButton`) requires a sustained touch. The strip below the label fills in discrete steps.
+Keyboard and accessibility activation take one action.
+
+**Number entry** (`RisoNumberEntry`) combines a quantity display, keypad, validation and submission.
+
+**Icon label** (`RisoIconLabel`) pairs a decorative leading icon with the text of an action.
+
+**Text fitting** (`RisoTextAutoSize`) selects the largest text size within limits that fits at natural line breaks.
+
 **Surface**:
 An opaque, outlined container.
 _Avoid_: panel, box
@@ -164,6 +178,14 @@ The still text a list or **Pane** shows while its content loads.
 _Avoid_: spinner, progress indicator, skeleton
 
 ### Layout templates
+
+**Pane arrangement** is the result of resolving a layout mode against available space. Bars and panes read
+`LocalRisoPaneArrangement.current` for single, side-by-side or stacked placement.
+
+**Page key target** is the pager that receives a hardware key. With two panes, `pageKeyPane` controls the
+fallback after touch. `activePane` still chooses the single visible pane.
+
+**Window colors** (`RisoWindowColors`) apply the palette to the enclosing window and its system icons on request.
 
 **Pane**:
 One content region of an adaptive layout, either Primary or Secondary.

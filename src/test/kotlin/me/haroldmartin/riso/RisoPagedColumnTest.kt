@@ -208,7 +208,9 @@ class RisoPagedColumnTest {
 
     @Test
     fun keysTurnPagesAndFocusMovesToTheNewPage() {
-        showRows(heights = List(6) { 50 })
+        composeRule.setContent {
+            RisoTheme(paging = RisoPaging(volumeKeys = true)) { Rows(heights = List(6) { 50 }, modifier = LIST) }
+        }
         requestKeyboardFocus(0)
 
         listOf(Key.PageDown to 2, Key.VolumeDown to 4, Key.PageUp to 2, Key.VolumeUp to 0).forEach { (key, first) ->
@@ -239,7 +241,7 @@ class RisoPagedColumnTest {
         var isHandlingKeys by mutableStateOf(true)
         val passed = mutableListOf<Key>()
         composeRule.setContent {
-            RisoTheme {
+            RisoTheme(paging = RisoPaging(volumeKeys = true)) {
                 Box(modifier = Modifier.onKeyEvent { passed += it.key; false }) {
                     Rows(heights = listOf(60, 60), modifier = LIST, keys = isHandlingKeys)
                 }

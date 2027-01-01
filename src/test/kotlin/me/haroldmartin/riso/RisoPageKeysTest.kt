@@ -1,6 +1,7 @@
 package me.haroldmartin.riso
 
 import android.view.KeyEvent
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,11 +12,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +45,20 @@ class RisoPageKeysTest {
     private val state = RisoPagedListState()
     private var taps = 0
     private var isEnabled by mutableStateOf(true)
+
+    @Test
+    fun afterTouchDedicatedKeysWorkWithoutRegistrationAndVolumePassesThrough() {
+        composeRule.setContent { RisoTheme { Rows(state = state) } }
+        composeRule.onNodeWithText("Row 1").performClick()
+        composeRule.onNode(isFocused()).assertDoesNotExist()
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        assertFirstItem(4)
+        assertFalse(press(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertFirstItem(4)
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_UP))
+        assertFirstItem(0)
+        assertFalse(press(KeyEvent.KEYCODE_PAGE_UP))
+    }
 
     @Test
     fun pageAndVolumeKeysTurnPagesWithoutFocus() {
@@ -196,9 +218,128 @@ class RisoPageKeysTest {
         assertFirstItem(4)
     }
 
-    private fun showList() {
+    @Test
+    @Config(sdk = [26])
+    fun automaticPagingOnApi26HonorsNestedThemeAndVolumeChanges() {
+        var settings by mutableStateOf(RisoPaging(keys = false, volumeKeys = true))
+        composeRule.setContent {
+            RisoTheme(paging = settings) { RisoTheme { Rows(state) } }
+        }
+        assertFalse(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        assertFalse(press(KeyEvent.KEYCODE_VOLUME_DOWN))
+        composeRule.runOnIdle { settings = settings.copy(keys = true) }
+        composeRule.waitForIdle()
+        assertTrue(press(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertFirstItem(4)
+        composeRule.runOnIdle { settings = RisoPaging() }
+        composeRule.waitForIdle()
+        assertFalse(press(KeyEvent.KEYCODE_VOLUME_DOWN))
+    }
+
+    @Test
+    fun twoPanesFollowTheActivePaneAndIndependentFallbackWithoutLeakingAtEdges() {
+        val detail = RisoPagedListState()
+        var fallback by mutableStateOf(RisoPane.Secondary)
+        var mode by mutableStateOf(RisoLayoutMode.TwoPane)
         composeRule.setContent {
             RisoTheme {
+                RisoScaffold(
+                    primaryPane = { Rows(state) },
+                    secondaryPane = { Rows(detail) },
+                    activePane = RisoPane.Secondary,
+                    pageKeyPane = fallback,
+                    layoutMode = mode,
+                    scrollPanes = false,
+                    topBar = { Text(LocalRisoPaneArrangement.current.name) },
+                )
+            }
+        }
+        composeRule.onNodeWithText("SideBySide").assertExists()
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle {
+            assertEquals(4, detail.position?.firstIndex)
+            assertEquals(0, state.position?.firstIndex)
+            fallback = RisoPane.Primary
+        }
+        composeRule.waitForIdle()
+        assertFalse(press(KeyEvent.KEYCODE_PAGE_UP))
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle {
+            assertEquals(4, detail.position?.firstIndex)
+            assertEquals(4, state.position?.firstIndex)
+            mode = RisoLayoutMode.SinglePane
+        }
+        composeRule.onNodeWithText("Single").assertExists()
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle { assertEquals(8, detail.position?.firstIndex) }
+    }
+
+    @Test
+    fun keyboardFocusWinsOverActivePaneIncludingAtAnEdge() {
+        val detail = RisoPagedListState()
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme(paging = RisoPaging(volumeKeys = true)) {
+                RisoScaffold(
+                    primaryPane = { Rows(state) },
+                    secondaryPane = { Rows(detail, prefix = "Reader ") },
+                    activePane = RisoPane.Secondary,
+                    layoutMode = RisoLayoutMode.TwoPane,
+                    scrollPanes = false,
+                )
+            }
+        }
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithText("Row 0").requestFocus()
+        assertFalse(press(KeyEvent.KEYCODE_VOLUME_UP))
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle {
+            assertEquals(4, detail.position?.firstIndex)
+            assertEquals(4, state.position?.firstIndex)
+        }
+    }
+
+    @Test
+    fun modalKeysNeverReachAnExplicitActivityHandlerEvenAtTheLastPage() {
+        val detail = RisoPagedListState()
+        lateinit var window: Window
+        var showing by mutableStateOf(true)
+        composeRule.setContent {
+            RisoTheme {
+                RisoPageKeys(state)
+                Rows(state)
+                if (showing) {
+                    RisoDialog(onDismissRequest = { showing = false }) {
+                        window = (LocalView.current.parent as DialogWindowProvider).window
+                        Rows(detail, prefix = "Reader ")
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithText("Reader Row 1").performClick()
+        repeat(5) {
+            composeRule.runOnUiThread {
+                window.sendKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PAGE_DOWN))
+                window.sendKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_PAGE_DOWN))
+            }
+            composeRule.waitForIdle()
+        }
+        composeRule.runOnIdle {
+            assertFalse(detail.hasNext)
+            assertTrue(detail.hasPrevious)
+            assertEquals(0, state.position?.firstIndex)
+            showing = false
+        }
+        composeRule.onNodeWithText("Row 1").assertIsDisplayed()
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        assertFirstItem(4)
+    }
+
+    private fun showList() {
+        composeRule.setContent {
+            RisoTheme(paging = RisoPaging(volumeKeys = true)) {
                 RisoPageKeys(pager = state, enabled = isEnabled)
                 Rows(state = state)
             }
@@ -207,11 +348,11 @@ class RisoPageKeysTest {
     }
 
     @Composable
-    private fun Rows(state: RisoPagedListState) {
+    private fun Rows(state: RisoPagedListState, prefix: String = "") {
         Column(modifier = Modifier.height(200.dp)) {
             RisoPagedColumn(items = ITEMS, itemKey = { it }, state = state, pageButtons = false) { item ->
                 Text(
-                    text = item,
+                    text = prefix + item,
                     modifier = Modifier.fillMaxWidth().height(50.dp).risoClickable(onClick = { taps++ }),
                 )
             }

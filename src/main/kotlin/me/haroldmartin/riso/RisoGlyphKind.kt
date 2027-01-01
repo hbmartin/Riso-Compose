@@ -58,4 +58,22 @@ public enum class RisoGlyphKind {
 
     /** A stroked arrow going around clockwise, for Refresh. */
     Refresh,
+
+    /** A right-pointing playback triangle in either layout direction. */
+    Play,
+
+    /** Two pause bars. */
+    Pause,
+
+    /** A solid stop square. */
+    Stop,
+
+    /** Three connected points for sharing. */
+    Share,
+
+    /** A dial with two hands. */
+    Clock,
+
+    /** A globe with a meridian and equator. */
+    Globe,
 }

@@ -2,6 +2,7 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -18,7 +19,7 @@ internal fun requirePaneSizes(primaryPaneFraction: Float, maxContentWidth: Dp) {
 }
 
 /**
- * Lays the panes out in [arrangement]. With [PaneArrangement.Single] only the active pane is composed.
+ * Lays the panes out in [arrangement]. With [RisoPaneArrangement.Single] only the active pane is composed.
  *
  * Each pane has one place in the tree, and only the measure policy depends on the arrangement, so a pane keeps its
  * state and focus when the arrangement changes. Don't move the panes with movable content instead: Compose crashes when
@@ -34,6 +35,7 @@ internal fun PaneLayout(
     primaryPane: @Composable () -> Unit,
     secondaryPane: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    pageKeyPane: RisoPane = activePane,
 ) {
     val paneStates = rememberSaveableStateHolder()
     if (secondaryPane == null) {
@@ -41,6 +43,8 @@ internal fun PaneLayout(
         SideEffect { paneStates.removeState(RisoPane.Secondary.name) }
     }
     val hasBothPanes = secondaryPane != null && arrangement != PaneArrangement.Single
+    val isTarget = LocalPageTarget.current
+    val targetPane = pageKeyPane.takeIf { hasBothPanes }
     val gap = RisoTheme.layout.paneGap
     val measurePolicy = remember(hasBothPanes, arrangement, primaryPaneFraction, gap, maxWidth) {
         PaneMeasurePolicy(
@@ -53,10 +57,20 @@ internal fun PaneLayout(
     Layout(
         content = {
             if (hasBothPanes || secondaryPane == null || activePane == RisoPane.Primary) {
-                Box { paneStates.SaveableStateProvider(key = RisoPane.Primary.name, content = primaryPane) }
+                CompositionLocalProvider(
+                    LocalResolvedArrangement provides arrangement,
+                    LocalPageTarget provides (isTarget && targetPane != RisoPane.Secondary),
+                ) {
+                    Box { paneStates.SaveableStateProvider(key = RisoPane.Primary.name, content = primaryPane) }
+                }
             }
             if (secondaryPane != null && (hasBothPanes || activePane == RisoPane.Secondary)) {
-                Box { paneStates.SaveableStateProvider(key = RisoPane.Secondary.name, content = secondaryPane) }
+                CompositionLocalProvider(
+                    LocalResolvedArrangement provides arrangement,
+                    LocalPageTarget provides (isTarget && targetPane != RisoPane.Primary),
+                ) {
+                    Box { paneStates.SaveableStateProvider(key = RisoPane.Secondary.name, content = secondaryPane) }
+                }
             }
         },
         modifier = modifier,

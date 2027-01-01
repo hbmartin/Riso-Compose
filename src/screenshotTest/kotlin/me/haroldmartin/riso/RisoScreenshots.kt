@@ -44,10 +44,10 @@ private val SEARCH_PICKER_HEIGHT = 340.sp
 @Preview(name = "rtl", showBackground = true, widthDp = 400, locale = "ar")
 @Preview(name = "ltr-large", showBackground = true, widthDp = 400, fontScale = 2f)
 @Preview(name = "rtl-large", showBackground = true, widthDp = 400, locale = "ar", fontScale = 2f)
-private annotation class RisoPreviews
+internal annotation class RisoPreviews
 
 @Composable
-private fun Gallery(content: @Composable () -> Unit) {
+internal fun Gallery(content: @Composable () -> Unit) {
     RisoTheme {
         Column(
             modifier = Modifier.padding(RisoTheme.spacing.medium),
@@ -762,4 +762,74 @@ private fun SearchAndConfirmationDark() = RisoTheme(colors = RisoThemeDefaults.d
             )
         }
     }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Navigation() = Gallery {
+    val tabs = listOf(
+        RisoTab("Home", icon = { RisoGlyph(RisoGlyphKind.Clock) }),
+        RisoTab("Reading", icon = { RisoGlyph(RisoGlyphKind.Globe) }),
+        RisoTab("Timer", icon = { RisoGlyph(RisoGlyphKind.Play) }),
+    )
+    RisoTabBar(tabs = tabs, selectedIndex = 0, onSelect = {})
+    RisoTabBar(tabs = tabs, selectedIndex = 1, onSelect = {}, modifier = Modifier.width(210.dp))
+    RisoTabBar(tabs = tabs, selectedIndex = 2, onSelect = {}, modifier = Modifier.width(150.dp))
+    RisoTheme(colors = RisoThemeDefaults.darkColors) {
+        RisoTabBar(tabs = tabs, selectedIndex = 1, onSelect = {})
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun RoundToggles() = Gallery {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        DayOfWeek.entries.forEach { day ->
+            RisoRoundToggleButton(
+                checked = day == DayOfWeek.MONDAY || day == DayOfWeek.WEDNESDAY,
+                onCheckedChange = {},
+                contentDescription = day.name,
+                enabled = day != DayOfWeek.SUNDAY,
+            ) { Text(day.name.take(1)) }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        RisoRoundToggleButton(true, {}, "Play") { RisoGlyph(RisoGlyphKind.Play) }
+        RisoRoundToggleButton(false, {}, "Pause") { RisoGlyph(RisoGlyphKind.Pause) }
+        RisoRoundToggleButton(false, {}, "Stop", enabled = false) { RisoGlyph(RisoGlyphKind.Stop) }
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun TimedActions() = Gallery {
+    Text(
+        text = "12:34",
+        autoSize = RisoTextAutoSize(minFontSize = 12.sp, maxFontSize = 96.sp),
+        maxLines = 1,
+        style = RisoTheme.typography.heading.copy(lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified),
+    )
+    RisoButton(onClick = {}) { RisoIconLabel(label = "Share") { RisoGlyph(RisoGlyphKind.Share) } }
+    RisoHoldButton(label = "Hold to stop", onClick = {})
+    Column(modifier = Modifier.width(160.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HoldProgress(2, 4)
+        HoldProgress(4, 4)
+    }
+}
+
+@PreviewTest
+@RisoPreviews
+@Composable
+private fun Quantities() = Gallery {
+    RisoNumberEntry(
+        value = "-12.5",
+        onValueChange = {},
+        submitLabel = "Apply",
+        onSubmit = {},
+        allowDecimals = true,
+        allowNegative = true,
+    ) { "$it%" }
 }

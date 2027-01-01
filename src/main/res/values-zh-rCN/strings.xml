@@ -34,4 +34,6 @@
     <string name="riso_remove_named">移除%1$s</string>
     <string name="riso_add_named">添加%1$s</string>
     <string name="riso_no_matches">没有匹配项</string>
+    <string name="riso_erase_digit">删除末位数字</string>
+    <string name="riso_change_sign">切换正负号</string>
 </resources>

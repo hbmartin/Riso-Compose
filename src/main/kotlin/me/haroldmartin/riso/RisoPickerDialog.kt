@@ -72,7 +72,6 @@ import androidx.compose.ui.unit.max
  * than 0 and less than 1, or [maxContentWidth] isn't more than zero.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoPickerDialog(
     onDismissRequest: () -> Unit,
     title: String,
@@ -83,7 +82,7 @@ public fun RisoPickerDialog(
     secondaryPane: (@Composable () -> Unit)? = null,
     dismiss: RisoPickerAction? = null,
     confirm: RisoPickerAction? = null,
-    paging: RisoPaging = RisoPaging(),
+    paging: RisoPaging = RisoTheme.paging,
     auxiliary: RisoPickerAction? = null,
     minimumPaneHeight: Dp = 0.dp,
     primaryPaneFraction: Float = EQUAL_PANES,

@@ -12,7 +12,6 @@ import androidx.compose.ui.text.style.TextAlign
 
 // What a screen or pane shows in place of its content, centered in the space the content would have taken.
 @Composable
-@Suppress("LongParameterList")
 internal fun StateMessage(
     message: String,
     supporting: String?,

@@ -134,14 +134,13 @@ public fun RisoPaletteColor.displayName(): String = stringResource(labelResource
  * @param paging How the grid moves by pages when it is taller than its bounded height.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoColorChooser(
     selection: RisoColorChoice?,
     onSelectionChange: (RisoColorChoice) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     showRandom: Boolean = true,
-    paging: RisoPaging = RisoPaging(),
+    paging: RisoPaging = RisoTheme.paging,
 ) {
     FlowRow(
         modifier = modifier

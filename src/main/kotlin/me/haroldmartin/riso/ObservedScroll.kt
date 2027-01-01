@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
@@ -40,8 +39,6 @@ internal fun rememberObservedScroll(
     }
 }
 
-// The scroll itself. Its key handler is shared with the page buttons, so it doesn't forget the keys it's holding when
-// focus leaves the scroll: apply forgetKeysWithoutFocus to whatever contains both.
 @Composable
 internal fun Modifier.observedVerticalScroll(
     observed: ObservedScroll,
@@ -60,9 +57,6 @@ internal fun Modifier.observedVerticalScroll(
         .nestedScroll(gesture.listScrolls)
 }
 
-internal fun Modifier.forgetKeysWithoutFocus(observed: ObservedScroll): Modifier =
-    onFocusChanged { if (!it.hasFocus) observed.keyHandler.clearMovingKeys() }
-
 // An observed scroll with its page buttons below it, at the end.
 @Composable
 internal fun PagedScrollLayout(
@@ -77,7 +71,7 @@ internal fun PagedScrollLayout(
     val isOverflowing by remember(scroll) { derivedStateOf { scroll.maxValue > 0 } }
     PagedLayout(
         isOverflowing = remember(scroll) { { isOverflowing } },
-        modifier = modifier.forgetKeysWithoutFocus(observed),
+        modifier = modifier,
         buttons = if (pageButtons) {
             {
                 PageButtons(

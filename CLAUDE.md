@@ -71,8 +71,8 @@ showcase app. Use the terms in `GLOSSARY.md`.
 - Inside an extension function or a function with a receiver, a class property loses to a member of the receiver with
   the same name, without a warning: `length` in `TextFieldBuffer.transformInput()`, or `locale` in an extension of
   `DateTimeFormatter`. Name the property something else.
-- `docs/components.md` shows the reference screenshots. Add new components to it, to `Demo.kt` in the showcase and to
-  the README's list. CI fails when an image it links to is gone.
+- Add new components to `tools/components.md.in`, to `Demo.kt` in the showcase and to the README's list.
+  Run `./gradlew generateComponentDocs` to refresh the gallery and API index. CI checks both and the linked images.
 - Every public symbol has KDoc (detekt's `UndocumentedPublic*` rules are on). Document every parameter, and every
   primary constructor property with `@property`.
 - Theme tokens are data classes, so adding a field is a breaking change: note it in the release, and give it a default.
@@ -81,11 +81,9 @@ showcase app. Use the terms in `GLOSSARY.md`.
   the same behavior from the public `Modifier.risoVerticalScroll`, which only delegates to it. A scaffold pane,
   `RisoPagedScroll` and that modifier with a `RisoPageState` all go through `ObservedScroll.kt`, so a page is the same
   step in each. The page state is published after the first frame, so a screenshot preview that needs it sets it.
-- Whatever turns pages on Page Up, Page Down and the volume keys can be told not to, by `keys` or `RisoPaging.keys`, so
-  an app can offer that as a setting. `RisoConfirmationDialog` can't: it has no page buttons, so without the keys a
-  keyboard couldn't reach the end of a long message. A component that puts a list in a `RisoPickerDialog` passes the
-  setting to the dialog's `paging` too, because its body takes the keys the list leaves alone. A Page Up or Page Down
-  that nothing takes moves focus, as Compose does for the arrow keys, so a test that focus stays presses a volume key.
+- Page keys work after touch. Focus takes priority, then explicit `RisoPageKeys` registrations or the automatic target
+  in the same window. Inherit `RisoTheme.paging` and pass overrides down to both a dialog and its list. Volume paging
+  requires both `keys` and `volumeKeys`. With hardware paging off, arrows scroll a confirmation and Tab reaches actions.
 - Public state belongs to callers. Components take a value and a change callback; only presentational UI state
   (`RisoExpandableSection`, `RisoSelectField`, and `RisoDatePicker`'s convenience overloads) keeps its own state.
   `RisoTextField`'s `String` overload keeps a `TextFieldState` only to leave the keyboard's composing text alone, and

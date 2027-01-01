@@ -57,7 +57,6 @@ import java.time.temporal.WeekFields
  * @param dayContent Draws one day. It gets exactly the width of a column, and the least height a week has to share.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoMonthGrid(
     month: YearMonth,
     modifier: Modifier = Modifier,

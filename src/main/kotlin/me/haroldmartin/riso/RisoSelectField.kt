@@ -50,9 +50,8 @@ private const val DIALOG_ROWS = 3
  * @param placeholder The text shown in italics while no option is selected.
  * @param isError Whether the choice is invalid. The outline becomes strong and an error glyph appears.
  * @param supportingText The text below the field. In the error state, explain here how to fix the choice.
- * @param keys Whether Page Up and Page Down, and the volume keys, turn the dialog's pages. A volume key that can't turn
- * the page still changes the volume. When false, the volume keys always do, and Page Up and Page Down move focus as the
- * up and down arrow keys do, which is Compose's default.
+ * @param keys Whether dedicated page keys turn pages. Volume paging also requires [RisoPaging.volumeKeys].
+ * This overrides only [RisoPaging.keys] in the theme.
  * @param optionLabel Returns the text shown for an option.
  */
 @Composable
@@ -69,7 +68,7 @@ public fun <T> RisoSelectField(
     placeholder: String? = null,
     isError: Boolean = false,
     supportingText: String? = null,
-    keys: Boolean = true,
+    keys: Boolean = RisoTheme.paging.keys,
     optionLabel: @Composable (T) -> String,
 ) {
     // Null means nothing is chosen, even when the options can be null.
@@ -124,13 +123,11 @@ public fun <T> RisoSelectField(
  * @param placeholder The text shown in italics while no option is selected.
  * @param isError Whether the choice is invalid. The outline becomes strong and an error glyph appears.
  * @param supportingText The text below the field. In the error state, explain here how to fix the choice.
- * @param keys Whether Page Up and Page Down, and the volume keys, turn the dialog's pages. A volume key that can't turn
- * the page still changes the volume. When false, the volume keys always do, and Page Up and Page Down move focus as the
- * up and down arrow keys do, which is Compose's default.
+ * @param keys Whether dedicated page keys turn pages. Volume paging also requires [RisoPaging.volumeKeys].
+ * This overrides only [RisoPaging.keys] in the theme.
  * @param optionLabel Returns the text shown for an option.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun <T> RisoSelectField(
     options: List<T>,
     selected: T?,
@@ -141,7 +138,7 @@ public fun <T> RisoSelectField(
     placeholder: String? = null,
     isError: Boolean = false,
     supportingText: String? = null,
-    keys: Boolean = true,
+    keys: Boolean = RisoTheme.paging.keys,
     optionLabel: @Composable (T) -> String,
 ) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
@@ -230,8 +227,6 @@ private fun SelectDialog(
         title = title,
         primaryPane = {
             val list = rememberRisoPagedListState(initialIndex = selectedIndex.coerceAtLeast(minimumValue = 0))
-            // The caller has no way to add this inside the dialog's own window.
-            RisoPageKeys(pager = list, enabled = keys)
             RisoPagedColumn(
                 items = indices,
                 itemKey = { index -> index },
@@ -246,7 +241,7 @@ private fun SelectDialog(
         },
         dismiss = RisoPickerAction(label = stringResource(AndroidR.string.cancel), onClick = onDismiss),
         // The dialog's body pages too when it's taller than the window, and gets the keys the list leaves alone.
-        paging = RisoPaging(keys = keys),
+        paging = RisoTheme.paging.copy(keys = keys),
         minimumPaneHeight = RisoTheme.layout.minimumTouchTarget * DIALOG_ROWS,
     )
 }

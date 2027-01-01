@@ -232,7 +232,6 @@ private fun Chips(content: @Composable () -> Unit) {
 // description and then its text, so the text is kept from them, or they would say the name twice. A long text wraps
 // and leaves the glyph its room, and the padding above and below it keeps the focus ring off its first and last line.
 @Composable
-@Suppress("LongParameterList")
 private fun Chip(
     text: String,
     description: String,

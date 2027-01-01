@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.max
 // and up to both ring depths of the gap between the mark and itself; everywhere else rows keep both, so
 // start-marked labels line up.
 @Composable
-@Suppress("LongParameterList")
 internal fun ControlRow(
     role: Role,
     onClick: () -> Unit,

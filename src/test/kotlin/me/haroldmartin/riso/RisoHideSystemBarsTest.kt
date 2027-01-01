@@ -1,19 +1,24 @@
 package me.haroldmartin.riso
 
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.View
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,7 +31,7 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 class RisoHideSystemBarsTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun hidesInsideDialogAndDisposesCleanly() {
@@ -48,15 +53,77 @@ class RisoHideSystemBarsTest {
     }
 
     @Test
-    fun outsideDialogDoesNothing() {
+    fun activityWindowRespondsToThePaletteAndRestoresBarsAfterDisposal() {
+        val visible = mutableStateOf(true)
+        val ink = mutableStateOf(false)
+        val window = composeRule.activity.window
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        val previous = bars.isAppearanceLightStatusBars
         composeRule.setContent {
-            RisoTheme {
-                RisoHideSystemBars()
+            RisoTheme(colors = if (ink.value) RisoThemeDefaults.darkColors else RisoThemeDefaults.colors) {
+                if (visible.value) {
+                    RisoHideSystemBars()
+                    RisoWindowColors()
+                }
                 Text("Screen")
             }
         }
+        composeRule.runOnIdle {
+            assertBarsHidden(window)
+            assertTrue(bars.isAppearanceLightStatusBars)
+            assertTrue(bars.isAppearanceLightNavigationBars)
+            ink.value = true
+        }
+        composeRule.runOnIdle {
+            assertFalse(bars.isAppearanceLightStatusBars)
+            assertFalse(bars.isAppearanceLightNavigationBars)
+            visible.value = false
+        }
+        composeRule.runOnIdle {
+            assertEquals(previous, bars.isAppearanceLightStatusBars)
+            assertBarsRestored(window)
+        }
+    }
 
-        composeRule.onNodeWithText("Screen").assertIsDisplayed()
+    @Test
+    fun aDialogOwnsItsOwnPaletteAndVisibilityWithoutChangingTheActivity() {
+        val activity = composeRule.activity.window
+        val previous = activity.decorView.background
+        val custom = Color(0xFF242424)
+        val show = mutableStateOf(false)
+        val applyColors = mutableStateOf(false)
+        lateinit var modal: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoHideSystemBars()
+                if (applyColors.value) RisoWindowColors()
+                if (show.value) {
+                    Dialog(onDismissRequest = {}) {
+                        modal = (LocalView.current.parent as DialogWindowProvider).window
+                        RisoTheme(colors = RisoColors(background = custom)) {
+                            RisoWindowColors()
+                            Text("Dialog")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            assertTrue(previous === activity.decorView.background)
+            show.value = true
+            applyColors.value = true
+        }
+        composeRule.runOnIdle {
+            assertBarsHidden(activity)
+            assertBarsRestored(modal)
+            assertEquals(custom.toArgb(), (modal.decorView.background as ColorDrawable).color)
+            assertEquals(Color.White.toArgb(), (activity.decorView.background as ColorDrawable).color)
+            show.value = false
+        }
+        composeRule.runOnIdle {
+            assertBarsHidden(activity)
+            assertEquals(Color.White.toArgb(), (activity.decorView.background as ColorDrawable).color)
+        }
     }
 
     @Test

@@ -11,19 +11,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
@@ -40,8 +45,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 /**
  * A two-action confirmation dialog built on [RisoDialog] for verifying a single consequence before acting.
@@ -65,9 +68,9 @@ import kotlinx.coroutines.launch
  * @param dismissLabel The localized label for the cancellation button that invokes [onDismissRequest].
  * @param onDismissRequest Called on dismiss button activation, Back, Escape, or a tap outside the dialog surface.
  * @param modifier Applied to the dialog surface inside the window limits.
+ * @param paging How the message or the whole dialog scrolls when it overflows.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoConfirmationDialog(
     title: String,
     message: String,
@@ -75,6 +78,7 @@ public fun RisoConfirmationDialog(
     dismissLabel: String,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    paging: RisoPaging = RisoTheme.paging,
 ) {
     val isParentKeyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     RisoDialog(
@@ -82,19 +86,21 @@ public fun RisoConfirmationDialog(
         modifier = modifier,
         height = RisoDialogHeight.FitContent,
     ) {
-        ConfirmationDialogContent(
-            title = title,
-            message = message,
-            confirm = confirm,
-            dismissLabel = dismissLabel,
-            onDismissRequest = onDismissRequest,
-            isParentKeyboardMode = isParentKeyboardMode,
-        )
+        CompositionLocalProvider(LocalRisoPaging provides paging) {
+            ConfirmationDialogContent(
+                title = title,
+                message = message,
+                confirm = confirm,
+                dismissLabel = dismissLabel,
+                onDismissRequest = onDismissRequest,
+                isParentKeyboardMode = isParentKeyboardMode,
+            )
+        }
     }
 }
 
 @Composable
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 internal fun ConfirmationDialogContent(
     title: String,
     message: String,
@@ -109,22 +115,9 @@ internal fun ConfirmationDialogContent(
     val dialogScroll = rememberScrollState()
     val messageScroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val overlapPx = RisoPaging().overlapPx()
-    val currentOverlapPx by rememberUpdatedState(overlapPx)
     val viewportCap = remember { ViewportHeightCap() }
     val messageKeys = remember(key1 = messageScroll, key2 = scope) {
         PageKeyHandler(state = messageScroll, scope = scope)
-    }
-    if (isWindowBehaviorEnabled) {
-        val pager = remember(key1 = messageScroll, key2 = dialogScroll, key3 = scope) {
-            ConfirmationPager(
-                messageState = messageScroll,
-                dialogState = dialogScroll,
-                overlapPx = { currentOverlapPx },
-                scope = scope,
-            )
-        }
-        RisoPageKeys(pager = pager)
     }
     val measurePolicy = remember(key1 = spacing.medium, key2 = spacing.small, key3 = minimumMessageHeight) {
         ConfirmationContentMeasurePolicy(
@@ -137,7 +130,14 @@ internal fun ConfirmationDialogContent(
     Layout(
         contents = listOf(
             { Text(text = title, modifier = Modifier.semantics { heading() }, style = RisoTheme.typography.title) },
-            { ConfirmationMessage(message = message, scrollState = messageScroll, keyHandler = messageKeys) },
+            {
+                ConfirmationMessage(
+                    message = message,
+                    scrollState = messageScroll,
+                    dialogScroll = dialogScroll,
+                    keyHandler = messageKeys,
+                )
+            },
             {
                 ConfirmationActions(
                     dismissLabel = dismissLabel,
@@ -160,14 +160,37 @@ internal fun ConfirmationDialogContent(
                 val placeable = measurable.measure(constraints)
                 layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
             }
-            .pagedVerticalScroll(state = dialogScroll, paging = RisoPaging()),
+            .keyboardScroll(dialogScroll)
+            .pagedVerticalScroll(state = dialogScroll, paging = RisoTheme.paging),
         measurePolicy = measurePolicy,
     )
 }
 
+// With hardware paging disabled an OnRelease scroll has no built-in keyboard movement. Arrow keys
+// scroll the focused region by a line, then resume focus traversal at its edge. Tab always moves focus.
 @Composable
-private fun ConfirmationMessage(message: String, scrollState: ScrollState, keyHandler: PageKeyHandler) {
+private fun Modifier.keyboardScroll(scroll: ScrollState): Modifier {
+    if (RisoTheme.paging.keys) return this
+    val line = bodyLineHeightPx().coerceAtLeast(1)
+    return onPreviewKeyEvent { event ->
+        val delta = when (event.key) {
+            Key.DirectionDown -> line
+            Key.DirectionUp -> -line
+            else -> 0
+        }
+        event.type == KeyEventType.KeyDown && delta != 0 && scroll.dispatchRawDelta(delta.toFloat()) != 0f
+    }
+}
+
+@Composable
+private fun ConfirmationMessage(
+    message: String,
+    scrollState: ScrollState,
+    dialogScroll: ScrollState,
+    keyHandler: PageKeyHandler,
+) {
     val ringDepth = RisoTheme.borders.ringDepth()
+    val isWholeDialogScrollableByKeyboard = !RisoTheme.paging.keys && dialogScroll.maxValue > 0
     // The scroll has a focus target of its own, so a ring around it can't see the message's.
     var isFocused by remember { mutableStateOf(false) }
     Box(
@@ -176,9 +199,10 @@ private fun ConfirmationMessage(message: String, scrollState: ScrollState, keyHa
             .extendBy(ringDepth)
             .risoFocusRing(outline = null) { isFocused }
             .padding(ringDepth)
-            .pagedVerticalScroll(state = scrollState, paging = RisoPaging(), keyHandler = keyHandler)
+            .keyboardScroll(scrollState)
+            .pagedVerticalScroll(state = scrollState, paging = RisoTheme.paging, keyHandler = keyHandler)
             .onFocusChanged { isFocused = it.isFocused }
-            .focusable(enabled = scrollState.maxValue > 0),
+            .focusable(enabled = scrollState.maxValue > 0 || isWholeDialogScrollableByKeyboard),
     ) {
         Text(text = message, style = RisoTheme.typography.body)
     }
@@ -246,7 +270,7 @@ private fun ConfirmationActions(
             dismissFocus.requestFocus()
         }
     }
-    val pageKeyModifier = Modifier.pageKeys(state = messageScroll, paging = RisoPaging(), handler = messageKeys)
+    val pageKeyModifier = Modifier.pageKeys(state = messageScroll, paging = RisoTheme.paging, handler = messageKeys)
     RisoButton(
         onClick = onDismissRequest,
         modifier = Modifier.focusRequester(dismissFocus).then(pageKeyModifier),
@@ -259,41 +283,6 @@ private fun ConfirmationActions(
         emphasis = RisoButtonEmphasis.Strong,
     ) { Text(text = confirm.label) }
 }
-
-private class ConfirmationPager(
-    private val messageState: ScrollState,
-    private val dialogState: ScrollState,
-    private val overlapPx: () -> Int,
-    private val scope: CoroutineScope,
-) : RisoPager {
-    override val hasPrevious: Boolean
-        get() = messageState.canScrollBackward || dialogState.canScrollBackward
-
-    override val hasNext: Boolean
-        get() = messageState.canScrollForward || dialogState.canScrollForward
-
-    override fun previousPage() {
-        turn(isForward = false)
-    }
-
-    override fun nextPage() {
-        turn(isForward = true)
-    }
-
-    private fun turn(isForward: Boolean) {
-        val target = when {
-            messageState.canScrollDirection(isForward) -> messageState
-            dialogState.canScrollDirection(isForward) -> dialogState
-            else -> return
-        }
-        scope.launch {
-            target.scrollTo(target.pageTarget(overlap = overlapPx(), snap = true, isForward = isForward))
-        }
-    }
-}
-
-private fun ScrollState.canScrollDirection(isForward: Boolean): Boolean =
-    if (isForward) canScrollForward else canScrollBackward
 
 private class ViewportHeightCap {
     @Suppress("AvoidVarsExceptWithDelegate")

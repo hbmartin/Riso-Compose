@@ -17,6 +17,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -64,6 +66,13 @@ class ShowcaseTest {
         val expectedContent = mapOf(
             Demo.Todos to "You're offline",
             Demo.Collection to "Search articles",
+            Demo.Tabs to "Morning reminder",
+            Demo.IconLabel to "Play",
+            Demo.RoundToggle to "Repeat on these days",
+            Demo.HoldButton to "Completed holds",
+            Demo.NumberEntry to "Enter a percentage",
+            Demo.AutoSize to "Fit to width",
+            Demo.WindowColors to "Window colors follow the palette",
             Demo.Button to "Choose an action",
             Demo.IconButton to "Unmarked",
             Demo.FloatingActionButton to "Notes added: 0",
@@ -125,6 +134,7 @@ class ShowcaseTest {
         Demo.entries.forEach { demo ->
             composeRule.onNodeWithText(demo.title).performScrollTo().performClick()
             val title = when (demo) {
+                Demo.Tabs -> "Home"
                 Demo.Todos -> "Todos"
                 Demo.Collection -> "Articles"
                 else -> demo.title
@@ -145,6 +155,35 @@ class ShowcaseTest {
                 composeRule.onNodeWithText("Back to components").performClick()
             }
         }
+    }
+
+    @Test
+    fun sharedBarsPreserveSettingsAndEditorStateAndKeepUndoAboveTabs() {
+        fun tab(name: String) = composeRule.onNodeWithContentDescription(name)
+        fun back() = composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.onNodeWithText("Example: Tabs").performScrollTo().performClick()
+        tab("Home").assertIsSelected()
+        composeRule.onNodeWithText("Remove").performClick()
+        val undo = composeRule.onNodeWithText("Undo").assertIsDisplayed()
+        assertTrue(undo.fetchSemanticsNode().boundsInRoot.bottom <= tab("Home").fetchSemanticsNode().boundsInRoot.top)
+        undo.performClick()
+        composeRule.onNodeWithText("Morning reminder").assertIsDisplayed()
+
+        tab("Settings").performClick().assertIsSelected()
+        composeRule.onNodeWithText("Turn pages with volume keys").performClick().assertIsOn()
+        composeRule.onNodeWithText("Settings loaded").performClick()
+        composeRule.onNodeWithText("Turn pages with volume keys").assertIsNotEnabled()
+        tab("Notes").performClick().assertIsSelected()
+        composeRule.onNodeWithText("Note 1").performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Edited")
+        tab("Settings").performClick()
+        composeRule.onNodeWithText("Turn pages with volume keys").assertIsOn().assertIsNotEnabled()
+        tab("Notes").performClick()
+        composeRule.onNodeWithText("Edited", substring = true).assertExists()
+        back()
+        composeRule.onNodeWithText("Note 2").assertIsDisplayed()
+        back()
+        tab("Home").assertIsSelected()
     }
 
     @Test

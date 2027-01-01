@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
  *
  * @param modifier The modifier applied to the region, page buttons included.
  * @param state Observes the page the region is on and turns pages, for a page indicator or your own controls. Pass it
- * to [RisoPageKeys] to turn pages with the device's page buttons. Use a separate one for each region.
+ * to [RisoPageKeys] for custom routing. Use a separate one for each region.
  * @param paging How the region moves by pages. Passing [RisoPaging.Disabled] disables paging keys and snapping, while
  * [pageButtons] stays controlled separately (by default the buttons still appear, and each moves one page without
  * snapping).
@@ -33,11 +33,10 @@ import androidx.compose.ui.Modifier
  * @param content The content, in a column as wide as the region.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoPagedScroll(
     modifier: Modifier = Modifier,
     state: RisoPageState = rememberRisoPageState(),
-    paging: RisoPaging = RisoPaging(),
+    paging: RisoPaging = RisoTheme.paging,
     pageButtons: Boolean = true,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     onPageTurn: (RisoPageInfo) -> Unit = {},

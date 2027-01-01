@@ -55,7 +55,6 @@ import java.time.LocalDate
  * @param content What the day holds, below its number in a column, or `null` for a cell of the number alone.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoDayCell(
     date: LocalDate,
     modifier: Modifier = Modifier,

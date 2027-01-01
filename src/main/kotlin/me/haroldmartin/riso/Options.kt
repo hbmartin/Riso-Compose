@@ -146,7 +146,6 @@ private fun ToggleForm(
  * @param optionLabel Returns the text shown for an option.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun <T> RisoOptionGroup(
     options: List<T>,
     selected: T,
@@ -154,7 +153,7 @@ public fun <T> RisoOptionGroup(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     label: String? = null,
-    paging: RisoPaging = RisoPaging(),
+    paging: RisoPaging = RisoTheme.paging,
     optionLabel: @Composable (T) -> String,
 ) {
     val selectedIndex = options.indexOf(selected)
@@ -185,7 +184,6 @@ public fun <T> RisoOptionGroup(
  * @param paging How the options move by pages when they are taller than the group's bounded height.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun <T> RisoOptionGroup(
     options: List<Pair<String, T>>,
     selected: T,
@@ -193,7 +191,7 @@ public fun <T> RisoOptionGroup(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     label: String? = null,
-    paging: RisoPaging = RisoPaging(),
+    paging: RisoPaging = RisoTheme.paging,
 ) {
     val selectedIndex = options.indexOfFirst { (_, value) -> value == selected }
     OptionGroupLayout(label = label, enabled = enabled, paging = paging, modifier = modifier) {

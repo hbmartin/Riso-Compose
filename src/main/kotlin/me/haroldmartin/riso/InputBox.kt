@@ -150,7 +150,6 @@ private fun Modifier.inputBoxFrame(
 // than the lines after it. Each is the taller of the lines with and without an empty last line, which Compose trims
 // differently. Multi-line heights are only measured when a multi-line field shows a glyph.
 @Composable
-@Suppress("LongParameterList")
 private fun percentageSideClearance(
     style: TextStyle,
     glyphSize: Dp,

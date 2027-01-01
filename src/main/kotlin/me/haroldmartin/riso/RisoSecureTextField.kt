@@ -40,7 +40,6 @@ private val SECRET_KEYBOARD = KeyboardOptions(autoCorrectEnabled = false, keyboa
  * @param inputTransformation Filters or changes what the user types before it reaches [state], or `null` for none.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoSecureTextField(
     state: TextFieldState,
     modifier: Modifier = Modifier,

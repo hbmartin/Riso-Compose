@@ -2,6 +2,10 @@
 
 Riso is a Jetpack Compose design system for e-ink displays. It is vendor-neutral and has no device SDK dependencies.
 
+Start with the [app guide](docs/app-guide.md), the [searchable Kotlin API index](docs/api.md)
+or the [component gallery](docs/components.md). To test an unreleased revision, see
+[local and CI builds](docs/contributing.md).
+
 ## Install
 
 ```kotlin
@@ -10,7 +14,7 @@ dependencies {
 }
 ```
 
-That's the latest release, and this page describes it. For another version, pick its tag from the
+The install snippet uses the published release. This README also covers the next version. Pick a tag from the
 [releases](https://github.com/hbmartin/Riso-Compose/releases) and read the README there.
 
 Riso exposes Compose BOM 2026.12.00 (Compose 1.13.1) along with Compose UI, Foundation and Material 3 as API
@@ -47,8 +51,6 @@ with Riso: AGP 9.0.1 is refused by Compose, and Kotlin 2.3.21 can't read Riso's 
 @Composable
 fun TodosScreen(todos: List<Todo>, onDoneChange: (Todo, Boolean) -> Unit, onOpen: (Todo) -> Unit, onAdd: () -> Unit) {
     val listState = rememberRisoPagedListState()
-    // The device's page buttons turn the page even while nothing has focus.
-    RisoPageKeys(pager = listState)
     RisoTheme {
         RisoScaffold(
             primaryPane = {
@@ -151,6 +153,18 @@ A day's content that is taller than its share of the month is cut off at the cel
 
 ### Upgrading from 0.6.0
 
+- Dedicated page keys now work after touch. Restore volume paging explicitly with
+  `RisoTheme(paging = RisoPaging(volumeKeys = true)) { App() }`. Review [key routing](#page-buttons)
+  if an alarm or another screen owns these shortcuts.
+- Recompile consumers of `RisoPaging`, `RisoTheme`, `RisoScaffold`, `RisoConfirmationDialog` and `RisoStepper`.
+  Their signatures changed. Use named arguments for an existing positional `secondaryPane` or `content`.
+  The stepper accepts `enabled` and a composable formatter. Wrap stored functions as
+  `valueFormatter = { format(it) }` or use a trailing lambda with `stringResource`.
+- Add `Play`, `Pause`, `Stop`, `Share`, `Clock` and `Globe` to exhaustive matches over `RisoGlyphKind`.
+  Switches now always have a pill track and circular thumb. `RisoShapes.control` still shapes other controls.
+- Existing activity calls to `RisoHideSystemBars()` now take effect. Window colors remain opt-in.
+- Simple searches now ignore accents. For the earlier behavior use
+  `matches = { label, query -> label.contains(query, ignoreCase = true) }`.
 - Recompile callers of `RisoSearchPicker`, `RisoSelectField` and `RisoPageButtons` against 0.7.0. Their JVM signatures
   changed when the `keys` parameter was added, so rebuild or update any precompiled libraries that call them too.
 - If you pass a label function as the last positional argument to `RisoSearchPicker` or `RisoSelectField`, name it
@@ -209,9 +223,10 @@ ADB can install the same APK when the device is connected with USB debugging ena
 adb install -r showcase/build/outputs/apk/debug/showcase-debug.apk
 ```
 
-Open **Riso Compose Showcase** and select a component to try it and see its common states. **Example: Todos** and
-**Example: Collection** at the top are complete apps. Use Android's Back action to
-return to the same spot in the catalog. Change Android's theme to see the showcase in light or dark.
+Open **Riso Compose Showcase** and select a component to try it. **Example: Tabs** combines the settings,
+notes editor and shared bars from the [app guide](docs/app-guide.md). **Example: Todos** and **Example: Collection**
+show larger apps. Android's Back action returns to the same spot in the catalog. Change Android's theme to see the
+showcase in light or dark.
 
 ## Principles
 
@@ -271,31 +286,36 @@ you give no supporting text. A field too narrow for both the glyph and its text 
 the glyph and that fallback text off for the whole theme, and each field's `showErrorGlyph` and `showFallbackError`
 override the theme when they aren't `null`. The field announces the error either way.
 
+Call `RisoWindowColors()` inside the app theme to match the window background and system icons to the palette.
+Call it separately inside a dialog for that window. `RisoHideSystemBars()` targets the same enclosing
+activity or dialog and restores its previous bar visibility and swipe behavior after the last call leaves.
+
 ## Components
 
 [See what they look like](docs/components.md).
 
-- Actions: `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`, `RisoValueRow`
+- Actions: `RisoHoldButton`, `RisoIconLabel`, `RisoButton`, `RisoIconButton`, `RisoFloatingActionButton`, `RisoLink`, `RisoActionRow`, `RisoValueRow`
 - Selection: `RisoCheckbox`, `RisoCheckboxRow`, `RisoSwitch`, `RisoSwitchRow`, `RisoRadioButton`, `RisoRadioRow`,
   `RisoRadioGroup`, `RisoOptionGroup`, `RisoChoiceButton`, `RisoToggleButton`, `RisoSegmentedControl`,
-  `RisoSelectField`, `RisoSearchPicker`
+  `RisoSelectField`, `RisoSearchPicker`, `RisoRoundToggleButton`
 - Forms: `RisoTextField`, `RisoSearchField`, and `RisoSecureTextField` (backed by `TextFieldState`; `RisoTextField`
   also takes a `String` and a callback), `RisoChipField`, `RisoPinField`, `RisoStepper`, `RisoDatePicker`,
-  `RisoTimePicker`, `RisoColorChooser`
+  `RisoTimePicker`, `RisoColorChooser`, `RisoNumberEntry`
 - Calendars: `RisoMonthGrid`, `RisoDayCell`
 - Lists: `RisoPagedColumn`, `RisoListItem`, `RisoSectionHeading`, `RisoPagedScroll`
 - Status: `RisoBanner`, `RisoUndoBar`, `RisoEmptyState`, `RisoLoadingState`
 - Structure: `RisoSurface`, `RisoCard`, `RisoExpandableSection`, `RisoDisclosure`, `RisoDisclosureRow`
 - Glyphs: `RisoGlyph` with `RisoGlyphKind.ArrowUp`, `ArrowDown`, `ArrowBack`, `ArrowForward`, `Close`, `Check`,
   `DisclosureCollapsed`, `DisclosureExpanded`, `Error`, `Ellipsis`, `Plus`, `Search`, `Settings`, `Calendar`, `Edit`,
-  `Delete`, `Refresh`
+  `Delete`, `Refresh`, `Play`, `Pause`, `Stop`, `Share`, `Clock`, `Globe`
+- Navigation: `RisoTabBar`, `RisoTab`
 - Templates: `RisoScaffold`, `RisoTopBar`, `RisoDialog`, `RisoPickerDialog`, `RisoConfirmationDialog`,
   `RisoAdaptivePaneLayout`
 - Interaction: `Modifier.risoClickable`, `Modifier.risoFocusRing` and `Modifier.risoFocusRingPadding` for
   [your own controls](#your-own-controls), `RisoPageKeys` for the device's page buttons, `RisoPageButtons` for the
   ones on screen
 - Utilities: `Modifier.risoVerticalScroll` for paging content you scroll yourself, `RisoHideSystemBars()` for
-  full-screen dialogs, `RisoPaletteColor.random(except)` for resolving a `RisoColorChoice.Random`,
+  full-screen activities and dialogs, `RisoWindowColors()`, `RisoTextAutoSize`, `RisoPaletteColor.random(except)` for resolving a `RisoColorChoice.Random`,
   `RisoPaletteColor.displayName()` for localized palette color names, `RisoPaletteColor.contentColor` for text and
   marks on a palette color
 
@@ -564,13 +584,12 @@ RisoSearchPicker(
 ) { it.id }
 ```
 
-To search more than the labels, to rank the matches or to search a list too long to hold, pass the query's
-`TextFieldState` and the options to show for it. That overload also takes the list's `RisoPagedListState`, for
-`RisoPageKeys`.
+The default matcher trims the query and ignores case and accents. “sao” finds “São Paulo”.
+Supply `matches` to compare the original label with the trimmed query. For a large dataset or custom ranking,
+use the overload taking a `TextFieldState` and the already filtered options.
 
-Page Up, Page Down and the volume keys turn the list's pages while focus is in it. Pass `keys = false` to stop that. In
-a `RisoPickerDialog`, pass `paging = RisoPaging(keys = false)` to the dialog as well, because its body takes the keys
-the list leaves when it's taller than the window. When the picker's page buttons don't fit, the Up and Down arrow
+The editor keeps its keys. Set `keys = false` to disable hardware paging for the list, or switch it off
+for an entire screen in the theme. When the picker's page buttons don't fit, the Up and Down arrow
 keys can move focus directly to a result on the previous or next page with either `keys` setting.
 If Up or Down would turn the page, use Left from the first visible result to reach controls above the list, or Right
 from the last to reach controls below it. A control on the side takes focus first. Left and Right swap roles in
@@ -608,8 +627,7 @@ An e-ink display redraws slowly and ghosts during continuous scrolling, so Riso'
 the scaffold's panes, the picker body, `RisoColorChooser`, `RisoOptionGroup` and the date and time pickers. Each takes
 a `paging` parameter. For a list, see [Lists](#lists).
 
-- Page Up and Page Down, and the volume keys, move one page while focus is inside. A volume key goes to the system as
-  usual when the content can't move that way.
+- Page Up and Page Down move one page, including after a tap. Volume keys require explicit opt-in.
 - By default (`RisoPageSwipeMode.OnRelease`), a vertical swipe keeps the page still and turns one page on release,
   avoiding mid-drag redraws. Pass `RisoPaging(swipeMode = RisoPageSwipeMode.FollowFinger)` to follow the finger and
   settle instantly on the nearest page (or the next page on a fast fling), or `RisoPageSwipeMode.PassThrough` to leave
@@ -627,7 +645,7 @@ a `paging` parameter. For a list, see [Lists](#lists).
 ```kotlin
 RisoScaffold(
     primaryPane = { Article() },
-    paging = RisoPaging(overlap = 48.dp),
+    paging = RisoTheme.paging.copy(overlap = 48.dp),
 )
 
 RisoOptionGroup(options, selected, onSelectionChange, paging = RisoPaging.Disabled, optionLabel = { it.name })
@@ -675,42 +693,31 @@ rows as fit, and turning the page replaces them all.
 
 ### Page buttons
 
-Android sends a key to the focused element, so after a tap on the screen a device's page buttons reach nothing. Add
-`RisoPageKeys` to a screen to turn pages with them, and with Page Up, Page Down and the volume keys, whenever nothing
-else uses the key. It works for a list, for a scaffold's pane, and for a `RisoPagedScroll` or a
-`Modifier.risoVerticalScroll` that has a `RisoPageState`:
+A single list or scroll handles Page Up and Page Down after a tap without registration.
+Focused controls get the first chance. Text editors keep editing keys. With two visible panes,
+the fallback is `activePane`. Override it with `pageKeyPane` without changing which pane appears
+on a narrow display. At an edge the key passes through. Automatic routing never pages the other pane.
 
 ```kotlin
-val paging = rememberRisoScaffoldPagingState()
-RisoPageKeys(pager = paging.primary)
-RisoScaffold(
-    primaryPane = { Article() },
-    pagingState = paging,
-    bottomBar = { paging.primary.page?.let { page -> Text("Page ${page.number} of ${page.total}") } },
-    // For example, ask the device for a full refresh.
-    onPageTurn = { turn -> if (turn.currentPage % 5 == 0) refreshDisplay() },
-)
+RisoTheme(paging = RisoPaging(keys = hardwarePaging, volumeKeys = useVolume)) {
+    RisoScaffold(
+        primaryPane = { Article() },
+        paging = RisoTheme.paging.copy(overlap = 48.dp),
+    )
+}
 ```
 
-Give each physical key press one owner across panes, text editors, and dialogs:
+Nested themes and controls inherit supported settings. An explicit `RisoPaging` replaces all settings.
+A standalone `keys` argument changes only that flag. The volume buttons control volume unless both
+`keys` and `volumeKeys` are enabled. With `keys = false` a confirmation dialog remains readable using
+arrow keys and Tab. Standard Compose focus movement or continuous scrolling can still use Page Up and Down.
 
-- **Two panes**: Keep one `RisoPageKeys` registration above the pane branches, target the active pane's pager, and bind
-  `keys` on each `RisoPagedColumn` to the same active flag so a single press moves only one pane.
-- **Text input and dialogs**: Disable both `RisoPageKeys(enabled = ...)` and `RisoPagedColumn(keys = ...)` (or use
-  `RisoPaging(keys = false)` on scaffold-scrolled panes) while a search field or editor holds focus or while a modal
-  dialog is open.
-- **Mixed scrolling panes**: With `scrollPanes = false`, a `RisoPagedColumn` beside a form scrolled with
-  `Modifier.risoVerticalScroll` needs a pager for each. Pass the form's scroll a `RisoPageState` from
-  `rememberRisoPageState()`, and point `RisoPageKeys` at it while the form is the active pane.
-  [`CollectionScreen.kt`](showcase/src/main/kotlin/me/haroldmartin/riso/showcase/CollectionScreen.kt) does the same
-  with two lists.
-
-To let people switch page keys off in your app, pass the setting to everything that takes them: `enabled` on
-`RisoPageKeys`, `keys` on `RisoPagedColumn`, `RisoSearchPicker`, `RisoSelectField` and `RisoPageButtons`, and
-`RisoPaging(keys = ...)` on everything with a `paging` parameter. `RisoConfirmationDialog` always takes them when its
-message is too long to show at once, because it has no page buttons to reach the rest with from a keyboard. With page
-keys off, Riso leaves the volume keys to the system. Compose can use Page Up and Page Down to move focus in a paged
-list or to scroll in a continuously scrolling container.
+If several independent lists can page, the automatic fallback leaves the key alone.
+Use `RisoPageKeys(pager = chosen)` to select one. Any explicit registration in a window,
+even a disabled one, suppresses automatic handling of unclaimed presses there. The most recently enabled
+registration that can turn wins. Disable focused handling as well when reserving shortcuts for an app.
+A claimed press keeps its release even after settings change. A dialog routes only within its own window.
+On Android 8, use a `ComponentActivity` host for unhandled keys.
 
 ## Your own controls
 

@@ -1,4 +1,5 @@
 <resources>
-    <!-- Tags a dialog's decor view with the system-bar state RisoHideSystemBars must restore. -->
+    <!-- Tags a window's decor view with the system-bar state RisoHideSystemBars must restore. -->
     <item name="riso_hidden_system_bars" type="id" />
+    <item name="riso_page_keys" type="id" />
 </resources>

@@ -101,7 +101,6 @@ internal typealias FieldBox = @Composable (
 // Gives an editor Riso's text style, steady caret, label, outline, focus ring and error, whichever editor it is. A box
 // replaces the outlined box around the text.
 @Composable
-@Suppress("LongParameterList")
 internal fun DecoratedField(
     state: TextFieldState,
     display: FieldDisplay,

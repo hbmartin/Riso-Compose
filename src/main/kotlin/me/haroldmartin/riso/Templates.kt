@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,7 +30,8 @@ public enum class RisoLayoutMode {
      * [RisoLayoutTokens.twoPaneMinimumHeight] high puts them side by side. Any other area shows one pane.
      *
      * The area is no wider than a `maxContentWidth` you pass, so panes held to a narrow width aren't put side by side
-     * because the screen around them is wide.
+     * because the screen around them is wide. Set `stackedPaneBreakpoint = Dp.Infinity` to disable stacking.
+     * Read [LocalRisoPaneArrangement] in panes or scaffold bars to react to the actual arrangement.
      */
     Auto,
 
@@ -80,7 +82,6 @@ public enum class RisoPane {
  * isn't more than zero.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoAdaptivePaneLayout(
     primaryPane: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -148,7 +149,7 @@ internal const val EQUAL_PANES: Float = 0.5f
  * @param bottomBar What stays at the bottom, below the action, such as a [RisoUndoBar], or `null` for nothing. It takes
  * no space while it draws nothing.
  * @param pagingState Observes the page each scrolling pane is on and turns pages, for a page indicator or your own
- * controls. Pass one of its panes to [RisoPageKeys] to turn pages with the device's page buttons.
+ * controls. Use [RisoPageKeys] only when overriding automatic routing.
  * @param onPageTurn Called each time the user or [pagingState] moves a scrolling pane to a different page, for example
  * to ask the device for a full refresh. It isn't called when the content or the pane's size change.
  * @param primaryPaneFraction The primary pane's share of the length two panes divide between them: the width side by
@@ -159,19 +160,19 @@ internal const val EQUAL_PANES: Float = 0.5f
  * [RisoLayoutTokens.dialogMaxWidth] where that is narrower. Pass [Dp.Infinity] to fill the screen in every
  * arrangement. [RisoLayoutMode.Auto] chooses the arrangement from a width you pass here, when the screen is wider
  * than that.
+ * @param pageKeyPane Fallback for unhandled page keys when both panes are visible and neither has focus.
  * @param secondaryPane The secondary pane's content, or `null` for a single-pane screen.
  * @throws IllegalArgumentException If [primaryPaneFraction] isn't more than 0 and less than 1, or [maxContentWidth]
  * isn't more than zero.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoScaffold(
     primaryPane: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     layoutMode: RisoLayoutMode = RisoLayoutMode.Auto,
     activePane: RisoPane = RisoPane.Primary,
     scrollPanes: Boolean = true,
-    paging: RisoPaging = RisoPaging(),
+    paging: RisoPaging = RisoTheme.paging,
     pageButtons: Boolean = true,
     floatingActionButton: (@Composable () -> Unit)? = null,
     topBar: (@Composable () -> Unit)? = null,
@@ -180,6 +181,7 @@ public fun RisoScaffold(
     onPageTurn: (RisoPageTurn) -> Unit = {},
     primaryPaneFraction: Float = EQUAL_PANES,
     maxContentWidth: Dp = Dp.Unspecified,
+    pageKeyPane: RisoPane = activePane,
     secondaryPane: (@Composable () -> Unit)? = null,
 ) {
     requirePaneSizes(primaryPaneFraction = primaryPaneFraction, maxContentWidth = maxContentWidth)
@@ -212,21 +214,24 @@ public fun RisoScaffold(
                 maxContentWidth = maxContentWidth,
             )
             val contentWidth = scaffoldContentWidth(arrangement = arrangement, maxContentWidth = maxContentWidth)
-            ScaffoldBody(
-                contentWidth = contentWidth,
-                topBar = topBar,
-                floatingActionButton = floatingActionButton,
-                bottomBar = bottomBar,
-            ) { paneModifier ->
-                PaneLayout(
-                    arrangement = arrangement,
-                    activePane = activePane,
-                    primaryPaneFraction = primaryPaneFraction,
-                    maxWidth = contentWidth,
-                    primaryPane = { scaffoldPane(RisoPane.Primary, primaryPane) },
-                    secondaryPane = secondaryPane?.let { content -> { scaffoldPane(RisoPane.Secondary, content) } },
-                    modifier = paneModifier,
-                )
+            CompositionLocalProvider(LocalResolvedArrangement provides arrangement) {
+                ScaffoldBody(
+                    contentWidth = contentWidth,
+                    topBar = topBar,
+                    floatingActionButton = floatingActionButton,
+                    bottomBar = bottomBar,
+                ) { paneModifier ->
+                    PaneLayout(
+                        arrangement = arrangement,
+                        activePane = activePane,
+                        pageKeyPane = pageKeyPane,
+                        primaryPaneFraction = primaryPaneFraction,
+                        maxWidth = contentWidth,
+                        primaryPane = { scaffoldPane(RisoPane.Primary, primaryPane) },
+                        secondaryPane = secondaryPane?.let { content -> { scaffoldPane(RisoPane.Secondary, content) } },
+                        modifier = paneModifier,
+                    )
+                }
             }
         }
     }

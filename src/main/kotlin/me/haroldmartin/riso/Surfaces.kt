@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.isSpecified
  * @param content The surface's content.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RisoTheme.shapes.surface,
@@ -101,7 +100,6 @@ public fun RisoCard(
  * @param content The card's content.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
