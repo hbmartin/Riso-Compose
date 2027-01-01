@@ -87,7 +87,8 @@ showcase app. Use the terms in `GLOSSARY.md`.
   `pageKeyPane` one comes first and the other pages while it has nothing to page. Each layout applies its own pane
   preference. An owned Page Up or Page Down repeat stays with its pager even at the edge, where an enclosing Compose
   scroll might otherwise move by a raw viewport. A fresh press can reach an enclosing pager. A focused text field
-  keeps Page Up and Page Down, and unclaimed volume keys reach window routing. Inherit `RisoTheme.paging` and pass
+  keeps Page Up and Page Down. A volume key it leaves alone reaches window routing only from a pager with no pages:
+  one with pages keeps the key at its edge, as it does from any focused control. Inherit `RisoTheme.paging` and pass
   overrides down to both a dialog and its list. A dialog's own scroll never passes swipes on (`RisoPaging.inDialog()`).
   Volume paging requires both `keys` and `volumeKeys`. With hardware paging off, arrows scroll a confirmation and Tab
   reaches actions.

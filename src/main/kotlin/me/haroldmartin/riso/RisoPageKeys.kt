@@ -177,8 +177,10 @@ private class WindowPageKeys(private val root: View) {
     private fun resolve(event: KeyEvent, focused: PageTarget?, holder: PageTarget?): PageTarget? {
         val isEditorFocused = root.findFocus()?.onCheckIsTextEditor() == true
         val isVolume = event.isVolumeKey()
-        // Leave unclaimed volume keys from a text editor to window routing, even inside a short pager.
-        if (focused != null && (!isEditorFocused || !isVolume)) {
+        // A volume key that a text editor leaves alone goes on to window routing from a pager with no pages. A pager
+        // that has pages keeps the key at its edge, as it does from any other focused control.
+        val isLeftToWindow = isEditorFocused && isVolume && focused?.hasPages() == false
+        if (focused != null && !isLeftToWindow) {
             // Suppress only the fallback for this dispatch. Android can recycle the native event.
             focusedEvent = event.nativeKeyEvent
             root.post { focusedEvent = null }

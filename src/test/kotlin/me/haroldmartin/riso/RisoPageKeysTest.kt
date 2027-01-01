@@ -474,6 +474,39 @@ class RisoPageKeysTest {
         assertFirstItem(4)
     }
 
+    // A pane with pages keeps the volume keys of an editor inside it, at its edge too, as it does for any focused
+    // control. The other pane's list must not turn in its place.
+    @Test
+    fun volumeKeysStayWithTheScrollOfAFocusedEditorAtItsEdge() {
+        val pane = RisoPageState()
+        composeRule.setContent {
+            RisoTheme(paging = RisoPaging(volumeKeys = true)) {
+                RisoScaffold(
+                    primaryPane = { Rows(state) },
+                    secondaryPane = {
+                        RisoPagedScroll(state = pane, pageButtons = false) {
+                            RisoTextField(label = "Note", value = "Long note", onValueChange = {})
+                            Spacer(modifier = Modifier.height(2000.dp))
+                        }
+                    },
+                    layoutMode = RisoLayoutMode.TwoPane,
+                    scrollPanes = false,
+                )
+            }
+        }
+        composeRule.onNodeWithText("Row 1").performClick()
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        assertFirstItem(4)
+        composeRule.onNode(hasSetTextAction()).requestFocus().assertIsFocused()
+        composeRule.runOnIdle { assertEquals(1, pane.page?.number) }
+
+        assertFalse(press(KeyEvent.KEYCODE_VOLUME_UP))
+        assertFirstItem(4)
+        assertTrue(press(KeyEvent.KEYCODE_VOLUME_DOWN))
+        composeRule.runOnIdle { assertEquals(2, pane.page?.number) }
+        assertFirstItem(4)
+    }
+
     @Test
     fun aListThatRefusesAKeyDoesNotKeepItFromAnother() {
         val loud = RisoPagedListState()
