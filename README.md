@@ -700,9 +700,9 @@ A single list or scroll handles Page Up and Page Down after a tap without regist
 Focused controls get the first chance. A text field with focus keeps Page Up and Page Down, and the volume keys
 still turn pages. With two visible panes, the fallback is `activePane`. Override it with `pageKeyPane` without
 changing which pane appears on a narrow display. The other pane gets the keys only while that pane has nothing
-to page. A list inside a scrolling pane or dialog pages first, then the scroll around it. At an edge the key
-passes through. A key that is held down stays with what it first turned until it is released, so nothing else
-starts to move when that reaches its last page.
+to page. A list inside a scrolling pane or dialog pages first, then the scroll around it. A fresh press at an
+edge passes through. When you hold Page Up or Page Down, the pager that first turned handles the repeats until
+you release the key, even after it reaches its last page.
 
 ```kotlin
 RisoTheme(paging = RisoPaging(keys = hardwarePaging, volumeKeys = useVolume)) {

@@ -224,24 +224,17 @@ private fun RisoPagedListState.onResultArrow(event: KeyEvent, exits: ResultExits
     val focused = place.focusedKey
     val isArrowPagingAvailable = place.arePageButtonsHiddenForSpace && event.nativeKeyEvent.hasNoModifiers()
     if (focused == null || !isArrowPagingAvailable || event.type != KeyEventType.KeyDown) return false
-    val isAtBackwardEdge = hasPrevious && focused == place.shownKeys.firstOrNull()
-    val isAtForwardEdge = hasNext && focused == place.shownKeys.lastOrNull()
     return when (event.key) {
         Key.DirectionDown -> {
-            isAtForwardEdge && turnFromArrow(isForward = true)
+            focused == place.shownKeys.lastOrNull() && hasNext && turnFromArrow(isForward = true)
         }
 
         Key.DirectionUp -> {
-            isAtBackwardEdge && turnFromArrow(isForward = false)
+            focused == place.shownKeys.firstOrNull() && hasPrevious && turnFromArrow(isForward = false)
         }
 
         Key.DirectionLeft, Key.DirectionRight -> {
-            exits.leave(
-                key = event.key,
-                isTall = focused in place.tallKeys,
-                isAtBackwardEdge = isAtBackwardEdge,
-                isAtForwardEdge = isAtForwardEdge,
-            )
+            exits.leave(key = event.key, state = this, focused = focused)
         }
 
         else -> {
@@ -256,13 +249,17 @@ private class ResultExits(
     private val focusManager: FocusManager,
     private val searchField: FocusRequester,
 ) {
-    fun leave(key: Key, isTall: Boolean, isAtBackwardEdge: Boolean, isAtForwardEdge: Boolean): Boolean {
+    fun leave(key: Key, state: RisoPagedListState, focused: Any): Boolean {
         val isLeft = key == Key.DirectionLeft
         val isTowardStart = isLeft == (layoutDirection == LayoutDirection.Ltr)
-        val isAtEdge = if (isTowardStart) isAtBackwardEdge else isAtForwardEdge
+        val shown = state.place.shownKeys
+        val edge = if (isTowardStart) shown.firstOrNull() else shown.lastOrNull()
+        val hasPage = if (isTowardStart) state.hasPrevious else state.hasNext
+        val isTall = focused in state.place.tallKeys
         val sideways = if (isLeft) FocusDirection.Left else FocusDirection.Right
         // Prefer an actual neighbor on that side, such as a second pane.
-        return isAtEdge && (focusManager.moveFocus(sideways) || moveOutside(isTowardStart, isTall))
+        return focused == edge && (isTall || hasPage) &&
+            (focusManager.moveFocus(sideways) || moveOutside(isTowardStart, isTall))
     }
 
     // A search by position starts from the whole of the row. A row taller than the list reaches past the field above it

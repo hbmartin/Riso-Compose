@@ -84,13 +84,13 @@ showcase app. Use the terms in `GLOSSARY.md`.
 - Page keys work after touch. Focus takes priority, then explicit `RisoPageKeys` registrations or the automatic target
   in the same window: whatever shows, takes the key and has pages. Containers inside one another page from the inside
   out, so each has a `PageTargetNode` in the tree; beside one another they are left alone. With two panes the
-  `pageKeyPane` one comes first and the other pages while it has nothing to page. A held key stays with the pager it
-  first turned until its release, whichever handler hears the repeats. A handler lets a Page Up or Page Down pass only
-  when its own pager can't move either: the scroll around it takes what it lets go and moves without pages. A focused
-  text field keeps Page Up and Page Down, and volume keys still page. Inherit `RisoTheme.paging` and pass overrides
-  down to both a dialog and its list; a dialog's own scroll never passes swipes on (`RisoPaging.inDialog()`). Volume
-  paging requires both `keys` and `volumeKeys`. With hardware paging off, arrows scroll a confirmation and Tab reaches
-  actions.
+  `pageKeyPane` one comes first and the other pages while it has nothing to page. Each layout applies its own pane
+  preference. An owned Page Up or Page Down repeat stays with its pager even at the edge, where an enclosing Compose
+  scroll might otherwise move by a raw viewport. A fresh press can reach an enclosing pager. A focused text field
+  keeps Page Up and Page Down, and unclaimed volume keys reach window routing. Inherit `RisoTheme.paging` and pass
+  overrides down to both a dialog and its list. A dialog's own scroll never passes swipes on (`RisoPaging.inDialog()`).
+  Volume paging requires both `keys` and `volumeKeys`. With hardware paging off, arrows scroll a confirmation and Tab
+  reaches actions.
 - `RisoTheme`'s parameters default to the theme around it, so a nested theme changes only what it names.
 - Public state belongs to callers. Components take a value and a change callback; only presentational UI state
   (`RisoExpandableSection`, `RisoSelectField`, and `RisoDatePicker`'s convenience overloads) keeps its own state.

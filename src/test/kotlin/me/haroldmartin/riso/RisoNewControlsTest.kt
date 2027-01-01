@@ -31,6 +31,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -305,9 +306,45 @@ class RisoNewControlsTest {
             }
         }
         rule.runOnIdle {
-            val steps = (30f - size) / (20f / 256)
+            val steps = (30f - size) / (20f / 255)
             assertTrue("a size between the two: $size", size in 11f..29f)
             assertEquals("a whole number of the wider steps", steps.roundToInt().toFloat(), steps, 0.001f)
+        }
+    }
+
+    @Test
+    fun autoSizeReservesALayoutForTheMinimumWithinItsAttemptLimit() {
+        lateinit var clipped: TextLayoutResult
+        rule.setContent {
+            RisoTheme {
+                Text(
+                    text = "Unbreakable",
+                    modifier = Modifier.width(24.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { clipped = it },
+                )
+            }
+        }
+
+        rule.runOnIdle {
+            assertTrue(clipped.hasVisualOverflow || clipped.isLineEllipsized(0))
+            val sizes = mutableListOf<TextUnit>()
+            val options = listOf(
+                RisoTextAutoSize(10.sp, 30.sp, 0.0001.sp),
+                RisoTextAutoSize(29.99927.sp, 30.sp, 0.0000001.sp),
+            )
+            for (autoSize in options) {
+                sizes.clear()
+                val result = autoSize.fitFontSize(clipped.layoutInput.text) { size ->
+                    sizes.add(size)
+                    clipped
+                }
+                assertEquals(autoSize.minFontSize, result)
+                assertEquals(autoSize.maxFontSize, sizes.first())
+                assertEquals(autoSize.minFontSize, sizes.last())
+                assertTrue("expected at most 256 layouts but got ${sizes.size}", sizes.size <= 256)
+            }
         }
     }
 

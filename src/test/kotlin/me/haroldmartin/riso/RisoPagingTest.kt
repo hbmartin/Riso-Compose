@@ -410,7 +410,10 @@ class RisoPagingTest {
         composeRule.waitForIdle()
         assertEquals(state.maxValue, state.value)
         // Repeat at bottom cannot move, so both repeat KeyDown and eventual KeyUp pass through.
-        assertFalse(keys.onKey(volumeDown, pager))
+        val repeat = KeyEvent(
+            AndroidKeyEvent(0L, 0L, AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_VOLUME_DOWN, 1),
+        )
+        assertFalse(keys.onKey(repeat, pager))
         assertFalse(keys.onKey(volumeDownUp, pager))
 
         // Overlapping presses from mid-scroll each consume their own KeyUp.

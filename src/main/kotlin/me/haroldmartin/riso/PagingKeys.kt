@@ -23,9 +23,9 @@ internal class PagingKeys {
 
     // What a pressed key is turning pages for, as it was named when the press was taken. The key's repeats are the
     // holder's, whichever handler they come to.
-    fun holder(key: Key): Any? = held[key]?.holder
+    fun holder(key: Key): PageTarget? = held[key]?.holder
 
-    fun onKey(event: KeyEvent, pager: RisoPager?, holder: Any? = pager): Boolean {
+    fun onKey(event: KeyEvent, pager: RisoPager?, holder: PageTarget? = null): Boolean {
         val isForward = when (event.key) {
             Key.PageDown, Key.VolumeDown -> true
             Key.PageUp, Key.VolumeUp -> false
@@ -47,27 +47,30 @@ internal class PagingKeys {
         return isOwner && !press.hasPassed
     }
 
-    private fun press(event: KeyEvent, pager: RisoPager?, holder: Any?, isForward: Boolean): Boolean {
+    private fun press(event: KeyEvent, pager: RisoPager?, holder: PageTarget?, isForward: Boolean): Boolean {
         if (event.nativeKeyEvent.repeatCount == 0) held -= event.key
         val press = held[event.key]
-        // The holder no longer takes the key, or has another pager now. Nothing else may turn for this press.
-        if (press != null && press.pager !== pager) return true
-        val isTurn = !event.isPagingShortcut() && pager != null && pager.canTurn(isForward)
+        val isShortcut = event.isPagingShortcut()
+        val isDifferentPager = press != null && press.pager !== pager
+        val isTurn = !isShortcut && !isDifferentPager && pager != null && pager.canTurn(isForward)
+        // A hold cannot switch to another pager. At the holder's edge an ordinary Compose parent could still
+        // scroll by a raw viewport, so consume dedicated repeats there as well.
+        val isHeldRepeat = press != null && !isShortcut && (isDifferentPager || event.isDedicatedPageKey())
         if (isTurn) {
             held += event.key to Held(pager = pager, holder = holder, hasPassed = press?.hasPassed == true)
             pager.turnPage(isForward)
-        } else if (press != null) {
+        } else if (press != null && !isHeldRepeat) {
             held += event.key to press.copy(hasPassed = true)
         }
-        return isTurn
+        return isTurn || isHeldRepeat
     }
 
-    private data class Held(val pager: RisoPager, val holder: Any?, val hasPassed: Boolean)
+    private data class Held(val pager: RisoPager, val holder: PageTarget?, val hasPassed: Boolean)
 }
+
+internal fun KeyEvent.isDedicatedPageKey(): Boolean = key == Key.PageUp || key == Key.PageDown
 
 // Shortcuts pass on: Ctrl with any paging key, and Shift, Alt or Meta with a volume key. verticalScroll only leaves
 // Page Up and Page Down alone with Ctrl, so passing them on with another modifier would scroll a raw viewport.
-private fun KeyEvent.isPagingShortcut(): Boolean {
-    val isPageKey = key == Key.PageDown || key == Key.PageUp
-    return if (isPageKey) isCtrlPressed else isCtrlPressed || isAltPressed || isMetaPressed || isShiftPressed
-}
+private fun KeyEvent.isPagingShortcut(): Boolean =
+    if (isDedicatedPageKey()) isCtrlPressed else isCtrlPressed || isAltPressed || isMetaPressed || isShiftPressed
