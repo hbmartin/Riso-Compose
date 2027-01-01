@@ -166,6 +166,11 @@ A day's content that is taller than its share of the month is cut off at the cel
 - Add `Play`, `Pause`, `Stop`, `Share`, `Clock` and `Globe` to exhaustive matches over `RisoGlyphKind`.
   Switches now always have a pill track and circular thumb. `RisoShapes.control` still shapes other controls.
 - Existing activity calls to `RisoHideSystemBars()` now take effect. Window colors remain opt-in.
+- In an edge-to-edge window, `RisoScaffold` now ends at the soft keyboard, where the lower part of a pane stayed
+  underneath it before. The keyboard doesn't change the arrangement. A `Modifier.imePadding()` you gave the scaffold
+  for this can go, and does no harm if it stays. Padding that doesn't consume the inset, such as
+  `Modifier.padding(WindowInsets.ime.asPaddingValues())`, now counts the keyboard twice, so remove it or add
+  `Modifier.consumeWindowInsets(WindowInsets.ime)` after it.
 - Simple searches now ignore accents. For the earlier behavior use
   `matches = { label, query -> label.contains(query, ignoreCase = true) }`.
 - Recompile callers of `RisoSearchPicker`, `RisoSelectField` and `RisoPageButtons` against 0.7.0. Their JVM signatures
@@ -393,6 +398,11 @@ RisoScaffold(
 
 Pass both `pageButtons = false` and `paging = RisoPaging.Disabled` for plain Compose scrolling (still without
 overscroll). To keep paging in a pane you scroll yourself, use [`Modifier.risoVerticalScroll`](#paging).
+
+In an edge-to-edge window, the scaffold ends at the soft keyboard the way it ends at the navigation bar, so its bars,
+its action and its panes stay above the keyboard. The panes get shorter, and they keep their arrangement: `Auto`
+chooses from the area without the keyboard, so the pane you are typing in can't leave. Give the activity
+`android:windowSoftInputMode="adjustResize"`, which is how the window learns the keyboard's size.
 
 Use `RisoActionRow` for a row that opens a dialog or another screen, such as a `RisoPickerDialog`. It shows an ellipsis
 and is announced as a button. A `RisoDisclosureRow` tells accessibility services that it expands in place, so keep it

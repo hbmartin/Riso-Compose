@@ -58,6 +58,9 @@ suppresses the automatic fallback in that window.
 Place `RisoHideSystemBars()` inside a full-screen page. A call inside a dialog affects that dialog only.
 `RisoWindowColors()` is optional. The theme itself never changes Android window settings.
 
+Give an edge-to-edge activity `android:windowSoftInputMode="adjustResize"`. `RisoScaffold` then ends at the soft
+keyboard and keeps its arrangement while the keyboard is open.
+
 A bar and its panes can read `LocalRisoPaneArrangement.current`. For example, hide a top bar only when
 `activePane == RisoPane.Secondary && LocalRisoPaneArrangement.current == RisoPaneArrangement.Single`.
 To disable stacking, use `RisoTheme(layout = RisoTheme.layout.copy(stackedPaneBreakpoint = Dp.Infinity))`.

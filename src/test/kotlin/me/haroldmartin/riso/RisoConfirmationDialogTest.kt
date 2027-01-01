@@ -3,6 +3,7 @@ package me.haroldmartin.riso
 import android.app.Dialog
 import android.content.pm.ApplicationInfo
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Window
 import androidx.compose.foundation.background
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +32,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -63,12 +66,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(AndroidJUnit4::class)
 class RisoConfirmationDialogTest {
@@ -494,6 +499,123 @@ class RisoConfirmationDialogTest {
         composeRule.onNodeWithText("No").assertIsFocused().performKeyInput { pressKey(Key.Tab) }
         composeRule.onNodeWithText("Yes").assertIsFocused()
         assertEquals(0, clicks)
+    }
+
+    // The dialog's own paging decides what its keys do, whatever the theme's paging is. The keys go to the dialog's
+    // window with nothing in it focused, as a hardware button's do after a tap.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w400dp-h640dp")
+    fun aDialogsOwnPagingLeavesThePageAndVolumeKeysAlone() {
+        val window = showLongConfirmation(
+            theme = RisoPaging(volumeKeys = true),
+            dialog = RisoPaging(keys = false, volumeKeys = true),
+        )
+        val scroll = messageScroll()
+
+        assertFalse(window.press(KeyEvent.KEYCODE_PAGE_DOWN))
+        assertFalse(window.press(KeyEvent.KEYCODE_VOLUME_DOWN))
+
+        assertEquals(0f, scroll.value())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w400dp-h640dp")
+    fun aDialogsOwnPagingTurnsItsPagesWhenTheThemeHasTheKeysOff() {
+        val window = showLongConfirmation(theme = RisoPaging(keys = false), dialog = RisoPaging(volumeKeys = true))
+        val scroll = messageScroll()
+
+        assertTrue(window.press(KeyEvent.KEYCODE_PAGE_DOWN))
+        val firstTurn = scroll.value()
+        assertTrue(firstTurn > 0f)
+        assertTrue(window.press(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertTrue(scroll.value() > firstTurn)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w400dp-h640dp")
+    fun aDialogsOwnPagingLeavesTheVolumeKeysAloneUnlessItAsksForThem() {
+        val window = showLongConfirmation(theme = RisoPaging(volumeKeys = true), dialog = RisoPaging())
+        val scroll = messageScroll()
+
+        assertFalse(window.press(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertEquals(0f, scroll.value())
+        assertTrue(window.press(KeyEvent.KEYCODE_PAGE_DOWN))
+        assertTrue(scroll.value() > 0f)
+    }
+
+    // With the keys off, Page Down moves nothing, and the arrow keys are how a keyboard reads the message.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w400dp-h640dp")
+    fun aDialogsOwnPagingLetsTheArrowKeysReadItsMessage() {
+        lateinit var inputMode: InputModeManager
+        var isOpen by mutableStateOf(false)
+        composeRule.setContent {
+            inputMode = LocalInputModeManager.current
+            RisoTheme {
+                RisoButton(onClick = { isOpen = true }, modifier = Modifier.testTag("launch")) { Text("Open") }
+                if (isOpen) LongConfirmation(paging = RisoPaging(keys = false))
+            }
+        }
+        composeRule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithTag("launch").requestFocus().assertIsFocused()
+        composeRule.runOnIdle { isOpen = true }
+        val message = composeRule.onNode(
+            hasAnyChild(hasText("This clears", substring = true)) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Focused),
+        )
+        message.requestFocus().assertIsFocused()
+        val scroll = messageScroll()
+
+        message.performKeyInput { pressKey(Key.PageDown) }
+        composeRule.waitForIdle()
+        assertEquals(0f, scroll.value())
+
+        message.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        assertTrue(scroll.value() > 0f)
+    }
+
+    private fun showLongConfirmation(theme: RisoPaging, dialog: RisoPaging): Window {
+        composeRule.setContent { RisoTheme(paging = theme) { LongConfirmation(paging = dialog) } }
+        composeRule.waitForIdle()
+        return checkNotNull(ShadowDialog.getLatestDialog().window)
+    }
+
+    @Composable
+    private fun LongConfirmation(paging: RisoPaging) {
+        RisoConfirmationDialog(
+            title = "Remove archive?",
+            message = "This clears offline chapters and notes. ".repeat(60),
+            confirm = RisoPickerAction(label = "Remove", onClick = {}),
+            dismissLabel = "Keep",
+            onDismissRequest = {},
+            paging = paging,
+        )
+    }
+
+    // Where the message is. The dialog around it scrolls too, but only when the window is too short for its buttons.
+    private fun messageScroll(): ScrollAxisRange {
+        val axis = SemanticsProperties.VerticalScrollAxisRange
+        return composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(axis), useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.config[axis] }.single { it.maxValue() > 0 }
+    }
+
+    private fun Window.press(keyCode: Int): Boolean {
+        val isHandled = composeRule.runOnUiThread {
+            val isPressHandled = sendKey(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            assertEquals(
+                "the release goes where the press went",
+                isPressHandled,
+                sendKey(KeyEvent(KeyEvent.ACTION_UP, keyCode)),
+            )
+            isPressHandled
+        }
+        composeRule.waitForIdle()
+        return isHandled
     }
 
     @Test
