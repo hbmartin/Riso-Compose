@@ -16,6 +16,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -23,9 +24,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -153,26 +154,44 @@ internal fun DecoratedField(
     }
 }
 
-// Compose reveals the focused editor. Reveal the label and outline with it when an IME resizes a scaffold pane.
 @Composable
 private fun Modifier.revealInScaffold(isFocused: Boolean): Modifier {
-    val viewport = LocalScaffoldPaneViewport.current ?: return this
-    val fieldHeight = remember { mutableIntStateOf(0) }
+    val pane = LocalScaffoldPaneEditing.current ?: return this
+    val field = remember(pane) { ScaffoldEditor(pane.area) }
+    DisposableEffect(pane, field) {
+        onDispose { pane.focus.editorFocusChanged(field, isFocused = false) }
+    }
+    val measured = this
+        .onFocusChanged { pane.focus.editorFocusChanged(field, it.isFocused) }
+        .onSizeChanged { field.updateHeight(it.height) }
+    return pane.viewport?.let { viewport ->
+        measured.revealWhenKeyboardResizes(field = field, isFocused = isFocused) { viewport.intValue }
+    } ?: measured
+}
+
+// Compose reveals the focused editor. Reveal the label and outline with it when an IME resizes the pane.
+@Composable
+private fun Modifier.revealWhenKeyboardResizes(
+    field: ScaffoldEditor,
+    isFocused: Boolean,
+    viewportHeight: () -> Int,
+): Modifier {
     val requester = remember { BringIntoViewRequester() }
+    val currentViewportHeight by rememberUpdatedState(viewportHeight)
     val keyboard = WindowInsets.ime
     val density = LocalDensity.current
-    LaunchedEffect(key1 = isFocused, key2 = viewport, key3 = keyboard to density) {
+    LaunchedEffect(key1 = isFocused, key2 = field, key3 = keyboard to density) {
         if (isFocused) {
             snapshotFlow {
-                val visible = viewport.intValue
-                val field = fieldHeight.intValue
-                (visible to field).takeIf { field in 1..visible && keyboard.getBottom(density) > 0 }
+                val visible = currentViewportHeight()
+                val height = field.height
+                (visible to height).takeIf { height in 1..visible && keyboard.getBottom(density) > 0 }
             }.collectLatest { bounds ->
                 if (bounds != null) requester.bringIntoView()
             }
         }
     }
-    return this.onSizeChanged { fieldHeight.intValue = it.height }.bringIntoViewRequester(requester)
+    return bringIntoViewRequester(requester)
 }
 
 @Composable

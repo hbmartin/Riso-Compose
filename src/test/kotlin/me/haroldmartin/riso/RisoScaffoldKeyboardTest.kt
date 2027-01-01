@@ -2,12 +2,15 @@ package me.haroldmartin.riso
 
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -328,6 +331,7 @@ class RisoScaffoldKeyboardTest {
         input.assertIsFocused()
         assertFullyVisibleAboveKeyboard(search, keyboardTop)
         assertFullyVisibleAboveKeyboard(bottom, keyboardTop)
+        assertFullyVisibleAboveKeyboard(composeRule.onNodeWithText("List"), keyboardTop)
 
         keyboardTop = showKeyboard(height = content.height - dp(100))
 
@@ -505,6 +509,75 @@ class RisoScaffoldKeyboardTest {
         nextPage.assertIsFocused()
         assertEquals(place, nextPage.fetchSemanticsNode().boundsInRoot)
         composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h1000dp")
+    fun aMultilineEditorInTheLargerStackedPaneStaysFullyVisible() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    layoutMode = RisoLayoutMode.Stacked,
+                    primaryPaneFraction = 0.2f,
+                    primaryPane = { Text("List") },
+                    secondaryPane = {
+                        RisoTextField(
+                            state = rememberTextFieldState(),
+                            label = "Note",
+                            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4),
+                            modifier = Modifier.testTag("field"),
+                        )
+                    },
+                    topBar = { RisoTopBar(title = "Notes", onBack = {}) },
+                    floatingActionButton = { RisoFloatingActionButton(onClick = {}) { Text("Add") } },
+                    bottomBar = { RisoButton(onClick = {}) { Text("Save") } },
+                )
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val naturalHeight = field.fetchSemanticsNode().size.height
+
+        val keyboardTop = showKeyboard(height = content.height - dp(330))
+
+        field.assertIsFocused()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
+        assertEquals(naturalHeight, field.fetchSemanticsNode().size.height)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h1000dp")
+    fun movingFocusBetweenStackedPanesReclaimsSpaceWithoutANewInset() {
+        lateinit var inputMode: InputModeManager
+        composeRule.setContent {
+            inputMode = LocalInputModeManager.current
+            RisoTheme {
+                RisoScaffold(
+                    layoutMode = RisoLayoutMode.Stacked,
+                    primaryPaneFraction = 0.2f,
+                    scrollPanes = false,
+                    primaryPane = { Box(Modifier.testTag("small").size(48.dp).focusable()) },
+                    secondaryPane = { Box(Modifier.testTag("large").size(48.dp).focusable()) },
+                    topBar = { RisoTopBar(title = "Notes", onBack = {}) },
+                    floatingActionButton = { RisoFloatingActionButton(onClick = {}) { Text("Add") } },
+                    bottomBar = { RisoButton(onClick = {}, modifier = Modifier.testTag("bottom")) { Text("Save") } },
+                )
+            }
+        }
+        composeRule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val small = composeRule.onNodeWithTag("small")
+        val large = composeRule.onNodeWithTag("large")
+        val bottom = composeRule.onNodeWithTag("bottom")
+        large.requestFocus().assertIsFocused()
+
+        val keyboardTop = showKeyboard(height = content.height - dp(640))
+        assertFullyVisibleAboveKeyboard(bottom, keyboardTop)
+
+        // These nodes do not start a text input session, so focus can move without another inset dispatch.
+        small.requestFocus().assertIsFocused()
+        bottom.assertIsNotDisplayed()
+        large.requestFocus().assertIsFocused()
+        assertFullyVisibleAboveKeyboard(bottom, keyboardTop)
     }
 
     private fun dp(value: Int): Int = with(composeRule.density) { value.dp.roundToPx() }

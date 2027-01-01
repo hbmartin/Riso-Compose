@@ -9,6 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
@@ -102,5 +105,44 @@ class ScaffoldFocusTest {
 
         focus.leave(ScaffoldArea.Action)
         assertNull(focus.area)
+    }
+
+    @Test
+    fun redirectingDuringFocusLossClearsThePreviouslyFocusedArea() {
+        val tracked = ScaffoldFocus()
+        val requestSecond = FocusRequester()
+        val requestOutside = FocusRequester()
+        var redirectArmed = false
+        composeRule.setContent {
+            Column {
+                Box(modifier = Modifier.scaffoldFocus(tracked, ScaffoldArea.PrimaryPane)) {
+                    Box(
+                        modifier = Modifier
+                            .testTag("first")
+                            .size(48.dp)
+                            .onFocusChanged {
+                                if (!it.isFocused && redirectArmed) requestOutside.requestFocus()
+                            }
+                            .focusable(),
+                    )
+                }
+                Box(modifier = Modifier.scaffoldFocus(tracked, ScaffoldArea.SecondaryPane)) {
+                    Box(
+                        modifier = Modifier.size(48.dp).focusRequester(requestSecond).focusable(),
+                    )
+                }
+                Box(
+                    modifier = Modifier.testTag("outside").size(48.dp).focusRequester(requestOutside).focusable(),
+                )
+            }
+        }
+        composeRule.onNodeWithTag("first").requestFocus().assertIsFocused()
+        composeRule.runOnIdle {
+            assertEquals(ScaffoldArea.PrimaryPane, tracked.area)
+            redirectArmed = true
+            requestSecond.requestFocus()
+        }
+        composeRule.onNodeWithTag("outside").assertIsFocused()
+        composeRule.runOnIdle { assertNull(tracked.area) }
     }
 }
