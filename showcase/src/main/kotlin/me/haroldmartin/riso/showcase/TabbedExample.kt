@@ -39,7 +39,7 @@ internal fun TabbedExample(onClose: () -> Unit) {
     )
     val back = { if (index == 0) onClose() else index = 0 }
     BackHandler(onBack = back)
-    RisoTheme(colors = RisoTheme.colors, paging = RisoTheme.paging.copy(volumeKeys = isVolumeEnabled)) {
+    RisoTheme(paging = RisoTheme.paging.copy(volumeKeys = isVolumeEnabled)) {
         Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             RisoTopBar(title = tabs[index].label, onBack = back)
             Box(modifier = Modifier.weight(1f)) {
