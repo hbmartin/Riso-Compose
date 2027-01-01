@@ -7,11 +7,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.IntState
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 @Suppress("CompositionLocalAllowlist")
 internal val LocalScaffoldPaneViewport = staticCompositionLocalOf<IntState?> { null }
@@ -28,14 +31,11 @@ internal fun ScaffoldPane(
     onPageTurn: (RisoPageTurn) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val area = if (pane == RisoPane.Primary) ScaffoldArea.PrimaryPane else ScaffoldArea.SecondaryPane
+    val isPrimary = pane == RisoPane.Primary
+    val area = if (isPrimary) ScaffoldArea.PrimaryPane else ScaffoldArea.SecondaryPane
     val inPane = Modifier.scaffoldFocus(focus = editing.focus, area = area)
     if (scroll) {
-        // A pane keeps a touch target of content above its page buttons. With the keyboard open, the pane that is
-        // being edited keeps the editing height instead, so only that pane gives up its page buttons for it. The
-        // focus is looked up last, so that it moving changes nothing while the keyboard is closed.
-        val touchTarget = RisoTheme.layout.minimumTouchTarget
-        val isEdited = editing.editorHeight > touchTarget && editing.focus.area == area
+        val buttonsArea = if (isPrimary) ScaffoldArea.PrimaryPageButtons else ScaffoldArea.SecondaryPageButtons
         val viewport = remember { mutableIntStateOf(0) }
         val observed = rememberObservedScroll(
             scroll = rememberScrollState(),
@@ -49,12 +49,12 @@ internal fun ScaffoldPane(
             observed = observed,
             paging = paging,
             pageButtons = pageButtons,
-            modifier = inPane,
-            minimumContentHeight = if (isEdited) editing.editorHeight else touchTarget,
+            buttonsModifier = Modifier.scaffoldFocus(focus = editing.focus, area = buttonsArea),
+            minimumContentHeight = editing.heightAbovePageButtons(pane = area, buttons = buttonsArea),
         ) {
             CompositionLocalProvider(LocalScaffoldPaneViewport provides viewport) {
                 PaneColumn(
-                    modifier = Modifier
+                    modifier = inPane
                         .fillMaxSize()
                         .onSizeChanged { viewport.intValue = it.height }
                         .observedVerticalScroll(observed = observed, paging = paging),
@@ -64,6 +64,23 @@ internal fun ScaffoldPane(
         }
     } else {
         PaneColumn(modifier = inPane.fillMaxSize(), content = content)
+    }
+}
+
+// The least of what a pane shows that stays above its page buttons: a pane too short for that leaves them out. It is
+// a touch target. With the keyboard open, the pane that is being edited keeps the editing height instead, so only
+// that pane gives up its page buttons for it. Page buttons that have the focus stay whatever is left above them:
+// nothing is edited in them, and the focus would go with them. The focus is looked up last, so that it moving changes
+// nothing while the keyboard is closed.
+@Composable
+@ReadOnlyComposable
+private fun ScaffoldEditing.heightAbovePageButtons(pane: ScaffoldArea, buttons: ScaffoldArea): Dp {
+    val touchTarget = RisoTheme.layout.minimumTouchTarget
+    val focused = if (editorHeight > touchTarget) focus.area else null
+    return when {
+        focused == buttons -> 0.dp
+        focused == pane -> editorHeight
+        else -> touchTarget
     }
 }
 

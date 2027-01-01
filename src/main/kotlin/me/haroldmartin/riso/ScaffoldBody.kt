@@ -123,13 +123,14 @@ private fun editedPart(
     paneGap: Int,
 ): EditedPart {
     val slot = DOCKED_AREAS.indexOf(focused)
-    val isInPane = focused == ScaffoldArea.PrimaryPane || focused == ScaffoldArea.SecondaryPane
-    // Nothing in the panes is being edited, so they have no more claim on the height than with the keyboard closed.
-    if (!isInPane) return EditedPart(slot = slot, paneHeight = 0)
+    // With the focus outside the panes, they have no more claim on the height than with the keyboard closed. A pane
+    // keeps the editing height for its page buttons too: without it, a bar could come back as they take the focus
+    // from a field above them, and leave them no room.
+    val pane = focused?.pane ?: return EditedPart(slot = slot, paneHeight = 0)
     // Stacked panes share their height after the gap, so the pane with the focus gets the editing height only when
     // the two have that many times its share between them. The other pane's share doesn't count: a small pane that
     // isn't being edited would otherwise take the room of every bar.
-    val share = stackedPaneFraction?.let { if (focused == ScaffoldArea.PrimaryPane) it.toDouble() else 1.0 - it }
+    val share = stackedPaneFraction?.let { if (pane == RisoPane.Primary) it.toDouble() else 1.0 - it }
     val bothPanes = if (share == null) editorHeight.toDouble() else ceil(editorHeight / share) + paneGap
     return EditedPart(slot = slot, paneHeight = bothPanes.coerceAtMost(availableHeight.toDouble()).toInt())
 }

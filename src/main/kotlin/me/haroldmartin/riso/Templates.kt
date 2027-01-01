@@ -141,10 +141,10 @@ internal const val EQUAL_PANES: Float = 0.5f
  * the arrangement.
  *
  * When there is little room above the keyboard, the scaffold reduces vertical spacing and gives whatever has the
- * focus its room first. A pane with the focus keeps enough height to edit in, and may omit its page buttons. A bar or
- * the docked action with the focus always stays. The scaffold then places the top bar, the docked action and the
- * bottom bar, in that order, while each fits, and temporarily hides the ones that don't. It restores them when the
- * keyboard closes.
+ * focus its room first. A pane with the focus keeps enough height to edit in, and may omit its page buttons unless
+ * they are what has the focus. A bar or the docked action with the focus always stays. The scaffold then places the
+ * top bar, the docked action and the bottom bar, in that order, while each fits, and temporarily hides the ones that
+ * don't. It restores them when the keyboard closes.
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the scaffold.
@@ -158,7 +158,8 @@ internal const val EQUAL_PANES: Float = 0.5f
  * @param pageButtons Whether a scrolling pane shows previous and next page buttons at its bottom end. When the pane is
  * tall enough to keep at least [RisoLayoutTokens.minimumTouchTarget] of content above the buttons and wide enough to
  * fit them, the pane reserves room for them and shows them while its content overflows that remaining space. With
- * the keyboard open, the pane that has the focus may leave more room for editing by omitting the page buttons.
+ * the keyboard open, the pane that has the focus may leave more room for editing by omitting the page buttons, which
+ * stay while one of them has the focus.
  * @param floatingActionButton The screen's main action, usually a [RisoFloatingActionButton], or `null` for none.
  * @param topBar What stays above the panes, usually a [RisoTopBar], or `null` for nothing.
  * @param bottomBar What stays at the bottom, below the action, such as a [RisoUndoBar], or `null` for nothing. It takes

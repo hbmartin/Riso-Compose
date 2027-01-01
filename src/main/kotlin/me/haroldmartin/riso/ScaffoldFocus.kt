@@ -13,11 +13,14 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Dp
 
-// A part of a scaffold that the focus can be in: a pane, or a slot docked above or below the panes.
-internal enum class ScaffoldArea {
+// A part of a scaffold that the focus can be in: what a pane shows, a pane's page buttons, or a slot docked above or
+// below the panes. The page buttons are apart from what their pane shows because nothing is edited in them.
+internal enum class ScaffoldArea(val pane: RisoPane? = null) {
     TopBar,
-    PrimaryPane,
-    SecondaryPane,
+    PrimaryPane(pane = RisoPane.Primary),
+    PrimaryPageButtons(pane = RisoPane.Primary),
+    SecondaryPane(pane = RisoPane.Secondary),
+    SecondaryPageButtons(pane = RisoPane.Secondary),
     Action,
     BottomBar,
 }

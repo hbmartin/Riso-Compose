@@ -15,6 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -29,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -430,6 +434,77 @@ class RisoScaffoldKeyboardTest {
         field.assertIsFocused()
         assertFullyVisibleAboveKeyboard(field, keyboardTop)
         assertFullyVisibleAboveKeyboard(nextPage, keyboardTop)
+    }
+
+    // Nothing is edited in the page buttons, so a pane doesn't give them up for the editing height while they have
+    // the focus: the button would go as it took the focus.
+    @Test
+    @Config(qualifiers = "w800dp-h360dp")
+    fun aPageButtonThatTakesTheFocusStays() {
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            RisoTheme {
+                input = LocalInputModeManager.current
+                RisoScaffold(
+                    primaryPane = { repeat(30) { Text("Line $it") } },
+                    bottomBar = {
+                        RisoTextField(state = rememberTextFieldState(), modifier = Modifier.testTag("reply"))
+                    },
+                )
+            }
+        }
+        val nextPage = composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.riso_next_page))
+        composeRule.onNodeWithTag("reply").performClick().assertIsFocused()
+        val keyboard = content.height - dp(240)
+        val keyboardTop = showKeyboard(height = keyboard)
+        assertFullyVisibleAboveKeyboard(nextPage, keyboardTop)
+        val place = nextPage.fetchSemanticsNode().boundsInRoot
+
+        // A button takes the focus only outside touch mode, as it does from a keyboard or a D-pad.
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        nextPage.requestFocus()
+        showKeyboard(height = keyboard)
+
+        nextPage.assertIsFocused()
+        assertFullyVisibleAboveKeyboard(nextPage, keyboardTop)
+        assertEquals(place, nextPage.fetchSemanticsNode().boundsInRoot)
+        assertFullyVisibleAboveKeyboard(composeRule.onNodeWithTag("reply"), keyboardTop)
+    }
+
+    // The bottom bar is set aside for the field in the pane. The pane keeps its claim on that height when the focus
+    // goes on to its page buttons: if it gave the claim up, the bar would come back and take the buttons' room.
+    @Test
+    @Config(qualifiers = "w800dp-h480dp")
+    fun aPageButtonThatTakesTheFocusFromItsPaneKeepsItsRoom() {
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            RisoTheme {
+                input = LocalInputModeManager.current
+                RisoScaffold(
+                    primaryPane = {
+                        RisoTextField(state = rememberTextFieldState(), modifier = Modifier.testTag("field"))
+                        repeat(30) { Text("Line $it") }
+                    },
+                    bottomBar = { Box(modifier = Modifier.fillMaxWidth().height(150.dp).testTag("bottom")) },
+                )
+            }
+        }
+        val nextPage = composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.riso_next_page))
+        composeRule.onNodeWithTag("field").performClick().assertIsFocused()
+        val keyboard = content.height - dp(240)
+        val keyboardTop = showKeyboard(height = keyboard)
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+        assertFullyVisibleAboveKeyboard(nextPage, keyboardTop)
+        val place = nextPage.fetchSemanticsNode().boundsInRoot
+
+        // A button takes the focus only outside touch mode, as it does from a keyboard or a D-pad.
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        nextPage.requestFocus()
+        showKeyboard(height = keyboard)
+
+        nextPage.assertIsFocused()
+        assertEquals(place, nextPage.fetchSemanticsNode().boundsInRoot)
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
     }
 
     private fun dp(value: Int): Int = with(composeRule.density) { value.dp.roundToPx() }
