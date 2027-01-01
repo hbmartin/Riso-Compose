@@ -65,6 +65,7 @@ internal fun PagedScrollLayout(
     paging: RisoPaging,
     pageButtons: Boolean,
     modifier: Modifier = Modifier,
+    buttonsModifier: Modifier = Modifier,
     minimumContentHeight: Dp = RisoTheme.layout.minimumTouchTarget,
     content: @Composable () -> Unit,
 ) {
@@ -80,7 +81,7 @@ internal fun PagedScrollLayout(
                 PageButtons(
                     hasPrevious = scroll.canScrollBackward,
                     hasNext = scroll.canScrollForward,
-                    modifier = Modifier.pageKeys(state = scroll, paging = paging, handler = observed.keyHandler),
+                    modifier = buttonsModifier.pageKeys(state = scroll, paging = paging, handler = observed.keyHandler),
                     onMove = { isForward ->
                         scope.launch { observed.observation.move(isForward = isForward, snap = paging.snap) }
                     },

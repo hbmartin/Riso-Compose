@@ -7,7 +7,7 @@ androidxCore = "1.20.0"
 androidxLifecycle = "2.11.1"
 junit = "4.13.2"
 androidxTestJunit = "1.3.0"
-robolectric = "4.18.1"
+robolectric = "4.19"
 detekt = "2.0.0-alpha.8"
 # Detekt 2 builds of the third-party rule sets.
 composeRules = "0.7.0"

@@ -63,8 +63,10 @@ so `Auto` chooses its arrangement before the keyboard shortens the panes. An out
 `safeDrawingPadding()` can shorten the constraints used to choose the arrangement.
 
 In a short window, the scaffold makes room for editing by reducing vertical spacing and temporarily setting aside
-controls as needed. The top bar stays when it fits alongside the panes. Dismiss the keyboard to reach any docked
-action or bottom bar that was set aside.
+controls as needed. What has the focus goes first: a pane with the focus keeps enough height to edit in, and a bar or
+the docked action with the focus always stays, such as a top bar with a search field in it. Page buttons with the focus
+stay too. The top bar stays when it fits alongside them. Dismiss the keyboard to reach any docked action or bottom bar
+that was set aside.
 
 A bar and its panes can read `LocalRisoPaneArrangement.current`. For example, hide a top bar only when
 `activePane == RisoPane.Secondary && LocalRisoPaneArrangement.current == RisoPaneArrangement.Single`.
