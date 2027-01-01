@@ -32,32 +32,35 @@ public data class RisoTextAutoSize(
         require(minFontSize <= maxFontSize) { "Minimum font size exceeds maximum" }
     }
 
-    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
-        @Suppress("AvoidVarsExceptWithDelegate")
-        var breaks: BreakIterator? = null
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit =
+        fitFontSize(text) { size -> performLayout(constraints = constraints, text = text, fontSize = size) }
+}
 
-        val step = maxOf(a = stepSize.value, b = (maxFontSize.value - minFontSize.value) / MAX_SIZES)
+internal fun RisoTextAutoSize.fitFontSize(text: AnnotatedString, measure: (TextUnit) -> TextLayoutResult): TextUnit {
+    @Suppress("AvoidVarsExceptWithDelegate")
+    var breaks: BreakIterator? = null
 
-        // A slightly smaller size may split a different word. A binary search could skip valid layouts.
-        @Suppress("AvoidVarsExceptWithDelegate")
-        var size = maxFontSize.value
-        while (size > minFontSize.value) {
-            val result = performLayout(constraints = constraints, text = text, fontSize = size.sp)
-            val isUnclipped = !result.hasVisualOverflow && result.getLineEnd(result.lineCount - 1) == text.length
-            if (isUnclipped && (0 until result.lineCount).none { result.isLineEllipsized(it) }) {
-                val isComplete = (1 until result.lineCount).all { line ->
-                    val iterator = breaks ?: result.lineBreaks(text).also { breaks = it }
-                    iterator.isBoundary(result.getLineStart(line))
-                }
-                if (isComplete) return size.sp
+    val step = maxOf(a = stepSize.value, b = (maxFontSize.value - minFontSize.value) / (MAX_SIZES - 1))
+    // Reserve a layout for the minimum even if float rounding reduces the effective decrement.
+    val sizes = generateSequence(maxFontSize.value) { size -> (size - step).takeIf { it < size } }
+        .takeWhile { it > minFontSize.value }
+        .take(MAX_SIZES - 1)
+        .map { it.sp } + minFontSize
+
+    // A slightly smaller size may split a different word. A binary search could skip valid layouts.
+    for (size in sizes) {
+        val result = measure(size)
+        if (size == minFontSize) break
+        val isUnclipped = !result.hasVisualOverflow && result.getLineEnd(result.lineCount - 1) == text.length
+        if (isUnclipped && (0 until result.lineCount).none { result.isLineEllipsized(it) }) {
+            val isComplete = (1 until result.lineCount).all { line ->
+                val iterator = breaks ?: result.lineBreaks(text).also { breaks = it }
+                iterator.isBoundary(result.getLineStart(line))
             }
-            val next = size - step
-            if (next >= size) break
-            size = next
+            if (isComplete) return size
         }
-        performLayout(constraints = constraints, text = text, fontSize = minFontSize)
-        return minFontSize
     }
+    return minFontSize
 }
 
 // Every size tried is a layout of the whole text, during measurement.

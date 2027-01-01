@@ -3,6 +3,7 @@ package me.haroldmartin.riso
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
@@ -31,7 +32,8 @@ public fun RisoWindowColors(colors: RisoColors = RisoTheme.colors) {
         val previous = window.decorView.background
         val isLightStatus = controller.isAppearanceLightStatusBars
         val isLightNavigation = controller.isAppearanceLightNavigationBars
-        val barFlags = window.attributes.flags and BAR_FLAGS
+        val hasLegacyBarFlags = Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+        val barFlags = if (hasLegacyBarFlags) window.attributes.flags and BAR_FLAGS else 0
         val hasDarkIcons = checkColorFor(background) == Color.Black
         val drawable = background.toArgb().toDrawable()
         window.setBackgroundDrawable(drawable)
@@ -61,7 +63,7 @@ public fun RisoWindowColors(colors: RisoColors = RisoTheme.colors) {
             controller.isAppearanceLightNavigationBars = isLightNavigation
             // Before Android 11, asking for dark icons also stops a bar being translucent and has the window draw
             // behind it. Taking the icons back leaves that as it is, so put back what the window had.
-            window.setFlags(barFlags, BAR_FLAGS)
+            if (hasLegacyBarFlags) window.setFlags(barFlags, BAR_FLAGS)
         }
         restore
     }

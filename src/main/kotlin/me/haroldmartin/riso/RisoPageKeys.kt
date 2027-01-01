@@ -25,8 +25,8 @@ import androidx.core.view.ViewCompat
  * While any registration exists in the window, automatic routing yields to these registrations, even if
  * all are disabled. The last enabled registration that can turn a page wins.
  *
- * At the edge the key passes through. A key that is held down stays with the pager it first turned until it is
- * released. While a text field has focus it keeps Page Up and Page Down. Volume paging requires
+ * A fresh press at the edge passes through. Repeats of an owned Page Up or Page Down stay with that pager
+ * until release. While a text field has focus it keeps Page Up and Page Down. Volume paging requires
  * [RisoPaging.volumeKeys]. Call inside a dialog to affect only its window. On Android 8 the host must be an AndroidX
  * ComponentActivity.
  *
@@ -40,21 +40,19 @@ public fun RisoPageKeys(pager: RisoPager, enabled: Boolean = RisoTheme.paging.ke
 
 // A pane can host its own list or scroll instead of the scaffold's scroll.
 @Suppress("CompositionLocalAllowlist")
-internal val LocalPageTarget = staticCompositionLocalOf { PageKeyScope() }
+internal val LocalPageTarget = staticCompositionLocalOf<PageKeyScope?> { null }
 
 // Whether what's inside comes first for the keys nothing is focused for. With two panes showing, the one the keys are
 // meant for does, and the other still gets them while the first has nothing to page. A scope ranks only what's in its
 // own window: a dialog or a popup opened from inside it starts over, since it's all there is to page there.
 internal class PageKeyScope(
-    private val view: View? = null,
-    private val isPreferred: Boolean = true,
-    private val parent: PageKeyScope? = null,
+    private val view: View,
+    val layout: Any,
+    val isPreferred: Boolean,
+    private val parent: PageKeyScope?,
 ) {
-    fun prefers(root: View): Boolean {
-        val isElsewhere = view?.rootView !== root
-        val isFirst = isPreferred && parent?.prefers(root) != false
-        return isElsewhere || isFirst
-    }
+    fun inWindow(root: View): List<PageKeyScope> =
+        generateSequence(this) { it.parent }.takeWhile { it.view.rootView === root }.toList()
 }
 
 @Composable
@@ -100,7 +98,7 @@ internal class PageTarget(
     val pager: () -> RisoPager,
     val paging: () -> RisoPaging,
     val isAutomatic: () -> Boolean,
-    private val scope: () -> PageKeyScope,
+    private val scope: () -> PageKeyScope?,
 ) {
     // Where the container is in the tree, while it's there. A target of RisoPageKeys has no place of its own.
     @Suppress("AvoidVarsExceptWithDelegate")
@@ -116,11 +114,7 @@ internal class PageTarget(
 
     fun hasPages(): Boolean = pager().hasNext || pager().hasPrevious
 
-    // A scroll takes for itself the Page Up or Page Down its handler lets go, and moves without regard for pages. A
-    // key held for something else gets past a handler only if the handler's own pager has nowhere to go either.
-    fun isKeptFrom(event: KeyEvent): Boolean = !event.isVolumeKey() && pager().canTurn(isForward = event.isForward())
-
-    fun isPreferred(): Boolean = scope().prefers(view.rootView)
+    fun paneScopes(root: View): List<PageKeyScope> = scope()?.inWindow(root).orEmpty()
 
     fun accepts(event: KeyEvent): Boolean {
         val config = paging()
@@ -175,25 +169,24 @@ private class WindowPageKeys(private val root: View) {
     }
 
     private fun press(event: KeyEvent, focused: PageTarget?): Boolean {
-        val holder = keys.holder(event.key).takeIf { event.nativeKeyEvent.repeatCount > 0 } as? PageTarget
+        val holder = keys.holder(event.key).takeIf { event.nativeKeyEvent.repeatCount > 0 }
         val target = resolve(event = event, focused = focused, holder = holder)
-        if (keys.onKey(event, pager = target?.pager(), holder = target)) return true
-        return holder != null && focused != null && focused !== holder && focused.isKeptFrom(event)
+        return keys.onKey(event, pager = target?.pager(), holder = target)
     }
 
     private fun resolve(event: KeyEvent, focused: PageTarget?, holder: PageTarget?): PageTarget? {
-        if (focused != null) {
+        val isEditorFocused = root.findFocus()?.onCheckIsTextEditor() == true
+        val isVolume = event.isVolumeKey()
+        // Leave unclaimed volume keys from a text editor to window routing, even inside a short pager.
+        if (focused != null && (!isEditorFocused || !isVolume)) {
             // Suppress only the fallback for this dispatch. Android can recycle the native event.
             focusedEvent = event.nativeKeyEvent
             root.post { focusedEvent = null }
         }
         // A nested scroll hears a held key before the pane that is turning for it.
         val target = if (holder == null) focused ?: unhandled(event) else holder.takeIf { it in targets }
-        return target?.takeIf { !event.isLeftToEditor() && it.accepts(event) }
+        return target?.takeIf { (isVolume || !isEditorFocused) && it.accepts(event) }
     }
-
-    // A text field keeps Page Up and Page Down, whatever comes with them. The volume keys mean nothing to it.
-    private fun KeyEvent.isLeftToEditor(): Boolean = !isVolumeKey() && root.findFocus()?.onCheckIsTextEditor() == true
 
     private fun unhandled(event: KeyEvent): PageTarget? {
         val isForward = event.isForward()
@@ -211,7 +204,17 @@ private class WindowPageKeys(private val root: View) {
     // meant.
     private fun automatic(event: KeyEvent, isForward: Boolean): PageTarget? {
         val able = targets.filter { it.isAutomatic() && it.isShown() && it.accepts(event) && it.hasPages() }
-        val candidates = able.filter { it.isPreferred() }.ifEmpty { able }
+        val scopes = able.associateWith { it.paneScopes(root) }
+        // Apply preferences within each layout. A pager around both panes is outside their choice, and a nested
+        // layout in a fallback pane still gets to choose between its own panes.
+        val preferredLayouts = scopes.values.asSequence()
+            .flatten()
+            .filter { it.isPreferred }
+            .map { it.layout }
+            .toSet()
+        val candidates = able.filter { target ->
+            scopes[target].orEmpty().all { it.isPreferred || it.layout !in preferredLayouts }
+        }
         val innermost = candidates.maxByOrNull { target -> target.enclosing().count { it in candidates } }
         val nested = listOfNotNull(innermost) + innermost?.enclosing().orEmpty().filter { it in candidates }
         return nested.takeIf { it.size == candidates.size }?.firstOrNull { it.pager().canTurn(isForward) }
@@ -222,4 +225,4 @@ private fun KeyEvent.isVolumeKey(): Boolean = key == Key.VolumeDown || key == Ke
 
 private fun KeyEvent.isForward(): Boolean = key == Key.PageDown || key == Key.VolumeDown
 
-private fun KeyEvent.isPagingKey(): Boolean = key == Key.PageDown || key == Key.PageUp || isVolumeKey()
+private fun KeyEvent.isPagingKey(): Boolean = isDedicatedPageKey() || isVolumeKey()

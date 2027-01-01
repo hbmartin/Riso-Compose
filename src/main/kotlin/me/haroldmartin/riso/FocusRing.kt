@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -97,7 +98,11 @@ private class FocusRingNode(initial: FocusRingElement) :
     }
 
     override fun onFocusEvent(focusState: FocusState) {
-        isFocused = focusState.isFocused
+        if (isFocused != focusState.isFocused) {
+            isFocused = focusState.isFocused
+            // Focus can reach semantics before the snapshot change schedules a redraw.
+            drawing.invalidateDraw()
+        }
     }
 
     override fun onReset() {

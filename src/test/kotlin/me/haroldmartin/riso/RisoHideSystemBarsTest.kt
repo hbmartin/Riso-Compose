@@ -117,6 +117,28 @@ class RisoHideSystemBarsTest {
     }
 
     @Test
+    @Config(sdk = [30])
+    @Suppress("DEPRECATION")
+    fun windowColorsPreserveHostBarFlagChangesOnAndroid11() {
+        val visible = mutableStateOf(true)
+        val window = composeRule.activity.window
+        val flag = WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
+        composeRule.runOnUiThread { window.clearFlags(flag) }
+        composeRule.setContent {
+            RisoTheme {
+                if (visible.value) RisoWindowColors()
+                Text("Screen")
+            }
+        }
+        composeRule.runOnIdle {
+            window.addFlags(flag)
+            assertEquals(flag, window.attributes.flags and flag)
+            visible.value = false
+        }
+        composeRule.runOnIdle { assertEquals(flag, window.attributes.flags and flag) }
+    }
+
+    @Test
     fun aDialogOwnsItsOwnPaletteAndVisibilityWithoutChangingTheActivity() {
         val activity = composeRule.activity.window
         val previous = activity.decorView.background

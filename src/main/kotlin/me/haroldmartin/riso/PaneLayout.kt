@@ -48,12 +48,17 @@ internal fun PaneLayout(
     // only while that pane has nothing to page.
     val keys = LocalPageTarget.current
     val view = LocalView.current
+    val paneLayout = remember { Any() }
     val targetPane = pageKeyPane.takeIf { hasBothPanes }
     val primaryKeys = remember(view, keys, targetPane) {
-        PageKeyScope(view = view, isPreferred = targetPane != RisoPane.Secondary, parent = keys)
+        targetPane?.let {
+            PageKeyScope(view = view, layout = paneLayout, isPreferred = it == RisoPane.Primary, parent = keys)
+        } ?: keys
     }
     val secondaryKeys = remember(view, keys, targetPane) {
-        PageKeyScope(view = view, isPreferred = targetPane != RisoPane.Primary, parent = keys)
+        targetPane?.let {
+            PageKeyScope(view = view, layout = paneLayout, isPreferred = it == RisoPane.Secondary, parent = keys)
+        } ?: keys
     }
     val gap = RisoTheme.layout.paneGap
     val measurePolicy = remember(hasBothPanes, arrangement, primaryPaneFraction, gap, maxWidth) {
