@@ -443,6 +443,26 @@ class RisoDialogTest {
         composeRule.onNodeWithTag("dialog").assertHeightIsEqualTo(150.dp)
     }
 
+    // A dialog is a window of its own, whatever the arrangement of the screen that opened it.
+    @Test
+    fun aDialogIsNotAPaneOfTheScreenThatOpenedIt() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    primaryPane = { Text("List " + LocalRisoPaneArrangement.current.name) },
+                    secondaryPane = {
+                        RisoDialog(onDismissRequest = {}) {
+                            Text("Dialog " + LocalRisoPaneArrangement.current.name)
+                        }
+                    },
+                    layoutMode = RisoLayoutMode.TwoPane,
+                )
+            }
+        }
+        composeRule.onNodeWithText("List SideBySide").assertExists()
+        composeRule.onNodeWithText("Dialog Single").assertExists()
+    }
+
     @Test
     fun backAndOutsideTapsRequestDismissalOnceEach() {
         lateinit var window: Window

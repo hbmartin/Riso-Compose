@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
+import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -30,6 +31,7 @@ public fun RisoWindowColors(colors: RisoColors = RisoTheme.colors) {
         val previous = window.decorView.background
         val isLightStatus = controller.isAppearanceLightStatusBars
         val isLightNavigation = controller.isAppearanceLightNavigationBars
+        val barFlags = window.attributes.flags and BAR_FLAGS
         val hasDarkIcons = checkColorFor(background) == Color.Black
         val drawable = background.toArgb().toDrawable()
         window.setBackgroundDrawable(drawable)
@@ -57,10 +59,19 @@ public fun RisoWindowColors(colors: RisoColors = RisoTheme.colors) {
             window.setBackgroundDrawable(previous)
             controller.isAppearanceLightStatusBars = isLightStatus
             controller.isAppearanceLightNavigationBars = isLightNavigation
+            // Before Android 11, asking for dark icons also stops a bar being translucent and has the window draw
+            // behind it. Taking the icons back leaves that as it is, so put back what the window had.
+            window.setFlags(barFlags, BAR_FLAGS)
         }
         restore
     }
 }
+
+// The translucent flags are deprecated, and still what a window on Android 10 or older may have.
+@Suppress("DEPRECATION")
+private const val BAR_FLAGS = WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+    WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION or
+    WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
 
 private tailrec fun Context.activityWindow(): Window? = when (this) {
     is Activity -> window

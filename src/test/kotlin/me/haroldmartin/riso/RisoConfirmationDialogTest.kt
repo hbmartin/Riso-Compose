@@ -52,8 +52,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -413,6 +415,31 @@ class RisoConfirmationDialogTest {
         message.requestFocus().assertIsFocused()
         assertEquals("the ring", Color.Black, pixel(x = text.left - 2.dp, y = text.top + 24.dp))
         assertEquals("text after focus", text, composeRule.onNodeWithText("This clears", substring = true).getUnclippedBoundsInRoot())
+    }
+
+    // A dialog has nothing around it to pass a swipe to, and no page buttons to reach the rest with.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w400dp-h640dp")
+    fun anOverflowingDialogTurnsItsPageForASwipeWhenTheThemePassesSwipesOn() {
+        composeRule.setContent {
+            RisoTheme(paging = RisoPaging(swipeMode = RisoPageSwipeMode.PassThrough)) {
+                RisoConfirmationDialog(
+                    title = "Remove archive?",
+                    message = "This clears offline chapters and notes. ".repeat(60),
+                    confirm = RisoPickerAction(label = "Remove", onClick = {}),
+                    dismissLabel = "Keep",
+                    onDismissRequest = {},
+                )
+            }
+        }
+        val message = composeRule.onNodeWithText("This clears", substring = true)
+        val top = message.getUnclippedBoundsInRoot().top
+
+        message.performTouchInput { swipeUp(startY = visibleSize.height * 0.8f, endY = visibleSize.height * 0.2f) }
+        composeRule.waitForIdle()
+
+        assertTrue(message.getUnclippedBoundsInRoot().top < top)
     }
 
     @Test

@@ -48,8 +48,8 @@ RisoTheme(paging = RisoPaging(keys = hardwarePaging, volumeKeys = volumePaging))
 ```
 
 Dedicated keys work after a tap. Volume buttons require both flags. To reserve shortcuts on an alarm screen,
-provide a nested theme with `paging = RisoTheme.paging.copy(keys = false)`. A new `RisoPaging(overlap = 48.dp)`
-would enable dedicated keys again. Controls accepting just `keys` inherit the other supported settings.
+provide a nested theme with `paging = RisoTheme.paging.copy(keys = false)`. It keeps the colors and the other
+tokens of the theme around it. A new `RisoPaging(overlap = 48.dp)` would enable dedicated keys again. Controls accepting just `keys` inherit the other supported settings.
 Use [explicit routing](../README.md#page-buttons) for multiple unrelated lists. A disabled explicit handler still
 suppresses the automatic fallback in that window.
 

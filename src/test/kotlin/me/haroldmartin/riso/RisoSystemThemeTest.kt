@@ -21,6 +21,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,6 +50,28 @@ class RisoSystemThemeTest {
             assertEquals(riso.body, typography.bodyLarge)
             assertEquals(riso.label, typography.labelLarge)
             assertEquals(riso.supporting, typography.bodySmall)
+        }
+    }
+
+    // A theme inside another changes what it names and nothing else.
+    @Test
+    fun aNestedThemeKeepsWhatItDoesNotName() {
+        val dark = RisoThemeDefaults.darkColors
+        val large = RisoTypography(body = RisoThemeDefaults.typography.body.copy(fontSize = 31.sp))
+        val wide = RisoSpacing(medium = 40.dp)
+        lateinit var nested: List<Any>
+        lateinit var reset: RisoColors
+        composeRule.setContent {
+            RisoTheme(colors = dark, typography = large, spacing = wide) {
+                RisoTheme(paging = RisoTheme.paging.copy(keys = false)) {
+                    nested = listOf(RisoTheme.colors, RisoTheme.typography, RisoTheme.spacing, RisoTheme.paging)
+                    RisoTheme(colors = RisoThemeDefaults.colors) { reset = RisoTheme.colors }
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(listOf(dark, large, wide, RisoPaging(keys = false)), nested)
+            assertEquals(RisoThemeDefaults.colors, reset)
         }
     }
 

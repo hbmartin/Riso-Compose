@@ -312,6 +312,11 @@ public object RisoTheme {
  * Each token group can be replaced independently. Pass [RisoThemeDefaults.darkColors] for a dark theme or
  * [RisoThemeDefaults.systemThemeColors] to follow Android's theme.
  *
+ * A group that isn't passed keeps the value of the theme around this one, so a nested theme changes only what it
+ * names: `RisoTheme(paging = RisoTheme.paging.copy(keys = false))` keeps the colors and the type of the screen it is
+ * on. Outside any theme, that value is the one in [RisoThemeDefaults]. To go back to a default inside another theme,
+ * pass it: `RisoTheme(colors = RisoThemeDefaults.colors)`.
+ *
  * @param colors The colors to provide.
  * @param typography The text styles to provide.
  * @param spacing The spacing scale to provide.
@@ -324,13 +329,13 @@ public object RisoTheme {
  */
 @Composable
 public fun RisoTheme(
-    colors: RisoColors = RisoThemeDefaults.colors,
-    typography: RisoTypography = RisoThemeDefaults.typography,
-    spacing: RisoSpacing = RisoThemeDefaults.spacing,
-    borders: RisoBorders = RisoThemeDefaults.borders,
-    shapes: RisoShapes = RisoThemeDefaults.shapes,
-    layout: RisoLayoutTokens = RisoThemeDefaults.layout,
-    fields: RisoFieldTokens = RisoThemeDefaults.fields,
+    colors: RisoColors = RisoTheme.colors,
+    typography: RisoTypography = RisoTheme.typography,
+    spacing: RisoSpacing = RisoTheme.spacing,
+    borders: RisoBorders = RisoTheme.borders,
+    shapes: RisoShapes = RisoTheme.shapes,
+    layout: RisoLayoutTokens = RisoTheme.layout,
+    fields: RisoFieldTokens = RisoTheme.fields,
     paging: RisoPaging = RisoTheme.paging,
     content: @Composable () -> Unit,
 ) {

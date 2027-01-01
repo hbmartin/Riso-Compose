@@ -191,7 +191,8 @@ class CollectionExampleTest {
     @Test
     @Config(qualifiers = "w1000dp-h800dp")
     fun twoPaneHardwareKeysRouteToOneActivePagerAndSuspendDuringEditAndDialog() {
-        openCollection()
+        // With volume paging off, a volume key is left alone whatever the screen does.
+        openCollectionWithVolumeKeys()
         position("1–", " of 25").assertIsDisplayed()
         composeRule.onNodeWithText("Select an article").assertIsDisplayed()
 
@@ -339,6 +340,16 @@ class CollectionExampleTest {
         composeRule.onNode(hasText("Saved") and isSelectable()).assertDoesNotExist()
         composeRule.onNodeWithText("Filters").performClick()
         composeRule.onNode(hasText("Saved") and isSelectable()).assertIsDisplayed()
+    }
+
+    private fun openCollectionWithVolumeKeys() {
+        composeRule.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                RisoTheme(paging = RisoPaging(volumeKeys = true)) { CollectionExample(onClose = {}) }
+            }
+        }
+        composeRule.onNode(hasText("Articles") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assertIsDisplayed()
     }
 
     private fun openCollection() {

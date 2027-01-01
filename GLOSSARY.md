@@ -49,7 +49,7 @@ _Avoid_: focus indicator, highlight
 ### Components
 
 **Tab bar** (`RisoTabBar`) switches between an app's main destinations. Each `RisoTab` has a name and an icon.
-A **segmented control** chooses among options on one screen.
+For choices within one screen, use a **Segmented control**.
 
 **Round toggle** (`RisoRoundToggleButton`) is a circular checked control with a short mark and a full spoken name.
 

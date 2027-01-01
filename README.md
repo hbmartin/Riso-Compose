@@ -155,7 +155,10 @@ A day's content that is taller than its share of the month is cut off at the cel
 
 - Dedicated page keys now work after touch. Restore volume paging explicitly with
   `RisoTheme(paging = RisoPaging(volumeKeys = true)) { App() }`. Review [key routing](#page-buttons)
-  if an alarm or another screen owns these shortcuts.
+  if an alarm or another screen owns these shortcuts. A text field with focus keeps Page Up and Page Down,
+  and the volume keys still turn pages behind it when volume paging is on.
+- A `RisoTheme` inside another now keeps every group of tokens it isn't given, where it used to go back to the
+  defaults. To get a default back, pass it: `RisoTheme(colors = RisoThemeDefaults.colors)`.
 - Recompile consumers of `RisoPaging`, `RisoTheme`, `RisoScaffold`, `RisoConfirmationDialog` and `RisoStepper`.
   Their signatures changed. Use named arguments for an existing positional `secondaryPane` or `content`.
   The stepper accepts `enabled` and a composable formatter. Wrap stored functions as
@@ -694,9 +697,12 @@ rows as fit, and turning the page replaces them all.
 ### Page buttons
 
 A single list or scroll handles Page Up and Page Down after a tap without registration.
-Focused controls get the first chance. Text editors keep editing keys. With two visible panes,
-the fallback is `activePane`. Override it with `pageKeyPane` without changing which pane appears
-on a narrow display. At an edge the key passes through. Automatic routing never pages the other pane.
+Focused controls get the first chance. A text field with focus keeps Page Up and Page Down, and the volume keys
+still turn pages. With two visible panes, the fallback is `activePane`. Override it with `pageKeyPane` without
+changing which pane appears on a narrow display. The other pane gets the keys only while that pane has nothing
+to page. A list inside a scrolling pane or dialog pages first, then the scroll around it. At an edge the key
+passes through. A key that is held down stays with what it first turned until it is released, so nothing else
+starts to move when that reaches its last page.
 
 ```kotlin
 RisoTheme(paging = RisoPaging(keys = hardwarePaging, volumeKeys = useVolume)) {
@@ -712,7 +718,8 @@ A standalone `keys` argument changes only that flag. The volume buttons control 
 `keys` and `volumeKeys` are enabled. With `keys = false` a confirmation dialog remains readable using
 arrow keys and Tab. Standard Compose focus movement or continuous scrolling can still use Page Up and Down.
 
-If several independent lists can page, the automatic fallback leaves the key alone.
+If several independent lists can page, the automatic fallback leaves the key alone. A list that doesn't take
+the key doesn't count: one with `keys = false`, or one without volume paging when the key is a volume key.
 Use `RisoPageKeys(pager = chosen)` to select one. Any explicit registration in a window,
 even a disabled one, suppresses automatic handling of unclaimed presses there. The most recently enabled
 registration that can turn wins. Disable focused handling as well when reserving shortcuts for an app.

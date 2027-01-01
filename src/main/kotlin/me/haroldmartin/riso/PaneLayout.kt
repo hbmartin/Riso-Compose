@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 
 internal fun requirePaneSizes(primaryPaneFraction: Float, maxContentWidth: Dp) {
@@ -43,8 +44,17 @@ internal fun PaneLayout(
         SideEffect { paneStates.removeState(RisoPane.Secondary.name) }
     }
     val hasBothPanes = secondaryPane != null && arrangement != PaneArrangement.Single
-    val isTarget = LocalPageTarget.current
+    // With both panes showing, the keys nothing is focused for go to the pane they are meant for, and to the other one
+    // only while that pane has nothing to page.
+    val keys = LocalPageTarget.current
+    val view = LocalView.current
     val targetPane = pageKeyPane.takeIf { hasBothPanes }
+    val primaryKeys = remember(view, keys, targetPane) {
+        PageKeyScope(view = view, isPreferred = targetPane != RisoPane.Secondary, parent = keys)
+    }
+    val secondaryKeys = remember(view, keys, targetPane) {
+        PageKeyScope(view = view, isPreferred = targetPane != RisoPane.Primary, parent = keys)
+    }
     val gap = RisoTheme.layout.paneGap
     val measurePolicy = remember(hasBothPanes, arrangement, primaryPaneFraction, gap, maxWidth) {
         PaneMeasurePolicy(
@@ -59,7 +69,7 @@ internal fun PaneLayout(
             if (hasBothPanes || secondaryPane == null || activePane == RisoPane.Primary) {
                 CompositionLocalProvider(
                     LocalResolvedArrangement provides arrangement,
-                    LocalPageTarget provides (isTarget && targetPane != RisoPane.Secondary),
+                    LocalPageTarget provides primaryKeys,
                 ) {
                     Box { paneStates.SaveableStateProvider(key = RisoPane.Primary.name, content = primaryPane) }
                 }
@@ -67,7 +77,7 @@ internal fun PaneLayout(
             if (secondaryPane != null && (hasBothPanes || activePane == RisoPane.Secondary)) {
                 CompositionLocalProvider(
                     LocalResolvedArrangement provides arrangement,
-                    LocalPageTarget provides (isTarget && targetPane != RisoPane.Primary),
+                    LocalPageTarget provides secondaryKeys,
                 ) {
                     Box { paneStates.SaveableStateProvider(key = RisoPane.Secondary.name, content = secondaryPane) }
                 }

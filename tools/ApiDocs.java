@@ -67,18 +67,25 @@ class ApiDocs {
                 boolean companion = type instanceof KtObjectDeclaration obj && obj.isCompanion();
                 scan(type.getDeclarations(), companion ? prefix : name + ".");
                 if (companion) continue;
+                String sealed = type.hasModifier(KtTokens.SEALED_KEYWORD) ? "sealed " : "";
                 if (type instanceof KtClass cls && cls.isEnum()) {
-                    signature = "enum class " + name + " { " + cls.getDeclarations().stream()
+                    // An enum's constructor isn't callable, but its public properties are part of the API.
+                    String properties = cls.getPrimaryConstructorParameters().stream()
+                        .filter(p -> p.hasValOrVar() && p.hasModifier(KtTokens.PUBLIC_KEYWORD))
+                        .map(p -> (p.isMutable() ? "var " : "val ") + p.getName() + ": " + p.getTypeReference().getText())
+                        .collect(Collectors.joining(", "));
+                    signature = "enum class " + name + (properties.isEmpty() ? "" : "(" + properties + ")") + " { "
+                        + cls.getDeclarations().stream()
                         .filter(d -> d instanceof KtEnumEntry).map(d -> ((KtEnumEntry)d).getName())
                         .collect(Collectors.joining(", ")) + " }";
                 } else if (type instanceof KtObjectDeclaration) {
                     signature = "object " + name;
                 } else if (type instanceof KtClass cls && cls.isInterface()) {
-                    signature = "interface " + name;
+                    signature = sealed + "interface " + name;
                 } else {
                     params = type.getPrimaryConstructorParameters();
                     callable = true;
-                    signature = (type.hasModifier(KtTokens.DATA_KEYWORD) ? "data " : "")
+                    signature = sealed + (type.hasModifier(KtTokens.DATA_KEYWORD) ? "data " : "")
                         + "class " + name + parameters(params);
                 }
             } else if (named instanceof KtProperty property) {

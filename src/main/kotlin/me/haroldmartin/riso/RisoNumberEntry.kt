@@ -123,13 +123,15 @@ private fun NumberKeys(input: NumericInput, enabled: Boolean, onKey: (Char) -> U
                 if (key == ' ') {
                     Spacer(modifier = Modifier.weight(1f))
                 } else {
-                    RisoButton(
+                    // A key with nothing to do keeps its focus: pressing the decimal point turns that very key off.
+                    RisoButtonBody(
+                        onClick = { onKey(key) },
+                        enabled = enabled && input.edit(key) != null,
+                        isFocusKept = enabled,
                         modifier = Modifier.weight(1f).fillMaxHeight().semantics {
                             description?.let { contentDescription = it }
                         },
-                        enabled = enabled && input.edit(key) != null,
                         contentPadding = PaddingValues(spacing),
-                        onClick = { onKey(key) },
                     ) { Text(text = key.toString()) }
                 }
             }

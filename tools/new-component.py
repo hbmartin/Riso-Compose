@@ -73,7 +73,7 @@ private fun NAMEPreview() = Gallery {
         if path.exists() or path.is_symlink():
             parser.error(f"Already exists: {path}")
     for path in source("main").parent.glob("*.kt"):
-        if re.search(rf"\b(?:fun|class|object|interface)\s+(?:<[^>]+>\s+)?{name}\b", path.read_text()):
+        if re.search(rf"\b(?:fun|class|object|interface)\s+(?:<[^>]+>\s+)?{name}\b", path.read_text(encoding="utf-8")):
             parser.error(f"{name} is already declared in {path.name}")
     for path, template in files.items():
         with path.open("x", encoding="utf-8") as target:

@@ -6,6 +6,7 @@ import android.view.View
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import androidx.core.view.WindowCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -59,6 +61,9 @@ class RisoHideSystemBarsTest {
         val window = composeRule.activity.window
         val bars = WindowCompat.getInsetsController(window, window.decorView)
         val previous = bars.isAppearanceLightStatusBars
+        val previousNavigation = bars.isAppearanceLightNavigationBars
+        composeRule.runOnUiThread { window.setBackgroundDrawable(ColorDrawable(Color.Magenta.toArgb())) }
+        val background = window.decorView.background
         composeRule.setContent {
             RisoTheme(colors = if (ink.value) RisoThemeDefaults.darkColors else RisoThemeDefaults.colors) {
                 if (visible.value) {
@@ -81,8 +86,34 @@ class RisoHideSystemBarsTest {
         }
         composeRule.runOnIdle {
             assertEquals(previous, bars.isAppearanceLightStatusBars)
+            assertEquals(previousNavigation, bars.isAppearanceLightNavigationBars)
+            assertSame(background, window.decorView.background)
             assertBarsRestored(window)
         }
+    }
+
+    // Before Android 11, asking for dark icons also stops a bar being translucent, and taking them back doesn't undo it.
+    @Test
+    @Config(sdk = [29])
+    @Suppress("DEPRECATION")
+    fun windowColorsPutBackTheBarFlagsOfAnOlderAndroid() {
+        val visible = mutableStateOf(true)
+        val window = composeRule.activity.window
+        val translucent = WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+            WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
+        val mask = translucent or WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+        composeRule.runOnUiThread { window.setFlags(translucent, mask) }
+        composeRule.setContent {
+            RisoTheme {
+                if (visible.value) RisoWindowColors()
+                Text("Screen")
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS, window.attributes.flags and mask)
+            visible.value = false
+        }
+        composeRule.runOnIdle { assertEquals(translucent, window.attributes.flags and mask) }
     }
 
     @Test

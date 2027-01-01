@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,7 +26,6 @@ internal fun ListEditorExample() {
     var notes by rememberSaveable { mutableStateOf(List(NOTE_COUNT) { "Note ${it + 1}" }) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var active by rememberSaveable { mutableStateOf(RisoPane.Primary) }
-    BackHandler(enabled = active == RisoPane.Secondary) { active = RisoPane.Primary }
     RisoScaffold(
         activePane = active,
         pageKeyPane = RisoPane.Primary,
@@ -43,15 +43,21 @@ internal fun ListEditorExample() {
             }
         },
         secondaryPane = {
+            val isAlone = LocalRisoPaneArrangement.current == RisoPaneArrangement.Single
+            // Side by side the list is showing already, so Back has nothing to return to and leaves the screen.
+            BackHandler(enabled = isAlone && active == RisoPane.Secondary) { active = RisoPane.Primary }
             RisoPagedScroll {
-                RisoTextField(
-                    label = "Note",
-                    value = notes[selected],
-                    onValueChange = { text -> notes = notes.mapIndexed { i, old -> if (i == selected) text else old } },
-                )
-                if (LocalRisoPaneArrangement.current == RisoPaneArrangement.Single) {
-                    RisoButton(onClick = { active = RisoPane.Primary }) { Text("All notes") }
+                // Each note gets a field of its own, so undo can't bring back the text of the note shown before.
+                key(selected) {
+                    RisoTextField(
+                        label = "Note",
+                        value = notes[selected],
+                        onValueChange = { text ->
+                            notes = notes.mapIndexed { i, old -> if (i == selected) text else old }
+                        },
+                    )
                 }
+                if (isAlone) RisoButton(onClick = { active = RisoPane.Primary }) { Text("All notes") }
             }
         },
     )

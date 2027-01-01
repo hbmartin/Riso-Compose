@@ -82,8 +82,16 @@ showcase app. Use the terms in `GLOSSARY.md`.
   `RisoPagedScroll` and that modifier with a `RisoPageState` all go through `ObservedScroll.kt`, so a page is the same
   step in each. The page state is published after the first frame, so a screenshot preview that needs it sets it.
 - Page keys work after touch. Focus takes priority, then explicit `RisoPageKeys` registrations or the automatic target
-  in the same window. Inherit `RisoTheme.paging` and pass overrides down to both a dialog and its list. Volume paging
-  requires both `keys` and `volumeKeys`. With hardware paging off, arrows scroll a confirmation and Tab reaches actions.
+  in the same window: whatever shows, takes the key and has pages. Containers inside one another page from the inside
+  out, so each has a `PageTargetNode` in the tree; beside one another they are left alone. With two panes the
+  `pageKeyPane` one comes first and the other pages while it has nothing to page. A held key stays with the pager it
+  first turned until its release, whichever handler hears the repeats. A handler lets a Page Up or Page Down pass only
+  when its own pager can't move either: the scroll around it takes what it lets go and moves without pages. A focused
+  text field keeps Page Up and Page Down, and volume keys still page. Inherit `RisoTheme.paging` and pass overrides
+  down to both a dialog and its list; a dialog's own scroll never passes swipes on (`RisoPaging.inDialog()`). Volume
+  paging requires both `keys` and `volumeKeys`. With hardware paging off, arrows scroll a confirmation and Tab reaches
+  actions.
+- `RisoTheme`'s parameters default to the theme around it, so a nested theme changes only what it names.
 - Public state belongs to callers. Components take a value and a change callback; only presentational UI state
   (`RisoExpandableSection`, `RisoSelectField`, and `RisoDatePicker`'s convenience overloads) keeps its own state.
   `RisoTextField`'s `String` overload keeps a `TextFieldState` only to leave the keyboard's composing text alone, and

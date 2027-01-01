@@ -51,6 +51,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -63,6 +64,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -77,6 +79,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
@@ -195,6 +198,30 @@ class RisoPickerDialogTest {
                 )
             }
         }
+    }
+
+    // The body has no page buttons, so a swipe it passed on would leave the actions out of reach of touch.
+    @Test
+    @Config(qualifiers = "w320dp-h240dp")
+    fun aPickerTallerThanItsWindowTurnsItsPageForASwipeWhenTheThemePassesSwipesOn() {
+        composeRule.setContent {
+            RisoTheme(paging = RisoPaging(swipeMode = RisoPageSwipeMode.PassThrough)) {
+                RisoPickerDialog(
+                    onDismissRequest = {},
+                    title = "Choose item",
+                    primaryPane = { Text("Pane") },
+                    confirm = RisoPickerAction(label = "Done", onClick = {}),
+                    minimumPaneHeight = 400.dp,
+                )
+            }
+        }
+        val title = composeRule.onNodeWithText("Choose item")
+        val top = title.getUnclippedBoundsInRoot().top
+
+        composeRule.onNodeWithText("Pane").performTouchInput { swipeUp(startY = 100f, endY = 10f) }
+        composeRule.waitForIdle()
+
+        assertTrue(title.getUnclippedBoundsInRoot().top < top)
     }
 
     @Test

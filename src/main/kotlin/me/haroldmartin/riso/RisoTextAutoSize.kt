@@ -17,7 +17,8 @@ import java.util.Locale
  *
  * @property minFontSize Smallest permitted size in sp.
  * @property maxFontSize First size to try, in sp.
- * @property stepSize Decrement in sp between candidates.
+ * @property stepSize Decrement in sp between candidates. At most 256 sizes are tried, each one a layout of the text:
+ * a finer step is widened to spread that many over the range.
  */
 public data class RisoTextAutoSize(
     val minFontSize: TextUnit,
@@ -35,6 +36,8 @@ public data class RisoTextAutoSize(
         @Suppress("AvoidVarsExceptWithDelegate")
         var breaks: BreakIterator? = null
 
+        val step = maxOf(a = stepSize.value, b = (maxFontSize.value - minFontSize.value) / MAX_SIZES)
+
         // A slightly smaller size may split a different word. A binary search could skip valid layouts.
         @Suppress("AvoidVarsExceptWithDelegate")
         var size = maxFontSize.value
@@ -48,7 +51,7 @@ public data class RisoTextAutoSize(
                 }
                 if (isComplete) return size.sp
             }
-            val next = size - stepSize.value
+            val next = size - step
             if (next >= size) break
             size = next
         }
@@ -56,6 +59,9 @@ public data class RisoTextAutoSize(
         return minFontSize
     }
 }
+
+// Every size tried is a layout of the whole text, during measurement.
+private const val MAX_SIZES = 256
 
 private fun TextLayoutResult.lineBreaks(text: AnnotatedString): BreakIterator {
     val language = layoutInput.style.localeList?.firstOrNull()?.toLanguageTag()

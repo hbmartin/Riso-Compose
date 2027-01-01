@@ -58,7 +58,7 @@ Search by name. Each entry shows its Kotlin signature, purpose and related decla
 
 <a id="risocolorchoice"></a>
 
-`interface RisoColorChoice` — What a user picks in RisoColorChooser: a specific palette color or Random. See [RisoColorChooser](#risocolorchooser-selection-onselectionchange).
+`sealed interface RisoColorChoice` — What a user picks in RisoColorChooser: a specific palette color or Random. See [RisoColorChooser](#risocolorchooser-selection-onselectionchange).
 
 <a id="risocolorchoice-palette-value"></a>
 
@@ -250,7 +250,7 @@ Search by name. Each entry shows its Kotlin signature, purpose and related decla
 
 <a id="risopager"></a>
 
-`interface RisoPager` — Content that moves by whole pages: a RisoPagedColumn through its RisoPagedListState, or a RisoScaffold pane, a RisoPagedScroll or a Modifier.risoVerticalScroll through its RisoPageState. See [RisoPagedColumn](#risopagedcolumn-items-itemkey-itemcontent), [RisoPagedListState](#risopagedliststate), [RisoScaffold](#risoscaffold-primarypane).
+`sealed interface RisoPager` — Content that moves by whole pages: a RisoPagedColumn through its RisoPagedListState, or a RisoScaffold pane, a RisoPagedScroll or a Modifier.risoVerticalScroll through its RisoPageState. See [RisoPagedColumn](#risopagedcolumn-items-itemkey-itemcontent), [RisoPagedListState](#risopagedliststate), [RisoScaffold](#risoscaffold-primarypane).
 
 <a id="risopager-hasnext"></a>
 
@@ -278,7 +278,7 @@ Search by name. Each entry shows its Kotlin signature, purpose and related decla
 
 <a id="risopalettecolor"></a>
 
-`enum class RisoPaletteColor { Red, Pink, Purple, Cyan, Green, Yellow, BlueGray, Black, White }` — Riso's nine fixed, named palette colors.
+`enum class RisoPaletteColor(val color: Color) { Red, Pink, Purple, Cyan, Green, Yellow, BlueGray, Black, White }` — Riso's nine fixed, named palette colors.
 
 <a id="risopalettecolor-contentcolor"></a>
 
@@ -418,7 +418,7 @@ Search by name. Each entry shows its Kotlin signature, purpose and related decla
 
 <a id="risotheme-content"></a>
 
-`@Composable fun RisoTheme(colors: RisoColors = RisoThemeDefaults.colors, typography: RisoTypography = RisoThemeDefaults.typography, spacing: RisoSpacing = RisoThemeDefaults.spacing, borders: RisoBorders = RisoThemeDefaults.borders, shapes: RisoShapes = RisoThemeDefaults.shapes, layout: RisoLayoutTokens = RisoThemeDefaults.layout, fields: RisoFieldTokens = RisoThemeDefaults.fields, paging: RisoPaging = RisoTheme.paging, content: @Composable () -> Unit)` — Provides Riso tokens to content and maps them onto MaterialTheme, so Material text and containers match. See [RisoColors](#risocolors), [RisoThemeDefaults](#risothemedefaults).
+`@Composable fun RisoTheme(colors: RisoColors = RisoTheme.colors, typography: RisoTypography = RisoTheme.typography, spacing: RisoSpacing = RisoTheme.spacing, borders: RisoBorders = RisoTheme.borders, shapes: RisoShapes = RisoTheme.shapes, layout: RisoLayoutTokens = RisoTheme.layout, fields: RisoFieldTokens = RisoTheme.fields, paging: RisoPaging = RisoTheme.paging, content: @Composable () -> Unit)` — Provides Riso tokens to content and maps them onto MaterialTheme, so Material text and containers match. See [RisoColors](#risocolors), [RisoThemeDefaults](#risothemedefaults).
 
 <a id="risotheme"></a>
 
