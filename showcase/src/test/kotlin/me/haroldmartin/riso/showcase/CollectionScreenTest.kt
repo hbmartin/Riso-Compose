@@ -3,6 +3,9 @@ package me.haroldmartin.riso.showcase
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -429,7 +432,9 @@ class CollectionScreenTest {
             activity.setContent {
                 RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
                     CompositionLocalProvider(LocalWindowInfo provides window) {
-                        Box(modifier = Modifier.size(size())) {
+                        // The size is what the showcase leaves a screen after it has taken the safe drawing insets, the
+                        // keyboard's among them, so the scaffold mustn't take the keyboard's from it again.
+                        Box(modifier = Modifier.size(size()).consumeWindowInsets(WindowInsets.safeDrawing)) {
                             CollectionScreen(
                                 state = state,
                                 searchState = rememberTextFieldState(),

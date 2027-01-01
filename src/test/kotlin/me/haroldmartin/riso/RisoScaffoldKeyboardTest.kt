@@ -59,7 +59,8 @@ class RisoScaffoldKeyboardTest {
         val keyboardTop = showKeyboard(height = content.height * 3 / 5)
 
         composeRule.onNodeWithText("Save").performScrollTo().assertIsDisplayed()
-        assertTrue("Save ends at ${bottomOf("Save")}, the keyboard starts at $keyboardTop", bottomOf("Save") <= keyboardTop)
+        val save = bottomOf("Save")
+        assertTrue("Save ends at $save, the keyboard starts at $keyboardTop", save <= keyboardTop)
     }
 
     // The keyboard's inset is measured from the bottom of the window, so it has the navigation bar's in it.

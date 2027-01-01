@@ -168,7 +168,9 @@ A day's content that is taller than its share of the month is cut off at the cel
 - Existing activity calls to `RisoHideSystemBars()` now take effect. Window colors remain opt-in.
 - In an edge-to-edge window, `RisoScaffold` now ends at the soft keyboard, where the lower part of a pane stayed
   underneath it before. The keyboard doesn't change the arrangement. A `Modifier.imePadding()` you gave the scaffold
-  for this can go, and does no harm if it stays.
+  for this can go, and does no harm if it stays. Padding that doesn't consume the inset, such as
+  `Modifier.padding(WindowInsets.ime.asPaddingValues())`, now counts the keyboard twice, so remove it or add
+  `Modifier.consumeWindowInsets(WindowInsets.ime)` after it.
 - Simple searches now ignore accents. For the earlier behavior use
   `matches = { label, query -> label.contains(query, ignoreCase = true) }`.
 - Recompile callers of `RisoSearchPicker`, `RisoSelectField` and `RisoPageButtons` against 0.7.0. Their JVM signatures
