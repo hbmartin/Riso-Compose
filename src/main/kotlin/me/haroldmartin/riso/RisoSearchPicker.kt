@@ -236,9 +236,12 @@ private fun RisoPagedListState.onResultArrow(event: KeyEvent, exits: ResultExits
         }
 
         Key.DirectionLeft, Key.DirectionRight -> {
-            val isTowardStart = exits.isTowardStart(event.key)
-            val isAtEdge = if (isTowardStart) isAtBackwardEdge else isAtForwardEdge
-            isAtEdge && exits.leave(key = event.key, isTall = focused in place.tallKeys)
+            exits.leave(
+                key = event.key,
+                isTall = focused in place.tallKeys,
+                isAtBackwardEdge = isAtBackwardEdge,
+                isAtForwardEdge = isAtForwardEdge,
+            )
         }
 
         else -> {
@@ -253,23 +256,22 @@ private class ResultExits(
     private val focusManager: FocusManager,
     private val searchField: FocusRequester,
 ) {
-    fun isTowardStart(key: Key): Boolean = (key == Key.DirectionLeft) == (layoutDirection == LayoutDirection.Ltr)
-
-    fun leave(key: Key, isTall: Boolean): Boolean {
-        val isTowardStart = isTowardStart(key)
-        val sideways = if (key == Key.DirectionLeft) FocusDirection.Left else FocusDirection.Right
+    fun leave(key: Key, isTall: Boolean, isAtBackwardEdge: Boolean, isAtForwardEdge: Boolean): Boolean {
+        val isLeft = key == Key.DirectionLeft
+        val isTowardStart = isLeft == (layoutDirection == LayoutDirection.Ltr)
+        val isAtEdge = if (isTowardStart) isAtBackwardEdge else isAtForwardEdge
+        val sideways = if (isLeft) FocusDirection.Left else FocusDirection.Right
         // Prefer an actual neighbor on that side, such as a second pane.
-        return focusManager.moveFocus(sideways) || when {
-            // A search by position starts from the whole of the row. A row taller than the list reaches past the field
-            // above it and the controls below it, so nothing is above or below: go by the order of focus instead.
-            isTall && isTowardStart -> searchField.requestFocus()
+        return isAtEdge && (focusManager.moveFocus(sideways) || moveOutside(isTowardStart, isTall))
+    }
 
-            isTall -> focusManager.moveFocus(FocusDirection.Next)
-
-            isTowardStart -> focusManager.moveFocus(FocusDirection.Up)
-
-            else -> focusManager.moveFocus(FocusDirection.Down)
-        }
+    // A search by position starts from the whole of the row. A row taller than the list reaches past the field above it
+    // and the controls below it, so nothing is above or below: go by the order of focus instead.
+    private fun moveOutside(isTowardStart: Boolean, isTall: Boolean): Boolean = when {
+        isTall && isTowardStart -> searchField.requestFocus()
+        isTall -> focusManager.moveFocus(FocusDirection.Next)
+        isTowardStart -> focusManager.moveFocus(FocusDirection.Up)
+        else -> focusManager.moveFocus(FocusDirection.Down)
     }
 }
 

@@ -80,11 +80,6 @@ public data class RisoPaging(
     }
 }
 
-// A dialog has nothing around it to leave a swipe to, and its own scroll has no page buttons, so a swipe it passed on
-// would leave what doesn't fit out of reach of touch.
-internal fun RisoPaging.inDialog(): RisoPaging =
-    if (swipeMode == RisoPageSwipeMode.PassThrough) copy(swipeMode = RisoPageSwipeMode.OnRelease) else this
-
 // A fling slower than this settles on the nearest page instead of moving to the next one.
 internal val PAGE_FLING_VELOCITY = 400.dp
 

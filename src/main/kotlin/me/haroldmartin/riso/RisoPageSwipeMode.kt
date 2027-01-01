@@ -11,3 +11,8 @@ public enum class RisoPageSwipeMode {
     /** Leave vertical swipes to the surrounding UI. */
     PassThrough,
 }
+
+// A dialog has nothing around it to leave a swipe to, and its own scroll has no page buttons, so a swipe it passed on
+// would leave what doesn't fit out of reach of touch.
+internal fun RisoPaging.inDialog(): RisoPaging =
+    if (swipeMode == RisoPageSwipeMode.PassThrough) copy(swipeMode = RisoPageSwipeMode.OnRelease) else this

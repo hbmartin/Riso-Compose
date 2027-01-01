@@ -10,19 +10,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.KeyInputModifierNode
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.TraversableNode
-import androidx.compose.ui.node.requireLayoutCoordinates
-import androidx.compose.ui.node.traverseAncestors
-import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.ViewCompat
 
@@ -58,7 +50,11 @@ internal class PageKeyScope(
     private val isPreferred: Boolean = true,
     private val parent: PageKeyScope? = null,
 ) {
-    fun prefers(root: View): Boolean = view?.rootView !== root || (isPreferred && parent?.prefers(root) != false)
+    fun prefers(root: View): Boolean {
+        val isElsewhere = view?.rootView !== root
+        val isFirst = isPreferred && parent?.prefers(root) != false
+        return isElsewhere || isFirst
+    }
 }
 
 @Composable
@@ -116,7 +112,13 @@ internal class PageTarget(
     fun enclosing(): List<PageTarget> = node?.enclosingTargets().orEmpty()
 
     // Whether any of it shows. A container scrolled out of the one around it isn't what the keys are meant for.
-    fun isInView(): Boolean = node?.isInView() != false
+    fun isShown(): Boolean = view.isShown && node?.isInView() != false
+
+    fun hasPages(): Boolean = pager().hasNext || pager().hasPrevious
+
+    // A scroll takes for itself the Page Up or Page Down its handler lets go, and moves without regard for pages. A
+    // key held for something else gets past a handler only if the handler's own pager has nowhere to go either.
+    fun isKeptFrom(event: KeyEvent): Boolean = !event.isVolumeKey() && pager().canTurn(isForward = event.isForward())
 
     fun isPreferred(): Boolean = scope().prefers(view.rootView)
 
@@ -168,15 +170,15 @@ private class WindowPageKeys(private val root: View) {
 
     fun dispatch(event: KeyEvent, focused: PageTarget? = null): Boolean = when {
         !event.isPagingKey() -> false
-
         event.type == KeyEventType.KeyUp -> keys.onKey(event, pager = focused?.pager())
+        else -> press(event = event, focused = focused)
+    }
 
-        else -> {
-            val holder = keys.holder(event.key).takeIf { event.nativeKeyEvent.repeatCount > 0 } as? PageTarget
-            val target = resolve(event = event, focused = focused, holder = holder)
-            keys.onKey(event, pager = target?.pager(), holder = target) ||
-                (holder != null && focused != null && focused !== holder && focused.isKeptFrom(event))
-        }
+    private fun press(event: KeyEvent, focused: PageTarget?): Boolean {
+        val holder = keys.holder(event.key).takeIf { event.nativeKeyEvent.repeatCount > 0 } as? PageTarget
+        val target = resolve(event = event, focused = focused, holder = holder)
+        if (keys.onKey(event, pager = target?.pager(), holder = target)) return true
+        return holder != null && focused != null && focused !== holder && focused.isKeptFrom(event)
     }
 
     private fun resolve(event: KeyEvent, focused: PageTarget?, holder: PageTarget?): PageTarget? {
@@ -189,11 +191,6 @@ private class WindowPageKeys(private val root: View) {
         val target = if (holder == null) focused ?: unhandled(event) else holder.takeIf { it in targets }
         return target?.takeIf { !event.isLeftToEditor() && it.accepts(event) }
     }
-
-    // A scroll takes for itself the Page Up or Page Down its handler lets go, and moves without regard for pages. A
-    // key held for something else gets past a handler only if the handler's own pager has nowhere to go either.
-    private fun PageTarget.isKeptFrom(event: KeyEvent): Boolean =
-        !event.isVolumeKey() && pager().canTurn(isForward = event.isForward())
 
     // A text field keeps Page Up and Page Down, whatever comes with them. The volume keys mean nothing to it.
     private fun KeyEvent.isLeftToEditor(): Boolean = !isVolumeKey() && root.findFocus()?.onCheckIsTextEditor() == true
@@ -219,76 +216,6 @@ private class WindowPageKeys(private val root: View) {
         val nested = listOfNotNull(innermost) + innermost?.enclosing().orEmpty().filter { it in candidates }
         return nested.takeIf { it.size == candidates.size }?.firstOrNull { it.pager().canTurn(isForward) }
     }
-
-    private fun PageTarget.isShown(): Boolean = view.isShown && isInView()
-
-    private fun PageTarget.hasPages(): Boolean = pager().hasNext || pager().hasPrevious
-}
-
-internal const val PAGE_KEYS_TRAVERSAL_KEY = "me.haroldmartin.riso.PageKeys"
-
-// A paging container's place in the tree, which tells the targets inside it from the ones beside it.
-internal interface PageTargetNode : TraversableNode {
-    val target: PageTarget
-}
-
-internal fun PageTargetNode.claimTarget() {
-    target.node = this
-}
-
-internal fun PageTargetNode.releaseTarget() {
-    if (target.node === this) target.node = null
-}
-
-private fun PageTargetNode.enclosingTargets(): List<PageTarget> = buildList {
-    if (!node.isAttached) return@buildList
-    traverseAncestors(PAGE_KEYS_TRAVERSAL_KEY) { ancestor ->
-        if (ancestor is PageTargetNode) add(ancestor.target)
-        true
-    }
-}
-
-private fun PageTargetNode.isInView(): Boolean =
-    node.isAttached && !requireLayoutCoordinates().boundsInWindow().isEmpty
-
-// Gives a container that pages without a scroll of Compose's its place among the page targets, and its keys.
-internal fun Modifier.pageTarget(target: PageTarget): Modifier = this then PageTargetElement(target)
-
-private data class PageTargetElement(val target: PageTarget) : ModifierNodeElement<ListKeysNode>() {
-    override fun create(): ListKeysNode = ListKeysNode(target)
-
-    override fun update(node: ListKeysNode) {
-        node.replaceTarget(target)
-    }
-
-    override fun InspectorInfo.inspectableProperties() {
-        name = "pageTarget"
-    }
-}
-
-private class ListKeysNode(initial: PageTarget) :
-    Modifier.Node(),
-    KeyInputModifierNode,
-    PageTargetNode {
-    override var target: PageTarget = initial
-        private set
-
-    override val traverseKey: Any = PAGE_KEYS_TRAVERSAL_KEY
-
-    fun replaceTarget(replacement: PageTarget) {
-        if (replacement === target) return
-        releaseTarget()
-        target = replacement
-        if (isAttached) claimTarget()
-    }
-
-    override fun onAttach() = claimTarget()
-
-    override fun onDetach() = releaseTarget()
-
-    override fun onPreKeyEvent(event: KeyEvent): Boolean = false
-
-    override fun onKeyEvent(event: KeyEvent): Boolean = target.focused(event)
 }
 
 private fun KeyEvent.isVolumeKey(): Boolean = key == Key.VolumeDown || key == Key.VolumeUp
