@@ -68,7 +68,8 @@ import androidx.compose.ui.unit.constrainWidth
  * @param dismissLabel The localized label for the cancellation button that invokes [onDismissRequest].
  * @param onDismissRequest Called on dismiss button activation, Back, Escape, or a tap outside the dialog surface.
  * @param modifier Applied to the dialog surface inside the window limits.
- * @param paging How the message or the whole dialog scrolls when it overflows.
+ * @param paging How the message or the whole dialog scrolls when it overflows. The dialog takes its swipes itself:
+ * with [RisoPageSwipeMode.PassThrough] it turns a page when a swipe ends, as with [RisoPageSwipeMode.OnRelease].
  */
 @Composable
 public fun RisoConfirmationDialog(
@@ -86,7 +87,7 @@ public fun RisoConfirmationDialog(
         modifier = modifier,
         height = RisoDialogHeight.FitContent,
     ) {
-        CompositionLocalProvider(LocalRisoPaging provides paging) {
+        CompositionLocalProvider(LocalRisoPaging provides paging.inDialog()) {
             ConfirmationDialogContent(
                 title = title,
                 message = message,

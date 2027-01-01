@@ -52,7 +52,8 @@ import androidx.compose.ui.unit.max
  * @param dismiss Optional standard action, placed between [auxiliary] and [confirm]. Its callback controls dismissal.
  * @param confirm Optional emphasized action, placed last. Its callback controls dismissal.
  * @param paging How the dialog body moves by pages when the title, panes and actions overflow it. It
- * doesn't reach into the panes' own scrolling.
+ * doesn't reach into the panes' own scrolling. The body takes its swipes itself: with
+ * [RisoPageSwipeMode.PassThrough] it turns a page when a swipe ends, as with [RisoPageSwipeMode.OnRelease].
  * @param auxiliary Optional standard action placed before [dismiss] and [confirm], such as "Clear" or "Today". Its
  * callback decides whether to close the dialog. Disable it rather than removing it when it doesn't apply, so the other
  * buttons don't move.
@@ -151,7 +152,7 @@ internal fun PickerContent(
             .fillMaxSize()
             .semantics { paneTitle = title }
             .intrinsicLimits()
-            .pagedVerticalScroll(state = rememberScrollState(), paging = paging),
+            .pagedVerticalScroll(state = rememberScrollState(), paging = paging.inDialog()),
         measurePolicy = measurePolicy,
     )
 }
