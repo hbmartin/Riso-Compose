@@ -14,6 +14,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.math.BigDecimal
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -214,6 +217,29 @@ class RisoNewControlsTest {
         assertEquals(listOf(BigDecimal.ONE), submitted)
     }
 
+    // After the decimal point there is no second one, so pressing that key turns it off. It keeps the focus it has.
+    @Test
+    fun aKeyThatTurnsItselfOffKeepsFocusAndIgnoresPresses() {
+        var value by mutableStateOf("1")
+        lateinit var input: InputModeManager
+        rule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme {
+                RisoNumberEntry(value, { value = it }, "Apply", {}, allowDecimals = true)
+            }
+        }
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val point = rule.onNodeWithText(".")
+        point.requestFocus().assertIsEnabled().performKeyInput { pressKey(Key.Enter) }
+        rule.runOnIdle { assertEquals("1.", value) }
+        point.assertIsFocused().assertIsNotEnabled()
+
+        point.performKeyInput { pressKey(Key.Enter) }
+        point.performClick()
+        rule.runOnIdle { assertEquals("1.", value) }
+        point.assertIsFocused()
+    }
+
     @Test
     fun commaEditsAndPartialValuesStaySeparateFromExactNumbers() {
         val input = NumericInput("-", decimals = true, negative = true, separator = ',')
@@ -260,6 +286,28 @@ class RisoNewControlsTest {
             val tooLong = layouts.getValue("W".repeat(80))
             assertEquals(10f, tooLong.layoutInput.style.fontSize.value)
             assertTrue(tooLong.isLineEllipsized(1))
+        }
+    }
+
+    // Every size tried lays the text out again, so a step too fine for its range is widened to 256 sizes.
+    @Test
+    fun aStepTooFineForItsRangeIsWidened() {
+        var size = 0f
+        rule.setContent {
+            RisoTheme {
+                Text(
+                    text = "Welcome",
+                    modifier = Modifier.width(90.dp),
+                    autoSize = RisoTextAutoSize(minFontSize = 10.sp, maxFontSize = 30.sp, stepSize = 0.0001.sp),
+                    maxLines = 1,
+                    onTextLayout = { size = it.layoutInput.style.fontSize.value },
+                )
+            }
+        }
+        rule.runOnIdle {
+            val steps = (30f - size) / (20f / 256)
+            assertTrue("a size between the two: $size", size in 11f..29f)
+            assertEquals("a whole number of the wider steps", steps.roundToInt().toFloat(), steps, 0.001f)
         }
     }
 

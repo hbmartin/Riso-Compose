@@ -3,6 +3,7 @@
 
 package me.haroldmartin.riso
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -41,12 +42,20 @@ internal fun DrawScope.drawClock(ink: GlyphInk) {
 
 internal fun DrawScope.drawGlobe(ink: GlyphInk) {
     val stroke = Stroke(ink.strokeWidth)
-    drawCircle(color = ink.color, radius = size.minDimension * 0.4f, style = stroke)
+    // The meridian and the equator come from the square the circle is drawn in, so they stay inside it when the
+    // canvas isn't square.
+    val side = size.minDimension
+    val left = center.x - side / 2
+    drawCircle(color = ink.color, radius = side * 0.4f, style = stroke)
     drawOval(
         color = ink.color,
-        topLeft = glyphPoint(x = 0.32f, y = 0.1f),
-        size = Size(width = size.width * 0.36f, height = size.height * 0.8f),
+        topLeft = Offset(x = left + side * 0.32f, y = center.y - side / 2 + side * 0.1f),
+        size = Size(width = side * 0.36f, height = side * 0.8f),
         style = stroke,
     )
-    glyphLine(ink = ink, start = glyphPoint(x = 0.1f, y = 0.5f), end = glyphPoint(x = 0.9f, y = 0.5f))
+    glyphLine(
+        ink = ink,
+        start = Offset(x = left + side * 0.1f, y = center.y),
+        end = Offset(x = left + side * 0.9f, y = center.y),
+    )
 }
