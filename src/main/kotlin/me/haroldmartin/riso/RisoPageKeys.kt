@@ -27,13 +27,16 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.ViewCompat
 
 /**
- * Chooses which [pager] gets unhandled page keys. A single list or pane already pages after a tap.
+ * Chooses which [pager] gets unhandled page keys. A single list or pane already pages after a tap, and so does a
+ * list inside a scrolling pane, which pages before the pane does.
  * Use this for custom routing, such as two independent lists. Focused controls get the first chance.
  * While any registration exists in the window, automatic routing yields to these registrations, even if
  * all are disabled. The last enabled registration that can turn a page wins.
  *
- * At the edge the key passes through. Volume paging requires [RisoPaging.volumeKeys]. Call inside a dialog
- * to affect only its window. On Android 8 the host must be an AndroidX ComponentActivity.
+ * At the edge the key passes through. A key that is held down stays with the pager it first turned until it is
+ * released. While a text field has focus it keeps Page Up and Page Down. Volume paging requires
+ * [RisoPaging.volumeKeys]. Call inside a dialog to affect only its window. On Android 8 the host must be an AndroidX
+ * ComponentActivity.
  *
  * @param pager The state of the list or pane to move.
  * @param enabled Whether this registration handles keys. Defaults to the theme's hardware paging switch.

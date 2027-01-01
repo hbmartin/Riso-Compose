@@ -160,7 +160,8 @@ internal const val EQUAL_PANES: Float = 0.5f
  * [RisoLayoutTokens.dialogMaxWidth] where that is narrower. Pass [Dp.Infinity] to fill the screen in every
  * arrangement. [RisoLayoutMode.Auto] chooses the arrangement from a width you pass here, when the screen is wider
  * than that.
- * @param pageKeyPane Fallback for unhandled page keys when both panes are visible and neither has focus.
+ * @param pageKeyPane Fallback for unhandled page keys when both panes are visible and neither has focus. The other
+ * pane gets them while this one has nothing to page.
  * @param secondaryPane The secondary pane's content, or `null` for a single-pane screen.
  * @throws IllegalArgumentException If [primaryPaneFraction] isn't more than 0 and less than 1, or [maxContentWidth]
  * isn't more than zero.
