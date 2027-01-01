@@ -69,7 +69,8 @@ import androidx.compose.ui.unit.constrainWidth
  * @param onDismissRequest Called on dismiss button activation, Back, Escape, or a tap outside the dialog surface.
  * @param modifier Applied to the dialog surface inside the window limits.
  * @param paging How the message or the whole dialog scrolls when it overflows. The dialog takes its swipes itself:
- * with [RisoPageSwipeMode.PassThrough] it turns a page when a swipe ends, as with [RisoPageSwipeMode.OnRelease].
+ * [RisoPageSwipeMode.PassThrough] acts as [RisoPageSwipeMode.OnRelease] here, so a swipe turns a page when it ends,
+ * or scrolls when [RisoPaging.snap] is off.
  */
 @Composable
 public fun RisoConfirmationDialog(

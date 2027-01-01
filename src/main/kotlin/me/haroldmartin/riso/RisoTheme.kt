@@ -314,8 +314,8 @@ public object RisoTheme {
  *
  * A group that isn't passed keeps the value of the theme around this one, so a nested theme changes only what it
  * names: `RisoTheme(paging = RisoTheme.paging.copy(keys = false))` keeps the colors and the type of the screen it is
- * on. Outside any theme, that value is the one in [RisoThemeDefaults]. To go back to a default inside another theme,
- * pass it: `RisoTheme(colors = RisoThemeDefaults.colors)`.
+ * on. Outside any theme, that value is the one in [RisoThemeDefaults], or `RisoPaging()` for [paging]. To go back to
+ * a default inside another theme, pass it: `RisoTheme(colors = RisoThemeDefaults.colors)`.
  *
  * @param colors The colors to provide.
  * @param typography The text styles to provide.
