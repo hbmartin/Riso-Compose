@@ -13,6 +13,10 @@ internal class ListPlace(start: RowPosition) {
     var shownKeys: List<Any> = emptyList()
         private set
 
+    // The rows on the page that are taller than the list, so only a part of one shows at a time.
+    var tallKeys: List<Any> = emptyList()
+        private set
+
     // The pages turned to get here, so going back shows the same pages even when the rows would also break differently.
     var steps: List<PageStep> = emptyList()
         private set
@@ -31,15 +35,17 @@ internal class ListPlace(start: RowPosition) {
     fun moveTo(position: RowPosition, key: Any? = null) {
         start = position
         shownKeys = listOfNotNull(key)
+        tallKeys = emptyList()
         steps = emptyList()
         focusedKey = null
         hasShown = false
     }
 
-    fun settle(turn: ListTurn, keys: List<Any>) {
+    fun settle(turn: ListTurn, keys: List<Any>, tall: List<Any>) {
         start = turn.start
         steps = turn.steps
         shownKeys = keys
+        tallKeys = tall
         hasShown = true
     }
 

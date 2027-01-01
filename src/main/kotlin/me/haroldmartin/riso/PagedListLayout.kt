@@ -77,14 +77,19 @@ private fun <T> SubcomposeMeasureScope.layoutPage(
                 besides = page,
             )
         }
-        val keys = (page.start.index until page.end).map(items::key)
+        val shown = page.start.index until page.end
+        val keys = shown.map(items::key)
         val nextFocus = state.place.takeNextFocus(
             keys = keys,
             isTurned = isTurned,
             arrowFocusIndex = arrowFocusIndex,
         )
         if (nextFocus.isNotEmpty()) contents.moveFocus(nextFocus)
-        state.place.settle(turn = turn, keys = keys)
+        state.place.settle(
+            turn = turn,
+            keys = keys,
+            tall = shown.filter { rows.height(it) > height }.map(items::key),
+        )
         contents.retain(rows.measuredKeys())
         request?.run { result.complete(position.takeIf { isTurned }) }
     }

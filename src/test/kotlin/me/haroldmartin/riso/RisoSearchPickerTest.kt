@@ -260,6 +260,26 @@ class RisoSearchPickerTest {
         composeRule.onNodeWithText("No city by that name").assertIsDisplayed()
     }
 
+    // A matcher can leave options out before anything is typed, so the selected one's place is among those shown.
+    @Test
+    fun theListOpensOnTheSelectedOptionAmongTheOnesAMatcherShows() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoSearchPicker(
+                    options = cities,
+                    selected = "Madrid",
+                    onSelectionChange = {},
+                    label = "City",
+                    modifier = Modifier.size(width = 320.dp, height = 300.dp),
+                    matches = { label, _ -> label >= "M" },
+                ) { it }
+            }
+        }
+
+        option("Madrid").assertIsDisplayed().assertIsSelected()
+        option("Zurich").assertIsNotDisplayed()
+    }
+
     @Test
     fun theListOpensOnThePageOfTheSelectedOption() {
         city = "Madrid"
@@ -516,6 +536,64 @@ class RisoSearchPickerTest {
 
     @Test
     fun sideArrowsSwapDirectionsWhenLeavingAMiddlePageInRtl() = assertSideArrowsLeaveMiddlePage(LayoutDirection.Rtl)
+
+    // Focus looks for what is beside, above or below the whole of a row, and a row taller than the list reaches past
+    // the field above it and the buttons below it.
+    @Test
+    fun sideArrowsLeaveAResultTallerThanTheList() = assertSideArrowsLeaveATallResult(LayoutDirection.Ltr)
+
+    @Test
+    fun sideArrowsLeaveAResultTallerThanTheListRightToLeft() = assertSideArrowsLeaveATallResult(LayoutDirection.Rtl)
+
+    private fun assertSideArrowsLeaveATallResult(direction: LayoutDirection) {
+        val tall = List(40) { "Line $it" }.joinToString(separator = "\n")
+        val middle = RisoPagedListState(initialIndex = 1)
+        composeRule.setContent {
+            val applicationInfo = LocalContext.current.applicationInfo
+            applicationInfo.flags = applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                RisoTheme {
+                    RisoPickerDialog(
+                        onDismissRequest = {},
+                        title = "Choose city",
+                        modifier = Modifier.size(width = 320.dp, height = 256.dp),
+                        paging = RisoPaging(keys = false),
+                        dismiss = RisoPickerAction("Cancel", {}),
+                        primaryPane = {
+                            input = LocalInputModeManager.current
+                            RisoSearchPicker(
+                                state = rememberTextFieldState(),
+                                options = listOf("First result", tall, "Last result"),
+                                selected = null,
+                                onSelectionChange = {},
+                                label = "City",
+                                listState = middle,
+                                keys = false,
+                            ) { it }
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        composeRule.onNodeWithContentDescription("Next page").assertDoesNotExist()
+        val row = option(tall).requestFocus()
+        repeat(4) { row.performKeyInput { pressKey(Key.DirectionDown) } }
+        row.assertIsFocused()
+        composeRule.runOnIdle { assertEquals(1 to 1, middle.position?.firstIndex to middle.position?.lastIndex) }
+        val top = row.getUnclippedBoundsInRoot().top
+        val towardStart = if (direction == LayoutDirection.Ltr) Key.DirectionLeft else Key.DirectionRight
+        val towardEnd = if (direction == LayoutDirection.Ltr) Key.DirectionRight else Key.DirectionLeft
+
+        row.performKeyInput { pressKey(towardStart) }
+        field().assertIsFocused()
+        assertEquals(top, row.getUnclippedBoundsInRoot().top)
+
+        row.requestFocus().performKeyInput { pressKey(towardEnd) }
+        composeRule.onNodeWithText("Cancel").assertIsFocused()
+        assertEquals(top, row.getUnclippedBoundsInRoot().top)
+    }
 
     private fun assertSideArrowsLeaveMiddlePage(direction: LayoutDirection) {
         val middle = RisoPagedListState(initialIndex = 4)
