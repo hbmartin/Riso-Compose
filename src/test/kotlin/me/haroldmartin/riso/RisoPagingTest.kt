@@ -86,7 +86,7 @@ class RisoPagingTest {
 
     @Test
     fun pageAndVolumeKeysMoveOnePageLessTheOverlap() {
-        showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
+        showPagedColumn(paging = RisoPaging(overlap = OVERLAP, volumeKeys = true))
 
         press(Key.PageDown)
         assertEquals(step, state.value)
@@ -211,6 +211,8 @@ class RisoPagingTest {
         showPagedColumn(paging = RisoPaging(overlap = OVERLAP))
         val handler = PageKeyHandler(state = state, scope = scope)
         val overlapPx = with(composeRule.density) { OVERLAP.roundToPx() }
+        val pager = ScrollPager(state, handler, overlapPx, isSnapping = true)
+        val keys = PagingKeys()
         val pageDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_PAGE_DOWN))
         val ctrlPageDownRepeat = KeyEvent(
             AndroidKeyEvent(
@@ -254,13 +256,13 @@ class RisoPagingTest {
             ),
         )
 
-        assertTrue(handler.onKey(pageDown, overlap = overlapPx, snap = true))
-        assertFalse(handler.onKey(ctrlPageDownRepeat, overlap = overlapPx, snap = true))
-        assertFalse(handler.onKey(ctrlPageDownUp, overlap = overlapPx, snap = true))
+        assertTrue(keys.onKey(pageDown, pager))
+        assertFalse(keys.onKey(ctrlPageDownRepeat, pager))
+        assertFalse(keys.onKey(ctrlPageDownUp, pager))
 
-        assertTrue(handler.onKey(volumeDown, overlap = overlapPx, snap = true))
-        assertFalse(handler.onKey(shiftVolumeDownRepeat, overlap = overlapPx, snap = true))
-        assertFalse(handler.onKey(shiftVolumeDownUp, overlap = overlapPx, snap = true))
+        assertTrue(keys.onKey(volumeDown, pager))
+        assertFalse(keys.onKey(shiftVolumeDownRepeat, pager))
+        assertFalse(keys.onKey(shiftVolumeDownUp, pager))
     }
 
     @Test
@@ -305,7 +307,7 @@ class RisoPagingTest {
     }
 
     @Test
-    fun losingFocusClearsOwnedMovingKeys() {
+    fun pressOwnerConsumesReleaseAfterFocusReturns() {
         lateinit var input: InputModeManager
         composeRule.setContent {
             input = LocalInputModeManager.current
@@ -342,7 +344,7 @@ class RisoPagingTest {
         composeRule.waitForIdle()
         assertEquals(step, state.value)
 
-        // Focus leaves the paged scroll and returns; the earlier key press was cleared on focus loss.
+        // Focus leaves the paged scroll and returns; the release still belongs to this scroll.
         composeRule.onNodeWithTag("outside").requestFocus()
         composeRule.waitForIdle()
         inner.requestFocus()
@@ -351,7 +353,7 @@ class RisoPagingTest {
         passedThrough.clear()
         inner.performKeyInput { keyUp(Key.PageDown) }
         composeRule.waitForIdle()
-        assertEquals(listOf(KeyEventType.KeyUp), passedEvents(Key.PageDown))
+        assertTrue(passedEvents(Key.PageDown).isEmpty())
     }
 
     @Test
@@ -382,10 +384,10 @@ class RisoPagingTest {
         assertEquals(0, state.value)
         assertFalse(textState.selection.collapsed)
 
-        // Alt+PageDown is unmapped in BasicTextField, so it bubbles up and pages the enclosing container.
+        // An unmapped editor shortcut must also leave the enclosing pager alone.
         field.performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.PageDown) } }
         composeRule.waitForIdle()
-        assertEquals(step, state.value)
+        assertEquals(0, state.value)
     }
 
     @Test
@@ -396,27 +398,29 @@ class RisoPagingTest {
 
         val handler = PageKeyHandler(state = state, scope = scope)
         val overlapPx = with(composeRule.density) { OVERLAP.roundToPx() }
+        val pager = ScrollPager(state, handler, overlapPx, isSnapping = true)
+        val keys = PagingKeys()
         val volumeDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_VOLUME_DOWN))
         val volumeDownUp = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_VOLUME_DOWN))
         val volumeUp = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_VOLUME_UP))
         val volumeUpUp = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_VOLUME_UP))
 
         // First press moves to bottom and consumes KeyDown.
-        assertTrue(handler.onKey(volumeDown, overlap = overlapPx, snap = true))
+        assertTrue(keys.onKey(volumeDown, pager))
         composeRule.waitForIdle()
         assertEquals(state.maxValue, state.value)
         // Repeat at bottom cannot move, so both repeat KeyDown and eventual KeyUp pass through.
-        assertFalse(handler.onKey(volumeDown, overlap = overlapPx, snap = true))
-        assertFalse(handler.onKey(volumeDownUp, overlap = overlapPx, snap = true))
+        assertFalse(keys.onKey(volumeDown, pager))
+        assertFalse(keys.onKey(volumeDownUp, pager))
 
         // Overlapping presses from mid-scroll each consume their own KeyUp.
         composeRule.runOnIdle { scope.launch { state.scrollTo(step) } }
         composeRule.waitForIdle()
-        assertTrue(handler.onKey(volumeDown, overlap = overlapPx, snap = true))
-        assertTrue(handler.onKey(volumeUp, overlap = overlapPx, snap = true))
-        assertTrue(handler.onKey(volumeDownUp, overlap = overlapPx, snap = true))
-        assertTrue(handler.onKey(volumeUpUp, overlap = overlapPx, snap = true))
-        assertFalse(handler.onKey(volumeDownUp, overlap = overlapPx, snap = true))
+        assertTrue(keys.onKey(volumeDown, pager))
+        assertTrue(keys.onKey(volumeUp, pager))
+        assertTrue(keys.onKey(volumeDownUp, pager))
+        assertTrue(keys.onKey(volumeUpUp, pager))
+        assertFalse(keys.onKey(volumeDownUp, pager))
     }
 
     @Test
@@ -471,11 +475,13 @@ class RisoPagingTest {
         val testScope = TestScope(dispatcher)
         val handler = PageKeyHandler(state = state, scope = testScope)
         val overlapPx = with(composeRule.density) { OVERLAP.roundToPx() }
+        val pager = ScrollPager(state, handler, overlapPx, isSnapping = true)
+        val keys = PagingKeys()
         val pageDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_PAGE_DOWN))
 
         // Queue both presses before either launched scroll runs.
-        assertTrue(handler.onKey(pageDown, overlap = overlapPx, snap = true))
-        assertTrue(handler.onKey(pageDown, overlap = overlapPx, snap = true))
+        assertTrue(keys.onKey(pageDown, pager))
+        assertTrue(keys.onKey(pageDown, pager))
         assertEquals(0, state.value)
 
         dispatcher.scheduler.advanceUntilIdle()

@@ -51,6 +51,12 @@ private fun DrawScope.drawGlyph(glyph: RisoGlyphKind, ink: GlyphInk) {
         RisoGlyphKind.Calendar -> drawCalendar(ink)
         RisoGlyphKind.Edit -> drawEdit(ink)
         RisoGlyphKind.Delete -> drawDelete(ink)
+        RisoGlyphKind.Play -> drawPlay(ink)
+        RisoGlyphKind.Pause -> drawPause(ink)
+        RisoGlyphKind.Stop -> drawStop(ink)
+        RisoGlyphKind.Share -> drawShare(ink)
+        RisoGlyphKind.Clock -> drawClock(ink)
+        RisoGlyphKind.Globe -> drawGlobe(ink)
         RisoGlyphKind.Refresh -> drawRefresh(ink)
     }
 }

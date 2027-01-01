@@ -28,15 +28,16 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.flow.drop
+import java.text.Normalizer
 
 // A row's key is its place among the options shown: options needn't be unique or fit in a Bundle, and a new query
 // starts the list over anyway.
 private val placeKey: (IndexedValue<*>) -> Any = { it.index }
 
 /**
- * A search field above a paged list of options, one of which is selected: for a choice among more options than a
- * [RisoRadioGroup] or a [RisoSelectField] shows well, such as a time zone. It fills its space, so it needs a bounded
- * height, as a pane of a [RisoPickerDialog] or of a [RisoScaffold] with `scrollPanes = false` has.
+ * A search field and single-choice paged list whose query and filtering the app controls.
+ * For short lists, consider [RisoRadioGroup] or [RisoSelectField]. This picker fills its space, so it needs a
+ * bounded height, as a pane of a [RisoPickerDialog] or of a [RisoScaffold] with `scrollPanes = false` has.
  *
  * This overload leaves the filtering to the caller: pass the options that match [state]'s text, in the order to show
  * them. Use it to search more than the labels, to rank the matches, or to search a list too long to hold.
@@ -53,9 +54,7 @@ private val placeKey: (IndexedValue<*>) -> Any = { it.index }
  * ```
  *
  * A new query returns the list to its first page. The keyboard's search button hides the keyboard, so the matches
- * show. Unless [keys] is false, Page Up, Page Down and the volume keys turn the list's pages while focus is in the
- * list, not while it is in the field. For keys that turn pages wherever focus is, pass [listState] to [RisoPageKeys],
- * which has a switch of its own. When the page buttons don't fit, the Up and Down arrow keys can move focus across
+ * show. The search field keeps editing keys. When the page buttons don't fit, the arrow keys move focus across
  * page boundaries regardless of [keys]. From the first or last visible result, the side arrows can reach controls
  * above or below the list.
  *
@@ -71,8 +70,8 @@ private val placeKey: (IndexedValue<*>) -> Any = { it.index }
  * @param placeholder A hint shown in italics while the query is empty, or `null` for none.
  * @param emptyMessage What the list's place says when [options] is empty.
  * @param listState The list's position and page controls.
- * @param keys Whether Page Up and Page Down, and the volume keys, turn the list's pages while focus is inside the
- * list. When false, the volume keys pass through, and Page Up and Page Down use Compose's default focus movement.
+ * @param keys Whether dedicated page keys turn pages. Volume paging also requires [RisoPaging.volumeKeys].
+ * This overrides only [RisoPaging.keys] in the theme.
  * @param optionLabel The text of an option's row.
  */
 @Composable
@@ -88,7 +87,7 @@ public fun <T> RisoSearchPicker(
     placeholder: String? = null,
     emptyMessage: String = stringResource(R.string.riso_no_matches),
     listState: RisoPagedListState = rememberRisoPagedListState(),
-    keys: Boolean = true,
+    keys: Boolean = RisoTheme.paging.keys,
     optionLabel: @Composable (T) -> String,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -133,13 +132,13 @@ public fun <T> RisoSearchPicker(
 }
 
 /**
- * A search field above a paged list of options, one of which is selected: for a choice among more options than a
- * [RisoRadioGroup] or a [RisoSelectField] shows well, such as a time zone. It fills its space, so it needs a bounded
- * height, as a pane of a [RisoPickerDialog] or of a [RisoScaffold] with `scrollPanes = false` has.
+ * A single-choice paged list with built-in label search that ignores case and accents by default.
+ * For short lists, consider [RisoRadioGroup] or [RisoSelectField]. This picker fills its space, so it needs a
+ * bounded height, as a pane of a [RisoPickerDialog] or of a [RisoScaffold] with `scrollPanes = false` has.
  *
- * This overload keeps the query itself and shows the options whose label contains it, ignoring case and the spaces
- * around it. It asks for the label of every option to do so, so for thousands of options, or to search more than the
- * labels, use the overload that takes the query and the options to show.
+ * This overload keeps the query itself and shows the options whose label contains it, ignoring case, accents
+ * and surrounding spaces. For large datasets or searches beyond the label, use the overload that takes
+ * the query and the options to show.
  *
  * ```
  * RisoSearchPicker(
@@ -150,9 +149,8 @@ public fun <T> RisoSearchPicker(
  * ) { it.city }
  * ```
  *
- * The list opens on the page that starts with [selected]. A new query returns it to its first page. Unless [keys] is
- * false, Page Up, Page Down and the volume keys turn its pages while focus is in the list, not while it is in the
- * field. When the page buttons don't fit, the Up and Down arrow keys can move focus across page boundaries
+ * The list opens on the page that starts with [selected]. A new query returns it to its first page. The search field
+ * keeps editing keys. When the page buttons don't fit, the Up and Down arrow keys can move focus across page boundaries
  * regardless of [keys]. From the first or last visible result, the side arrows can reach controls above or below
  * the list.
  *
@@ -166,12 +164,12 @@ public fun <T> RisoSearchPicker(
  * @param enabled Whether the field accepts input and the options can be clicked.
  * @param placeholder A hint shown in italics while the query is empty, or `null` for none.
  * @param emptyMessage What the list's place says when no option matches.
- * @param keys Whether Page Up and Page Down, and the volume keys, turn the list's pages while focus is inside the
- * list. When false, the volume keys pass through, and Page Up and Page Down use Compose's default focus movement.
+ * @param keys Whether dedicated page keys turn pages. Volume paging also requires [RisoPaging.volumeKeys].
+ * This overrides only [RisoPaging.keys] in the theme.
+ * @param matches Optional matcher given the original label and trimmed query, for language-specific rules.
  * @param optionLabel The text of an option's row, which the query is looked for in.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun <T> RisoSearchPicker(
     options: List<T>,
     selected: T?,
@@ -181,14 +179,19 @@ public fun <T> RisoSearchPicker(
     enabled: Boolean = true,
     placeholder: String? = null,
     emptyMessage: String = stringResource(R.string.riso_no_matches),
-    keys: Boolean = true,
+    keys: Boolean = RisoTheme.paging.keys,
+    matches: ((label: String, query: String) -> Boolean)? = null,
     optionLabel: @Composable (T) -> String,
 ) {
     val state = rememberTextFieldState()
     val labels = options.map { optionLabel(it) }
     val query by remember(state) { derivedStateOf { state.text.toString().trim() } }
-    val shown = remember(key1 = options, key2 = labels, key3 = query) {
-        options.filterIndexed { index, _ -> labels[index].contains(other = query, ignoreCase = true) }
+    val comparable = remember(labels, matches) { if (matches == null) labels.map { it.foldAccents() } else labels }
+    val shown = remember(options, comparable, query, matches) {
+        val needle = if (matches == null) query.foldAccents() else query
+        options.filterIndexed { index, _ ->
+            matches?.invoke(comparable[index], needle) ?: comparable[index].contains(needle, ignoreCase = true)
+        }
     }
     RisoSearchPicker(
         state = state,
@@ -256,3 +259,7 @@ private fun FocusManager.moveOutsideResults(
     // Prefer an actual neighbor on that side, such as a second pane.
     return isAtEdge && (moveFocus(sideways) || moveFocus(outside))
 }
+
+// Preserve vowel signs and variation selectors outside the combining diacritics block.
+private fun String.foldAccents(): String = Normalizer.normalize(this, Normalizer.Form.NFD)
+    .filterNot { it in '\u0300'..'\u036f' }

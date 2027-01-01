@@ -143,7 +143,7 @@ class RisoVerticalScrollTest {
                         .size(width = 300.dp, height = 300.dp),
                 ) {
                     Column(
-                        modifier = Modifier.risoVerticalScroll(state = outer, paging = RisoPaging(overlap = OVERLAP)),
+                        modifier = Modifier.risoVerticalScroll(state = outer, paging = RisoPaging(overlap = OVERLAP, volumeKeys = true)),
                     ) {
                         Box(modifier = Modifier.size(width = 300.dp, height = 120.dp)) {
                             PagedContent(scrollState = inner)
@@ -206,7 +206,7 @@ class RisoVerticalScrollTest {
             RisoTheme {
                 Box(modifier = Modifier.size(width = 300.dp, height = 300.dp)) {
                     Column(
-                        modifier = Modifier.risoVerticalScroll(state = outer, paging = RisoPaging(overlap = OVERLAP)),
+                        modifier = Modifier.risoVerticalScroll(state = outer, paging = RisoPaging(overlap = OVERLAP, volumeKeys = true)),
                     ) {
                         Box(
                             modifier = Modifier
@@ -300,7 +300,7 @@ class RisoVerticalScrollTest {
         assertEquals(defaultStep, defaultState.value)
         assertEquals(listOf(KeyEventType.KeyDown, KeyEventType.KeyUp), passed.filter { it.first == Key.VolumeDown }.map { it.second })
 
-        // Re-enable paging, press PageDown, then disable scrolling before releasing: release isn't swallowed and new keys don't scroll.
+        // Re-enable paging, press PageDown, then disable scrolling before releasing: release stays with the original pager and new keys don't scroll.
         composeRule.runOnIdle { paging.value = RisoPaging() }
         composeRule.waitForIdle()
         focusNode.performKeyInput { keyDown(Key.PageDown) }
@@ -311,7 +311,7 @@ class RisoVerticalScrollTest {
         passed.clear()
         focusNode.performKeyInput { keyUp(Key.PageDown) }
         composeRule.waitForIdle()
-        assertEquals(listOf(KeyEventType.KeyUp), passed.filter { it.first == Key.PageDown }.map { it.second })
+        assertTrue(passed.none { it.first == Key.PageDown })
 
         passed.clear()
         press(Key.PageDown)
@@ -602,7 +602,7 @@ class RisoVerticalScrollTest {
     private fun PagedContent(
         scrollState: ScrollState,
         enabled: Boolean = true,
-        paging: RisoPaging = RisoPaging(overlap = OVERLAP),
+        paging: RisoPaging = RisoPaging(overlap = OVERLAP, volumeKeys = true),
     ) {
         input = LocalInputModeManager.current
         scope = rememberCoroutineScope()

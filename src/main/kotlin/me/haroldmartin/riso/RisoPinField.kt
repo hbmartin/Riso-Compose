@@ -40,6 +40,8 @@ private val NO_SELECTION_COLORS = TextSelectionColors(
  *
  * To act as soon as the last digit is in, collect `snapshotFlow { state.text }` until it has [length] characters.
  *
+ * Use [RisoNumberEntry] for quantities entered with an on-screen number pad.
+ *
  * @param state Holds the digits. Create it with `TextFieldState()` in a `ViewModel` rather than
  * `rememberTextFieldState()`, which writes them to the saved instance state.
  * @param modifier The modifier applied to the whole field, including its label and supporting text.
@@ -58,7 +60,6 @@ private val NO_SELECTION_COLORS = TextSelectionColors(
  * @throws IllegalArgumentException If [length] isn't positive.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoPinField(
     state: TextFieldState,
     modifier: Modifier = Modifier,

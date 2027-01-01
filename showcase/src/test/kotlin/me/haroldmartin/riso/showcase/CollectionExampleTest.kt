@@ -43,6 +43,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.haroldmartin.riso.RisoLayoutTokens
 import me.haroldmartin.riso.RisoPagedListState
 import me.haroldmartin.riso.RisoPane
+import me.haroldmartin.riso.RisoPaging
 import me.haroldmartin.riso.RisoTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -295,7 +296,7 @@ class CollectionExampleTest {
         composeRule.activityRule.scenario.onActivity { activity ->
             activity.setContent {
                 val searchState = rememberTextFieldState()
-                RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp)) {
+                RisoTheme(layout = RisoLayoutTokens(screenPadding = 0.dp), paging = RisoPaging(volumeKeys = true)) {
                     Box(modifier = Modifier.size(width = boxWidth, height = boxHeight)) {
                         CollectionScreen(
                             state = uiState,

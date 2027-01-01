@@ -14,8 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusEventModifierNode
-import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -39,8 +37,8 @@ import kotlin.math.roundToInt
  * whole pages. E-ink displays redraw a whole page more cleanly than a continuous scroll. A page is the visible height
  * less [overlap]. Paging only acts when the content is taller than the component.
  *
- * @property keys Whether Page Up and Page Down, and Volume Up and Volume Down, move one page while focus is inside the
- * component. A volume key that can't move the content any further passes through, so it still changes the volume. Ctrl
+ * @property keys Whether dedicated page keys turn pages, including after touch clears focus.
+ * At a boundary a volume key passes through, so it still changes the volume. Ctrl
  * with any of these keys, and Shift, Alt or Meta with a volume key, pass through as shortcuts; Shift, Alt or Meta with
  * Page Up or Page Down still move one page. When false, volume keys always pass through, and Page Up and Page Down
  * keep Compose's default scrolling when continuous touch scrolling is enabled.
@@ -56,6 +54,7 @@ import kotlin.math.roundToInt
  * collapses as the content scrolls needs [RisoPageSwipeMode.FollowFinger].
  * [RisoPageSwipeMode.FollowFinger] follows the finger and settles instantly on a page at release.
  * [RisoPageSwipeMode.PassThrough] leaves vertical swipes to the surrounding UI even when [snap] is `false`.
+ * @property volumeKeys Opt into paging with volume buttons when [keys] is enabled.
  * @throws IllegalArgumentException If [overlap] is negative or infinite.
  */
 @Immutable
@@ -65,6 +64,7 @@ public data class RisoPaging(
     val snap: Boolean = true,
     val overlap: Dp = Dp.Unspecified,
     val swipeMode: RisoPageSwipeMode = RisoPageSwipeMode.OnRelease,
+    val volumeKeys: Boolean = false,
 ) {
     init {
         val isNonNegativeFinite = overlap.value.isFinite() && overlap >= 0.dp
@@ -102,7 +102,6 @@ internal fun Modifier.pagedVerticalScroll(
     val isContinuous = enabled && paging.swipeMode != RisoPageSwipeMode.PassThrough && !isOnRelease
     val fling = if (isContinuous && paging.snap) rememberPageFling(state = state, step = step) else null
     val scope = rememberCoroutineScope()
-    val isHandlerOwned = keyHandler == null
     val resolved = remember(state, scope, keyHandler) { keyHandler ?: PageKeyHandler(state = state, scope = scope) }
     val swipeModifier = if (enabled && !isContinuous) {
         Modifier.scrollPageSwipe(
@@ -121,13 +120,18 @@ internal fun Modifier.pagedVerticalScroll(
         overscrollEffect = null,
         flingBehavior = fling,
     ) then swipeModifier then PageKeysElement(
+        target = rememberScrollTarget(
+            state = state,
+            handler = resolved,
+            paging = paging.copy(keys = enabled && paging.keys),
+            overlap = overlap,
+            automatic = enabled,
+        ),
         state = state,
-        handler = resolved,
         overlap = overlap,
         isScrollEnabled = enabled,
         isKeysEnabled = enabled && paging.keys,
         isSnapping = paging.snap,
-        isHandlerOwned = isHandlerOwned,
     )
 }
 
@@ -136,8 +140,14 @@ internal fun Modifier.pagedVerticalScroll(
 internal fun RisoPaging.overlapPx(): Int {
     val density = LocalDensity.current
     if (overlap != Dp.Unspecified) return with(density) { overlap.roundToPx() }
+    return bodyLineHeightPx()
+}
+
+@Composable
+@ReadOnlyComposable
+internal fun bodyLineHeightPx(): Int {
     val body = RisoTheme.typography.body
-    val rawPx = with(density) {
+    val rawPx = with(LocalDensity.current) {
         when {
             body.lineHeight.isSp -> body.lineHeight.toPx()
             body.lineHeight.isEm && body.fontSize.isSp -> body.fontSize.toPx() * body.lineHeight.value
@@ -186,35 +196,34 @@ internal fun Modifier.pageKeys(state: ScrollState, paging: RisoPaging, handler: 
     if (!paging.keys) return this
     val scope = rememberCoroutineScope()
     val overlap = paging.overlapPx()
-    val isHandlerOwned = handler == null
     val resolved = remember(state, scope, handler) { handler ?: PageKeyHandler(state = state, scope = scope) }
     return this then PageKeysElement(
+        target = rememberScrollTarget(
+            state = state,
+            handler = resolved,
+            paging = paging,
+            overlap = overlap,
+            automatic = false,
+        ),
         state = state,
-        handler = resolved,
         overlap = overlap,
         isScrollEnabled = true,
         isKeysEnabled = true,
         isSnapping = paging.snap,
-        isHandlerOwned = isHandlerOwned,
     )
 }
 
 private data class PageKeysElement(
+    val target: PageTarget,
     val state: ScrollState,
-    val handler: PageKeyHandler,
     val overlap: Int,
     val isScrollEnabled: Boolean,
     val isKeysEnabled: Boolean,
     val isSnapping: Boolean,
-    val isHandlerOwned: Boolean,
 ) : ModifierNodeElement<PageKeysNode>() {
     override fun create(): PageKeysNode = PageKeysNode(this)
 
     override fun update(node: PageKeysNode) {
-        val previous = node.config
-        val isReplacedOwnedHandler = previous.isHandlerOwned && previous.handler !== handler
-        val isKeysDisabled = previous.isKeysEnabled && !isKeysEnabled
-        if (isReplacedOwnedHandler || isKeysDisabled) previous.handler.clearMovingKeys()
         node.config = this
     }
 
@@ -232,7 +241,6 @@ private data class PageKeysElement(
 private class PageKeysNode(initial: PageKeysElement) :
     Modifier.Node(),
     KeyInputModifierNode,
-    FocusEventModifierNode,
     TraversableNode {
     var config: PageKeysElement = initial
 
@@ -242,17 +250,8 @@ private class PageKeysNode(initial: PageKeysElement) :
 
     override fun onKeyEvent(event: KeyEvent): Boolean = handleOrDelegate(event)
 
-    override fun onFocusEvent(focusState: FocusState) {
-        if (config.isHandlerOwned && !focusState.hasFocus) config.handler.clearMovingKeys()
-    }
-
-    override fun onDetach() {
-        if (config.isHandlerOwned) config.handler.clearMovingKeys()
-    }
-
     private fun handleOrDelegate(event: KeyEvent): Boolean = when {
-        config.isKeysEnabled &&
-            config.handler.onKey(event = event, overlap = config.overlap, snap = config.isSnapping) -> true
+        config.target.focused(event) -> true
 
         config.isScrollEnabled && !config.isKeysEnabled && config.state.maxValue > 0 -> false
 
@@ -275,14 +274,6 @@ internal class PageKeyHandler(
     private val scope: CoroutineScope,
     private val observation: PageObservation? = null,
 ) {
-    private val keys = PagingKeys()
-
-    fun onKey(event: KeyEvent, overlap: Int, snap: Boolean): Boolean = keys.onKey(
-        event = event,
-        canTurn = { isForward -> if (isForward) state.canScrollForward else state.canScrollBackward },
-        turn = { isForward -> turn(isForward = isForward, overlap = overlap, snap = snap) },
-    )
-
     fun turn(isForward: Boolean, overlap: Int, snap: Boolean) {
         // Read the position when the move runs, so presses queued before it each move a page.
         scope.launch {
@@ -293,20 +284,7 @@ internal class PageKeyHandler(
             }
         }
     }
-
-    fun clearMovingKeys() {
-        keys.clear()
-    }
 }
-
-// Where moving one page forward or back lands.
-internal fun ScrollState.pageTarget(overlap: Int, snap: Boolean, isForward: Boolean): Int = keyTarget(
-    value = value,
-    max = maxValue,
-    step = pageStep(viewport = viewportSize, overlap = overlap),
-    isForward = isForward,
-    snap = snap,
-)
 
 // Page geometry, in pixels. Pages start at whole steps from the top, and the last page ends with the content.
 internal fun pageStep(viewport: Int, overlap: Int): Int =

@@ -13,8 +13,8 @@ import androidx.compose.ui.unit.Constraints
  *
  * Like `verticalScroll`, this modifier requires a bounded height: pass `scrollPanes = false` in [RisoScaffold], or give
  * a nested scroll an explicit bounded height (such as `Modifier.height(...)`). Unlike `verticalScroll`, this is a
- * `@Composable` modifier factory, so it reads the theme and density at its call site. For read-only content with no
- * focusable children, apply `.focusable()` after `risoVerticalScroll` so paging keys reach it.
+ * `@Composable` modifier factory, so it reads the theme and density at its call site. For a keyboard focus target on
+ * read-only content, apply `.focusable()` after `risoVerticalScroll`.
  *
  * [paging] decides how keys, swipes and flings move the content. By default vertical swipes keep the page still and
  * turn one page on release; pass [RisoPageSwipeMode.FollowFinger] in [paging] to follow the finger and snap on release,
@@ -23,10 +23,9 @@ import androidx.compose.ui.unit.Constraints
  * scaffold pane when this content has a bounded height—a paging key, swipe, or fling that can't move this content any
  * further passes on to the enclosing one.
  *
- * Lazy lists don't page: a `LazyColumn` keeps Compose's standard scrolling. This modifier handles paging keys only
- * while focus is inside its subtree. Pass a [pageState] to read the page it's on, to turn its pages from your own
- * controls or from [RisoPageButtons], and to turn them with a device's page buttons through [RisoPageKeys], which
- * needs no focus. [RisoPagedScroll] does all of that for a plain column.
+ * A LazyColumn keeps Compose's standard scrolling. Page keys can turn this region after touch even
+ * without [pageState]. Pass a page state for indicators, buttons or custom routing with [RisoPageKeys].
+ * [RisoPagedScroll] provides the same behavior for a plain column.
  *
  * @param state The scroll position, usually from `rememberScrollState()`.
  * @param enabled Whether touch and key scrolling are enabled. A [pageState] turns pages either way.
@@ -38,13 +37,13 @@ import androidx.compose.ui.unit.Constraints
 public fun Modifier.risoVerticalScroll(
     state: ScrollState,
     enabled: Boolean = true,
-    paging: RisoPaging = RisoPaging(),
+    paging: RisoPaging = RisoTheme.paging,
     pageState: RisoPageState? = null,
 ): Modifier = if (pageState == null) {
     pagedVerticalScroll(state = state, paging = paging, enabled = enabled)
 } else {
     val observed = rememberObservedScroll(scroll = state, paging = paging, state = pageState, onPageTurn = { _, _ -> })
-    forgetKeysWithoutFocus(observed).observedVerticalScroll(observed = observed, paging = paging, enabled = enabled)
+    observedVerticalScroll(observed = observed, paging = paging, enabled = enabled)
 }
 
 // FlowRow leaves out the rows that don't fit a bounded height, so scroll within that height instead. A scroll container

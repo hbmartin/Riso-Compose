@@ -35,7 +35,6 @@ internal fun <T> PagedListLayout(
     }
 }
 
-@Suppress("LongParameterList")
 private fun <T> SubcomposeMeasureScope.layoutPage(
     items: KeyedItems<T>,
     state: RisoPagedListState,

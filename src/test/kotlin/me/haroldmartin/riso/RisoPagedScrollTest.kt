@@ -329,7 +329,7 @@ class RisoPagedScrollTest {
     private fun show(content: @Composable () -> Unit) {
         composeRule.setContent {
             input = LocalInputModeManager.current
-            RisoTheme(content = content)
+            RisoTheme(paging = RisoPaging(volumeKeys = true), content = content)
         }
     }
 

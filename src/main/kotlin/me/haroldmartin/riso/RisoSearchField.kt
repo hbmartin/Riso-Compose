@@ -77,7 +77,6 @@ private const val MIN_SEARCH_FIELD_TOUCH_TARGETS = 2
  * @param clearLabel The localized accessibility description for the trailing clear button.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoSearchField(
     state: TextFieldState,
     label: String,
@@ -101,7 +100,6 @@ public fun RisoSearchField(
 }
 
 @Composable
-@Suppress("LongParameterList")
 internal fun RisoSearchFieldContent(
     state: TextFieldState,
     label: String,

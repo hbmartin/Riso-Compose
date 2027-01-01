@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextAlign
  * The selected segment shows a check, a bold label and a strong outline. The segments stack when a label doesn't fit
  * on one line, at a large text size for example. Selecting another never changes the arrangement.
  *
+ * Use [RisoTabBar] for navigation between main screens.
+ *
  * @param T The type of the options.
  * @param options The options, in display order.
  * @param selected The current option. If several options equal it, only the first is shown selected. If none does,
@@ -43,7 +45,6 @@ import androidx.compose.ui.text.style.TextAlign
  * @param optionLabel Returns the text shown for an option.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun <T> RisoSegmentedControl(
     options: List<T>,
     selected: T,

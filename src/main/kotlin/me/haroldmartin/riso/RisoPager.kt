@@ -5,8 +5,8 @@ import androidx.compose.runtime.Stable
 /**
  * Content that moves by whole pages: a [RisoPagedColumn] through its [RisoPagedListState], or a [RisoScaffold] pane, a
  * [RisoPagedScroll] or a [Modifier.risoVerticalScroll][risoVerticalScroll] through its [RisoPageState]. Use it to turn
- * pages from your own controls, pass it to [RisoPageButtons] for the standard ones, and pass it to [RisoPageKeys] to
- * turn pages with a device's page buttons.
+ * pages from your own controls or pass it to [RisoPageButtons] for the standard ones. Dedicated page keys work
+ * automatically. Use [RisoPageKeys] to choose a specific target for unhandled keys.
  */
 @Stable
 public sealed interface RisoPager {

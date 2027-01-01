@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Riso Compose Showcase</string>
     <string name="back_to_components">Back to components</string>
+    <string name="minutes">%1$d min</string>
 </resources>

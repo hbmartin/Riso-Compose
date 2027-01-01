@@ -119,7 +119,7 @@ internal fun RisoDialogWindow(
                 .then(modifier)
                 .then(sizeModifier),
             borderWidth = RisoTheme.borders.strong,
-            content = content,
+            content = { CompositionLocalProvider(LocalPageTarget provides true) { content() } },
         )
     }
 }

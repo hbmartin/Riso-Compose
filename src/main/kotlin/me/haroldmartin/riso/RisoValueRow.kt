@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.constrainWidth
  *
  * Accessibility services hear the name, the value and a button.
  *
+ * Use [RisoActionRow] when the row opens another screen without displaying a value.
+ *
  * @param label The setting's name, in [RisoTypography.body].
  * @param value The value it has now, in [RisoTypography.supporting].
  * @param onClick Called when the row is clicked.
@@ -38,7 +40,6 @@ import androidx.compose.ui.unit.constrainWidth
  * @param markPosition Whether the ellipsis comes before the name or at the row's far end, after the value.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoValueRow(
     label: String,
     value: String,

@@ -44,7 +44,6 @@ import me.haroldmartin.riso.RisoGlyphKind
 import me.haroldmartin.riso.RisoLayoutMode
 import me.haroldmartin.riso.RisoListItem
 import me.haroldmartin.riso.RisoLoadingState
-import me.haroldmartin.riso.RisoPageKeys
 import me.haroldmartin.riso.RisoPageSwipeMode
 import me.haroldmartin.riso.RisoPagedColumn
 import me.haroldmartin.riso.RisoPagedListState
@@ -97,7 +96,7 @@ internal data class CollectionCallbacks(
 
 // A reusable, copyable two-pane collection and reader screen built only with public Riso APIs.
 @Composable
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 internal fun CollectionScreen(
     state: CollectionUiState,
     searchState: TextFieldState,
@@ -143,19 +142,16 @@ internal fun CollectionScreen(
     val routing = PaneRouting(
         hasSelection = selectedArticle != null,
         isPrimaryAttached = isPrimaryAttached,
-        isSecondaryAttached = isSecondaryAttached,
-        pagingTarget = pagingTarget,
         isEditing = isEditing,
         isDialogVisible = pendingRemoval != null || isControlsDialogVisible,
         isHardwarePagingEnabled = state.isHardwarePagingEnabled,
     )
-    // One fallback registration above the pane branches keeps each physical key press owned by a single pager.
-    RisoPageKeys(pager = if (routing.isReaderActive) readerPager else listPager, enabled = routing.isKeysAllowed)
     BackHandler(enabled = routing.isCompactReader && !routing.isDialogVisible, onBack = callbacks.onCloseReader)
     RisoScaffold(
         modifier = modifier,
         layoutMode = layoutMode,
         activePane = state.activePane,
+        pageKeyPane = pagingTarget,
         scrollPanes = false,
         topBar = {
             CollectionTopBar(
@@ -181,7 +177,7 @@ internal fun CollectionScreen(
                 filtered = filtered,
                 searchState = searchState,
                 listPager = listPager,
-                isKeysEnabled = routing.isListKeysEnabled,
+                isKeysEnabled = routing.isKeysAllowed,
                 callbacks = callbacks,
                 isEditing = isEditing,
                 isControlsDialogOpen = isControlsDialogOpen,
@@ -205,7 +201,7 @@ internal fun CollectionScreen(
                 article = selectedArticle,
                 readerPager = readerPager,
                 swipeMode = state.swipeMode,
-                isKeysEnabled = routing.isReaderKeysEnabled,
+                isKeysEnabled = routing.isKeysAllowed,
                 isHeaderShown = !routing.isCompactReader,
                 onTargetSecondary = { pagingTarget = RisoPane.Secondary },
                 onRequestRemove = callbacks.onRequestRemove,
@@ -224,18 +220,12 @@ internal fun CollectionScreen(
 private data class PaneRouting(
     val hasSelection: Boolean,
     val isPrimaryAttached: Boolean,
-    val isSecondaryAttached: Boolean,
-    val pagingTarget: RisoPane,
     val isEditing: Boolean,
     val isDialogVisible: Boolean,
     val isHardwarePagingEnabled: Boolean,
 ) {
     val isKeysAllowed: Boolean get() = !isEditing && !isDialogVisible && isHardwarePagingEnabled
     val isCompactReader: Boolean get() = hasSelection && !isPrimaryAttached
-    private val isTwoPaneSecondary: Boolean get() = isSecondaryAttached && pagingTarget == RisoPane.Secondary
-    val isReaderActive: Boolean get() = hasSelection && (!isPrimaryAttached || isTwoPaneSecondary)
-    val isListKeysEnabled: Boolean get() = isKeysAllowed && !isReaderActive
-    val isReaderKeysEnabled: Boolean get() = isKeysAllowed && isReaderActive
 }
 
 @Composable

@@ -10,72 +10,51 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 
-// Turns Page Up, Page Down and the volume keys into page turns. Remembers the keys whose press turned a page, so their
-// releases are consumed too.
-@Suppress("NoCallbacksInFunctions")
+// A window keeps one owner per physical key. Disabling or switching the target during a held press
+// cannot move a second pager, even if focus moves or a newer explicit handler takes priority.
 internal class PagingKeys {
     @Suppress("AvoidVarsExceptWithDelegate")
-    private var turningKeys: Set<Key> = emptySet()
+    private var owners = emptyMap<Key, RisoPager>()
 
     fun clear() {
-        turningKeys = emptySet()
+        owners = emptyMap()
     }
 
-    // A key that can't turn the page goes on to the system, so the volume keys still change the volume.
-    fun onKey(event: KeyEvent, canTurn: (Boolean) -> Boolean, turn: (Boolean) -> Unit): Boolean {
+    fun onKey(event: KeyEvent, pager: RisoPager?): Boolean {
         val isForward = when (event.key) {
             Key.PageDown, Key.VolumeDown -> true
             Key.PageUp, Key.VolumeUp -> false
             else -> return false
         }
         return when (event.type) {
-            KeyEventType.KeyDown -> {
-                val isTurn = !event.isPagingShortcut() && canTurn(isForward)
-                // Forget any earlier repeat of a key that passes on, so its release isn't swallowed.
-                turningKeys = if (isTurn) turningKeys + event.key else turningKeys - event.key
-                if (isTurn) turn(isForward)
-                isTurn
-            }
-
-            KeyEventType.KeyUp -> {
-                onRelease(event)
-            }
-
-            else -> {
-                false
-            }
+            KeyEventType.KeyDown -> press(event = event, pager = pager, isForward = isForward)
+            KeyEventType.KeyUp -> release(event.key, pager)
+            else -> false
         }
     }
 
-    // Consumes the release of a key whose press already turned a page, even after key handling turns off.
-    fun onRelease(event: KeyEvent): Boolean {
-        if (event.type != KeyEventType.KeyUp) return false
-        val isTurning = event.key in turningKeys
-        turningKeys = turningKeys - event.key
-        return isTurning
+    // An inner scroll must let the release bubble back through any handlers the press passed.
+    private fun release(key: Key, pager: RisoPager?): Boolean {
+        val owner = owners[key] ?: return false
+        val isOwner = pager == null || pager === owner
+        if (isOwner) owners -= key
+        return isOwner
     }
 
-    // When paging is turned off during a press we took, keep its repeats and release without turning another page.
-    fun onKeyWhileDisabled(event: KeyEvent): Boolean = when (event.type) {
-        KeyEventType.KeyDown -> {
-            val isRepeat = event.nativeKeyEvent.repeatCount > 0
-            // A fresh press can arrive after a system interruption dropped the previous release.
-            if (!isRepeat) turningKeys = turningKeys - event.key
-            isRepeat && event.key in turningKeys
+    private fun press(event: KeyEvent, pager: RisoPager?, isForward: Boolean): Boolean {
+        if (event.nativeKeyEvent.repeatCount == 0) owners -= event.key
+        val owner = owners[event.key]
+        if (owner != null && owner !== pager) return true
+        val isTurn = !event.isPagingShortcut() && pager != null && pager.canTurn(isForward)
+        if (isTurn) {
+            owners += event.key to pager
+            pager.turnPage(isForward)
+        } else {
+            owners -= event.key
         }
-
-        KeyEventType.KeyUp -> {
-            onRelease(event)
-        }
-
-        else -> {
-            false
-        }
+        return isTurn
     }
 }
-
-internal fun PagingKeys.onKey(event: KeyEvent, pager: RisoPager): Boolean =
-    onKey(event = event, canTurn = pager::canTurn, turn = pager::turnPage)
 
 // Shortcuts pass on: Ctrl with any paging key, and Shift, Alt or Meta with a volume key. verticalScroll only leaves
 // Page Up and Page Down alone with Ctrl, so passing them on with another modifier would scroll a raw viewport.

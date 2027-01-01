@@ -139,6 +139,7 @@ internal fun ColumnScope.PageKeysDemo() {
             itemKey = { it },
             modifier = Modifier.fillMaxSize().padding(RisoTheme.spacing.extraSmall),
             state = listState,
+            keys = isOn,
         ) { number -> RisoListItem(title = { Text("Row $number") }) }
     }
 }

@@ -72,6 +72,29 @@ class RisoSearchPickerTest {
     private val listState = RisoPagedListState()
     private lateinit var input: InputModeManager
 
+    @Test
+    fun foldsAccentsForMatchingButKeepsSpellingAndOffersStrictComparison() {
+        var strict by mutableStateOf(false)
+        composeRule.setContent {
+            RisoTheme {
+                RisoSearchPicker(
+                    options = listOf("São Paulo", "Sa\u0303o Tomé", "London"),
+                    selected = city,
+                    onSelectionChange = { city = it },
+                    label = "City",
+                    matches = if (strict) ({ name, query -> name.contains(query, ignoreCase = true) }) else null,
+                ) { it }
+            }
+        }
+        field().performTextInput("  sAo  ")
+        option("São Paulo").assertIsDisplayed()
+        option("Sa\u0303o Tomé").assertIsDisplayed()
+        option("London").assertDoesNotExist()
+        composeRule.runOnIdle { strict = true }
+        option("São Paulo").assertDoesNotExist()
+        option("No matches").assertIsDisplayed()
+    }
+
     // The picker that keeps its own query.
     private fun setPicker(emptyMessage: String? = null) {
         composeRule.setContent {

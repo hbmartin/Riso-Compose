@@ -1,47 +1,164 @@
+@file:Suppress("OneTopLevelClassOrObjectPerFile")
+
 package me.haroldmartin.riso
 
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.ViewCompat
 
 /**
- * Turns [pager]'s pages with the device's page buttons, even when nothing in it has focus.
+ * Chooses which [pager] gets unhandled page keys. A single list or pane already pages after a tap.
+ * Use this for custom routing, such as two independent lists. Focused controls get the first chance.
+ * While any registration exists in the window, automatic routing yields to these registrations, even if
+ * all are disabled. The last enabled registration that can turn a page wins.
  *
- * Compose sends keys to the focused element, and after a tap or a swipe there usually isn't one, so a list's own key
- * handling never hears a hardware button. This effect handles Page Up, Page Down and the volume keys that nothing else
- * in the window has handled. Call it once per screen, for the content the buttons should move. When several are
- * active, the one enabled last that can turn its page does.
- *
- * A key that can't turn the page passes through, so at either end a volume key still changes the volume. Keys reach
- * only the window that has input focus, so for a list inside a dialog, call this inside the dialog. On Android 8.0 and
- * 8.1 the window has to belong to an AndroidX `ComponentActivity`.
- *
- * Give each physical key press one owner. Because [RisoPageKeys] handles only unhandled events while a focused
- * [RisoPagedColumn] or scrolling pane has its own key handler, disable both paths together when a search field or
- * editor owns focus or when a modal dialog is open, and bind both paths to the same active pane in two-pane layouts.
+ * At the edge the key passes through. Volume paging requires [RisoPaging.volumeKeys]. Call inside a dialog
+ * to affect only its window. On Android 8 the host must be an AndroidX ComponentActivity.
  *
  * @param pager The state of the list or pane to move.
- * @param enabled Whether the keys turn pages.
+ * @param enabled Whether this registration handles keys. Defaults to the theme's hardware paging switch.
  */
 @Composable
-public fun RisoPageKeys(pager: RisoPager, enabled: Boolean = true) {
+public fun RisoPageKeys(pager: RisoPager, enabled: Boolean = RisoTheme.paging.keys) {
+    rememberPageTarget(pager = pager, paging = RisoTheme.paging.copy(keys = enabled), isExplicit = true)
+}
+
+// A pane can host its own list or scroll instead of the scaffold's scroll.
+@Suppress("CompositionLocalAllowlist")
+internal val LocalPageTarget = staticCompositionLocalOf { true }
+
+@Composable
+internal fun rememberPageTarget(
+    pager: RisoPager,
+    paging: RisoPaging,
+    isExplicit: Boolean = false,
+    isAutomatic: Boolean = true,
+): PageTarget {
     val view = LocalView.current
-    val currentPager by rememberUpdatedState(pager)
-    // Outlives the listener, so a key pressed before a change is still released here.
-    val keys = remember(view) { PagingKeys() }
-    // The listener added last hears a key first, so enabling this adds it again, after the others. A disabled one stays
-    // for the releases it's still waiting for.
-    DisposableEffect(view, enabled) {
-        val listener = ViewCompat.OnUnhandledKeyEventListenerCompat { _, event ->
-            val keyEvent = KeyEvent(event)
-            if (enabled) keys.onKey(event = keyEvent, pager = currentPager) else keys.onRelease(keyEvent)
+    val current by rememberUpdatedState(pager)
+    val options by rememberUpdatedState(paging)
+    val isEligible by rememberUpdatedState(isAutomatic && LocalPageTarget.current)
+    val target = remember(key1 = view, key2 = isExplicit) {
+        PageTarget(
+            view = view,
+            isExplicit = isExplicit,
+            pager = { current },
+            paging = { options },
+            isEligible = { isEligible },
+        )
+    }
+    // Swapping pagers leaves priority alone. Re-enabling moves a registration to the front.
+    DisposableEffect(target) {
+        val window = view.rootView.pageKeys()
+        window.add(target)
+        onDispose { window.remove(target) }
+    }
+    if (isExplicit && paging.keys) {
+        DisposableEffect(target) {
+            view.rootView.pageKeys().prioritize(target)
+            onDispose {}
         }
-        ViewCompat.addOnUnhandledKeyEventListener(view, listener)
-        onDispose { ViewCompat.removeOnUnhandledKeyEventListener(view, listener) }
+    }
+    return target
+}
+
+internal class PageTarget(
+    val view: View,
+    val isExplicit: Boolean,
+    val pager: () -> RisoPager,
+    val paging: () -> RisoPaging,
+    val isEligible: () -> Boolean,
+) {
+    fun focused(event: KeyEvent): Boolean = view.rootView.pageKeys().dispatch(event, this)
+
+    fun accepts(event: KeyEvent): Boolean {
+        val isVolume = event.key == Key.VolumeUp || event.key == Key.VolumeDown
+        val config = paging()
+        return config.keys && (!isVolume || config.volumeKeys)
     }
 }
+
+private fun View.pageKeys(): WindowPageKeys =
+    getTag(R.id.riso_page_keys) as? WindowPageKeys ?: WindowPageKeys(this).also { setTag(R.id.riso_page_keys, it) }
+
+// The decor view owns pending presses, including across a focus or enabled-state change. Keeping only one
+// listener also makes AndroidX's pre-28 dispatch order agree with Android's own.
+@Suppress("AvoidVarsExceptWithDelegate")
+private class WindowPageKeys(private val root: View) {
+    private var targets = emptyList<PageTarget>()
+    private val keys = PagingKeys()
+    private var focusedEvent: android.view.KeyEvent? = null
+    private val listener = ViewCompat.OnUnhandledKeyEventListenerCompat { _, event -> dispatch(KeyEvent(event)) }
+
+    private val windowFocus = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+        if (!hasFocus) {
+            keys.clear()
+            focusedEvent = null
+        }
+    }
+
+    fun add(target: PageTarget) {
+        if (targets.isEmpty()) {
+            root.viewTreeObserver.addOnWindowFocusChangeListener(windowFocus)
+            ViewCompat.addOnUnhandledKeyEventListener(root, listener)
+        }
+        targets += target
+    }
+
+    fun prioritize(target: PageTarget) {
+        targets = targets - target + target
+    }
+
+    fun remove(target: PageTarget) {
+        targets -= target
+        if (targets.isEmpty()) {
+            root.viewTreeObserver.removeOnWindowFocusChangeListener(windowFocus)
+            ViewCompat.removeOnUnhandledKeyEventListener(root, listener)
+            root.setTag(R.id.riso_page_keys, null)
+        }
+    }
+
+    fun dispatch(event: KeyEvent, focused: PageTarget? = null): Boolean = when {
+        !event.isPagingKey() -> false
+        event.type == KeyEventType.KeyUp -> keys.onKey(event, pager = focused?.pager())
+        else -> keys.onKey(event, pager = resolve(event, focused))
+    }
+
+    private fun resolve(event: KeyEvent, focused: PageTarget?): RisoPager? {
+        if (focused != null) {
+            // Suppress only the fallback for this dispatch. Android can recycle the native event.
+            focusedEvent = event.nativeKeyEvent
+            root.post { focusedEvent = null }
+        }
+        val isEditing = root.findFocus()?.onCheckIsTextEditor() == true
+        val target = focused ?: unhandled(event)
+        return target?.takeIf { !isEditing && it.accepts(event) }?.pager()
+    }
+
+    private fun unhandled(event: KeyEvent): PageTarget? {
+        val isForward = event.key == Key.PageDown || event.key == Key.VolumeDown
+        val explicit = targets.filter { it.isExplicit }
+        return when {
+            explicit.isNotEmpty() -> explicit.lastOrNull { it.accepts(event) && it.pager().canTurn(isForward) }
+            focusedEvent === event.nativeKeyEvent -> null
+            else -> targets.singleOrNull { it.isEligible() && it.view.isShown && it.hasPages() }
+        }
+    }
+
+    private fun PageTarget.hasPages(): Boolean = pager().hasNext || pager().hasPrevious
+}
+
+private fun KeyEvent.isPagingKey(): Boolean =
+    key == Key.PageDown || key == Key.PageUp || key == Key.VolumeDown || key == Key.VolumeUp

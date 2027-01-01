@@ -11,7 +11,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.ScrollAxisRange
@@ -43,9 +42,7 @@ import androidx.compose.ui.semantics.verticalScrollAxisRange
  * @param modifier The modifier applied to the list and its page buttons.
  * @param state The list's position and page controls. Use a separate one for each list.
  * @param swipeMode How the list responds to vertical swipes.
- * @param keys Whether Page Up and Page Down, and the volume keys, turn pages while focus is inside the list. A volume
- * key that can't turn the page still changes the volume. For keys that work without focus, such as a device's page
- * buttons, use [RisoPageKeys].
+ * @param keys Whether dedicated keys can turn pages with focus and after touch. Volume requires theme opt-in.
  * @param pageButtons Whether to show previous and next page buttons below the list. They keep their space, and appear
  * while there is another page. A list too short or too narrow for them leaves them out.
  * @param onPageTurn Called with the new position each time a turn or [RisoPagedListState.showItem] changes the page,
@@ -53,29 +50,25 @@ import androidx.compose.ui.semantics.verticalScrollAxisRange
  * @param itemContent Draws one item, at the list's full width.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun <T> RisoPagedColumn(
     items: List<T>,
     itemKey: (T) -> Any,
     modifier: Modifier = Modifier,
     state: RisoPagedListState = rememberRisoPagedListState(),
-    swipeMode: RisoPageSwipeMode = RisoPageSwipeMode.OnRelease,
-    keys: Boolean = true,
+    swipeMode: RisoPageSwipeMode = RisoTheme.paging.swipeMode,
+    keys: Boolean = RisoTheme.paging.keys,
     pageButtons: Boolean = true,
     onPageTurn: (RisoListPosition) -> Unit = {},
     itemContent: @Composable (T) -> Unit,
 ) {
     val keyedItems = rememberKeyedItems(items = items, itemKey = itemKey)
-    val pagingKeys = remember { PagingKeys() }
+    val target = rememberPageTarget(state, RisoTheme.paging.copy(keys = keys))
     val isOverflowing by remember(state) { derivedStateOf { state.hasPrevious || state.hasNext } }
     HandleListMoves(state = state, onPageTurn = onPageTurn)
     PagedLayout(
         isOverflowing = remember(state) { { isOverflowing } },
         modifier = modifier
-            .onFocusChanged { if (!it.hasFocus && !state.place.isFocusMoving) pagingKeys.clear() }
-            .onKeyEvent { event ->
-                if (keys) pagingKeys.onKey(event = event, pager = state) else pagingKeys.onRelease(event)
-            }
+            .onKeyEvent(target::focused)
             .focusGroup(),
         onPageButtonsFit = { fits -> state.place.arePageButtonsHiddenForSpace = pageButtons && !fits },
         buttons = if (pageButtons) {

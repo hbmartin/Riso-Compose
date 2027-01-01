@@ -69,7 +69,6 @@ import java.time.YearMonth
  * @param paging How the calendar moves by pages when it's taller than the height it's given.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoDatePicker(
     date: LocalDate?,
     onDateChange: (LocalDate) -> Unit,
@@ -80,7 +79,7 @@ public fun RisoDatePicker(
     minDate: LocalDate? = null,
     maxDate: LocalDate? = null,
     firstDayOfWeek: DayOfWeek? = null,
-    paging: RisoPaging = RisoPaging(),
+    paging: RisoPaging = RisoTheme.paging,
 ) {
     val text = rememberCalendarText()
     Column(modifier = modifier.scrollWithinBoundedHeight(state = rememberScrollState(), paging = paging)) {
@@ -119,7 +118,6 @@ public fun RisoDatePicker(
  * @param paging How the calendar moves by pages when it's taller than the height it's given.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoDatePicker(
     date: LocalDate?,
     onDateChange: (LocalDate) -> Unit,
@@ -128,7 +126,7 @@ public fun RisoDatePicker(
     minDate: LocalDate? = null,
     maxDate: LocalDate? = null,
     firstDayOfWeek: DayOfWeek? = null,
-    paging: RisoPaging = RisoPaging(),
+    paging: RisoPaging = RisoTheme.paging,
 ) {
     var month by rememberSaveable(date) { mutableStateOf(YearMonth.from(date ?: today)) }
     RisoDatePicker(

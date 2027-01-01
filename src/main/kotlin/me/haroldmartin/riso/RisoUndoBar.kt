@@ -12,6 +12,8 @@ import androidx.compose.ui.res.stringResource
  * Show one at a time, for the latest change. Remove it when the user undoes or dismisses the change, makes another one
  * or leaves the screen.
  *
+ * Use [RisoBanner] for messages with an acknowledgment or retry action.
+ *
  * @param message What changed, such as "Task deleted".
  * @param onUndo Called when Undo is clicked. Reverse the change and remove the bar.
  * @param modifier The modifier applied to the bar.

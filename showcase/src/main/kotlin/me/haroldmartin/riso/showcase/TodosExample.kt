@@ -30,7 +30,6 @@ import me.haroldmartin.riso.RisoDatePicker
 import me.haroldmartin.riso.RisoEmptyState
 import me.haroldmartin.riso.RisoGlyphKind
 import me.haroldmartin.riso.RisoListItem
-import me.haroldmartin.riso.RisoPageKeys
 import me.haroldmartin.riso.RisoPagedColumn
 import me.haroldmartin.riso.RisoPagedListState
 import me.haroldmartin.riso.RisoPickerAction
@@ -192,7 +191,6 @@ private fun TodoListScreen(
     onClose: () -> Unit,
 ) {
     // The device's page buttons turn the page even while nothing has focus.
-    RisoPageKeys(pager = listState)
     RisoScaffold(
         primaryPane = {
             Column(verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.smallMedium)) {

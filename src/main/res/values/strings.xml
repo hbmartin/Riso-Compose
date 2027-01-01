@@ -34,4 +34,6 @@
     <string name="riso_remove_named">Remove %1$s</string>
     <string name="riso_add_named">Add %1$s</string>
     <string name="riso_no_matches">No matches</string>
+    <string name="riso_erase_digit">Delete last digit</string>
+    <string name="riso_change_sign">Change sign</string>
 </resources>

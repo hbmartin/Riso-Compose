@@ -64,7 +64,9 @@ jobs:
       - name: Build, test, lint, and run Detekt
         run: >-
           ./gradlew assemble testDebugUnitTest lintDebug detektMain releaseApiCheck validateDebugScreenshotTest
-          createDebugUnitTestCoverageReport dokkaGenerate
+          createDebugUnitTestCoverageReport dokkaGenerate checkComponentDocs sourceReleaseJar
+      - name: Check the API index packaged with the sources
+        run: unzip -p build/intermediates/source_jar/release/release-sources.jar docs/api.md | cmp - docs/api.md
       - name: Upload screenshot test report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

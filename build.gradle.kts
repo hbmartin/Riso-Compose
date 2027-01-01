@@ -196,3 +196,24 @@ tasks.register("printVersion") {
         print(projectVersion)
     }
 }
+
+// Read Kotlin source with the same parser as the project. This dependency stays out of the library.
+val docsParser by configurations.creating
+
+dependencies {
+    docsParser("org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}")
+}
+
+for (mode in listOf("generate", "check")) {
+    tasks.register<JavaExec>("${mode}ComponentDocs") {
+        group = "documentation"
+        description = "Generate or check the Kotlin API index and screenshot gallery."
+        classpath = docsParser
+        mainClass.set("tools/ApiDocs.java")
+        args(mode)
+    }
+}
+
+tasks.withType<Jar>().matching { it.name == "sourceReleaseJar" }.configureEach {
+    from("docs/api.md") { into("docs") }
+}

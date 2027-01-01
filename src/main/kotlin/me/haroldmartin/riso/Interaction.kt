@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
  * @param onClick Called on a click, or on Enter or the D-pad center key while the control is focused.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun Modifier.risoClickable(
     enabled: Boolean = true,
     role: Role? = null,

@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
  * follows the same rules as [leading]. An error glyph goes after it.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoTextField(
     state: TextFieldState,
     modifier: Modifier = Modifier,
@@ -148,7 +147,6 @@ public fun RisoTextField(
  * error glyph goes after it.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoTextField(
     value: String,
     onValueChange: (String) -> Unit,

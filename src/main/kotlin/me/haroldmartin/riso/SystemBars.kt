@@ -4,51 +4,33 @@ import android.os.Build
 import android.view.View
 import android.view.Window
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
 /**
- * Hides the status and navigation bars of the enclosing dialog's window while this is in the composition. A swipe from
- * the screen edge reveals the bars briefly.
+ * Hides the status and navigation bars of the enclosing activity or dialog window while this is in the composition.
+ * A swipe from the screen edge reveals the bars briefly.
  *
- * Several calls in the same dialog share the bars: they stay hidden until the last call leaves the composition. That
+ * Several calls in the same window share the bars: they stay hidden until the last call leaves the composition. That
  * call restores the window's previous swipe behavior and shows again only the bars that were visible before the first
  * call hid them.
  *
- * Call it inside a `Dialog`'s content. Outside a dialog window it does nothing.
+ * A dialog owns its own request. A host without a window, such as a preview, is left alone.
  */
 @Composable
 public fun RisoHideSystemBars() {
-    val view = LocalView.current
-    DisposableEffect(view) {
+    WindowEffect(key = Unit) { window, view ->
         val owner = Any()
-        val listener = object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(attachedView: View) {
-                hideSystemBars(owner = owner, view = attachedView)
-            }
-
-            override fun onViewDetachedFromWindow(detachedView: View) = Unit
-        }
-
-        view.addOnAttachStateChangeListener(listener)
-        if (view.isAttachedToWindow) {
-            hideSystemBars(owner = owner, view = view)
-        }
-
-        onDispose {
-            view.removeOnAttachStateChangeListener(listener)
-            restoreSystemBars(owner = owner, view = view)
-        }
+        hideSystemBars(owner = owner, window = window, view = view)
+        val restore = { restoreSystemBars(owner = owner, window = window, view = view) }
+        restore
     }
 }
 
 // What the window's bars looked like before the first RisoHideSystemBars call hid them, and every call still hiding
-// them. It lives in a tag on the dialog's decor view, so it goes away with the window.
+// them. It lives in a tag on the window's decor view, so it goes away with the window.
 private data class HiddenSystemBars(val previous: Previous, val owners: Set<Any>) {
     sealed interface Previous
 
@@ -73,8 +55,7 @@ private const val LEGACY_HIDDEN_FLAGS = View.SYSTEM_UI_FLAG_FULLSCREEN or
     View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
     View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
 
-private fun hideSystemBars(owner: Any, view: View) {
-    val window = (view.parent as? DialogWindowProvider)?.window ?: return
+private fun hideSystemBars(owner: Any, window: Window, view: View) {
     val hidden = window.hiddenSystemBars() ?: HiddenSystemBars(
         previous = currentBars(window, view),
         owners = emptySet(),
@@ -90,8 +71,7 @@ private fun hideSystemBars(owner: Any, view: View) {
     }
 }
 
-private fun restoreSystemBars(owner: Any, view: View) {
-    val window = (view.parent as? DialogWindowProvider)?.window ?: return
+private fun restoreSystemBars(owner: Any, window: Window, view: View) {
     val hidden = window.hiddenSystemBars()?.takeIf { owner in it.owners } ?: return
     val remainingOwners = hidden.owners - owner
     if (remainingOwners.isNotEmpty()) {

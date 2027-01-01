@@ -255,10 +255,16 @@ private val LocalRisoSpacing = staticCompositionLocalOf { RisoThemeDefaults.spac
 private val LocalRisoBorders = staticCompositionLocalOf { RisoThemeDefaults.borders }
 private val LocalRisoShapes = staticCompositionLocalOf { RisoThemeDefaults.shapes }
 private val LocalRisoLayout = staticCompositionLocalOf { RisoThemeDefaults.layout }
+internal val LocalRisoPaging = staticCompositionLocalOf { RisoPaging() }
 private val LocalRisoFields = staticCompositionLocalOf { RisoThemeDefaults.fields }
 
 /** Reads the tokens provided by the nearest enclosing [RisoTheme]. */
 public object RisoTheme {
+    /** Paging defaults inherited from the nearest theme. */
+    public val paging: RisoPaging
+        @Composable @ReadOnlyComposable
+        get() = LocalRisoPaging.current
+
     /** The current colors. */
     public val colors: RisoColors
         @Composable @ReadOnlyComposable
@@ -313,10 +319,10 @@ public object RisoTheme {
  * @param shapes The corner shapes to provide.
  * @param layout The layout sizes and breakpoints to provide.
  * @param fields How text fields show an error.
+ * @param paging Paging for all descendants. Use `RisoTheme.paging.copy(...)` to override individual settings.
  * @param content The UI that reads these tokens.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoTheme(
     colors: RisoColors = RisoThemeDefaults.colors,
     typography: RisoTypography = RisoThemeDefaults.typography,
@@ -325,6 +331,7 @@ public fun RisoTheme(
     shapes: RisoShapes = RisoThemeDefaults.shapes,
     layout: RisoLayoutTokens = RisoThemeDefaults.layout,
     fields: RisoFieldTokens = RisoThemeDefaults.fields,
+    paging: RisoPaging = RisoTheme.paging,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
@@ -335,6 +342,7 @@ public fun RisoTheme(
         LocalRisoShapes provides shapes,
         LocalRisoLayout provides layout,
         LocalRisoFields provides fields,
+        LocalRisoPaging provides paging,
         LocalContentColor provides colors.content,
     ) {
         MaterialTheme(

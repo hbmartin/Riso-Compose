@@ -19,10 +19,10 @@ import androidx.compose.ui.text.font.FontWeight
  * @param step How much one click changes the value. Must be positive.
  * @param label The stepper's label, or `null` or blank for none. Accessibility services hear it in the buttons'
  * descriptions.
+ * @param enabled Whether either action can be used, subject to the range limits.
  * @param valueFormatter Formats the value for display.
  */
 @Composable
-@Suppress("LongParameterList")
 public fun RisoStepper(
     value: Int,
     onValueChange: (Int) -> Unit,
@@ -30,7 +30,8 @@ public fun RisoStepper(
     modifier: Modifier = Modifier,
     step: Int = 1,
     label: String? = null,
-    valueFormatter: (Int) -> String = Int::toString,
+    enabled: Boolean = true,
+    valueFormatter: @Composable (Int) -> String = { it.toString() },
 ) {
     require(step > 0) { "step must be positive" }
     require(!valueRange.isEmpty()) { "valueRange must not be empty" }
@@ -57,12 +58,12 @@ public fun RisoStepper(
             decrease = StepperAction(
                 description = decrementDescription,
                 onClick = { onValueChange(steppedValue(value = value, delta = -step, range = valueRange)) },
-                isEnabled = value > valueRange.first,
+                isEnabled = enabled && value > valueRange.first,
             ),
             increase = StepperAction(
                 description = incrementDescription,
                 onClick = { onValueChange(steppedValue(value = value, delta = step, range = valueRange)) },
-                isEnabled = value < valueRange.last,
+                isEnabled = enabled && value < valueRange.last,
             ),
             style = RisoTheme.typography.body,
         )

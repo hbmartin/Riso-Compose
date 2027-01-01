@@ -39,7 +39,7 @@ public fun RisoTimePicker(
     onTimeChange: (LocalTime) -> Unit,
     modifier: Modifier = Modifier,
     is24Hour: Boolean = DateFormat.is24HourFormat(LocalContext.current),
-    paging: RisoPaging = RisoPaging(),
+    paging: RisoPaging = RisoTheme.paging,
 ) {
     val text = rememberCalendarText()
     val minutes = time.truncatedTo(ChronoUnit.MINUTES)

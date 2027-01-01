@@ -416,6 +416,60 @@ class RisoConfirmationDialogTest {
     }
 
     @Test
+    fun arrowKeysReadAnOverflowingMessageAtLargeTextWithPagingOff() {
+        checkKeyboardScrolling(460.dp)
+    }
+
+    @Test
+    fun arrowKeysReadTheWholeDialogInAShortWindowWithPagingOff() {
+        checkKeyboardScrolling(120.dp)
+    }
+
+    private fun checkKeyboardScrolling(height: Dp) {
+        lateinit var input: InputModeManager
+        val copy = (1..18).joinToString("\n") { "Line $it" }
+        var clicks = 0
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                RisoTheme(paging = RisoPaging(keys = false)) {
+                    Box(Modifier.size(300.dp, height)) {
+                        ConfirmationDialogContent(
+                            title = "Remove?",
+                            message = copy,
+                            confirm = RisoPickerAction("Yes", { clicks++ }),
+                            dismissLabel = "No",
+                            onDismissRequest = { clicks++ },
+                            isWindowBehaviorEnabled = false,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val message = composeRule.onNode(
+            hasAnyChild(hasText(copy)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Focused),
+        )
+        message.requestFocus().assertIsFocused()
+        val axis = SemanticsProperties.VerticalScrollAxisRange
+        val range = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(axis), useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.config[axis] }.single { it.maxValue() > 0 }
+        assertTrue(range.value() < range.maxValue())
+        while (range.value() < range.maxValue()) {
+            val before = range.value()
+            message.performKeyInput { pressKey(Key.DirectionDown) }
+            composeRule.waitForIdle()
+            assertTrue("Arrow down should advance toward the final line", range.value() > before)
+        }
+        assertEquals(range.maxValue(), range.value(), 0.1f)
+        message.assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+        composeRule.onNodeWithText("No").assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+        composeRule.onNodeWithText("Yes").assertIsFocused()
+        assertEquals(0, clicks)
+    }
+
+    @Test
     fun messageExtendByDoesNotOverflowConstraintsAtMaximumWidth() {
         composeRule.setContent {
             RisoTheme {
