@@ -3,24 +3,26 @@
 
 package me.haroldmartin.riso
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.isFinite
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.takeOrElse
 
 /** How an adaptive template arranges its panes. */
@@ -133,12 +135,14 @@ internal const val EQUAL_PANES: Float = 0.5f
  * included, so a bar that appears never rearranges the panes. The bars and the docked action are as wide as the panes
  * are together.
  *
- * In an edge-to-edge window the scaffold ends at the soft keyboard the way it ends at the navigation bar, so the bars,
- * the docked action and the panes stay above the keyboard. The activity needs
- * `android:windowSoftInputMode="adjustResize"`, which is how its window learns the keyboard's size. The keyboard
- * shortens the panes without rearranging them: [RisoLayoutMode.Auto] chooses from the area without the keyboard, so
- * the pane that has the focused field can't leave. Insets a parent has consumed aren't applied again, so a parent
- * with `Modifier.consumeWindowInsets(WindowInsets.ime)` keeps the scaffold at its full height.
+ * In an edge-to-edge window, set `android:windowSoftInputMode="adjustResize"` on the activity to receive the keyboard
+ * inset. When the scaffold applies the inset, [RisoLayoutMode.Auto] chooses the arrangement before the keyboard
+ * shortens the panes. Inset padding applied by a parent is counted once and can still reduce the space used to choose
+ * the arrangement.
+ *
+ * When there is little room above the keyboard, the scaffold reduces vertical spacing and can temporarily hide the
+ * docked action, bottom bar and page buttons to make room for editing. The top bar stays when it fits alongside the
+ * panes. The scaffold restores the controls when the keyboard closes.
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the scaffold.
@@ -151,8 +155,8 @@ internal const val EQUAL_PANES: Float = 0.5f
  * without snapping).
  * @param pageButtons Whether a scrolling pane shows previous and next page buttons at its bottom end. When the pane is
  * tall enough to keep at least [RisoLayoutTokens.minimumTouchTarget] of content above the buttons and wide enough to
- * fit them, the pane reserves room for them and shows them while its content overflows that remaining space; otherwise
- * it omits them and gives the content the full pane.
+ * fit them, the pane reserves room for them and shows them while its content overflows that remaining space. With
+ * the keyboard open, the pane may leave more room for editing by omitting the page buttons.
  * @param floatingActionButton The screen's main action, usually a [RisoFloatingActionButton], or `null` for none.
  * @param topBar What stays above the panes, usually a [RisoTopBar], or `null` for nothing.
  * @param bottomBar What stays at the bottom, below the action, such as a [RisoUndoBar], or `null` for nothing. It takes
@@ -195,12 +199,16 @@ public fun RisoScaffold(
     secondaryPane: (@Composable () -> Unit)? = null,
 ) {
     requirePaneSizes(primaryPaneFraction = primaryPaneFraction, maxContentWidth = maxContentWidth)
+    val layout = RisoTheme.layout
+    val density = LocalDensity.current
+    val editorHeight = scaffoldEditorHeight(layout.minimumTouchTarget)
     val scaffoldPane = @Composable { pane: RisoPane, content: @Composable () -> Unit ->
         ScaffoldPane(
             pane = pane,
             scroll = scrollPanes,
             paging = paging,
             pageButtons = pageButtons,
+            minimumContentHeight = maxOf(a = layout.minimumTouchTarget, b = editorHeight),
             state = if (pane == RisoPane.Primary) pagingState.primary else pagingState.secondary,
             onPageTurn = onPageTurn,
             content = content,
@@ -210,31 +218,32 @@ public fun RisoScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = RisoTheme.colors.background,
     ) { innerPadding ->
-        // The arrangement comes from the area the system bars leave, and the keyboard's inset is applied inside it, to
-        // the body. So the keyboard shortens the panes and never changes which of them show. Material's Scaffold
-        // doesn't consume the padding it hands out, and unconsumed it would be in the keyboard's inset a second time.
+        // Resolve the arrangement before the body's IME padding. Consume Material's system bar padding first
+        // so the keyboard's inset counts the navigation bar once.
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
-                .padding(RisoTheme.layout.screenPadding),
+                .padding(horizontal = layout.screenPadding),
         ) {
-            val arrangement = RisoTheme.layout.paneArrangement(
+            val arrangement = layout.paneArrangement(
                 layoutMode = layoutMode,
                 hasSecondaryPane = secondaryPane != null,
                 width = maxWidth,
-                height = maxHeight,
+                height = density.scaffoldArrangementHeight(constraints, layout.screenPadding),
                 maxContentWidth = maxContentWidth,
             )
             val contentWidth = scaffoldContentWidth(arrangement = arrangement, maxContentWidth = maxContentWidth)
             CompositionLocalProvider(LocalResolvedArrangement provides arrangement) {
                 ScaffoldBody(
                     contentWidth = contentWidth,
+                    editorHeight = editorHeight,
+                    stackedPaneFraction = primaryPaneFraction.takeIf { arrangement == PaneArrangement.Stacked },
                     topBar = topBar,
                     floatingActionButton = floatingActionButton,
                     bottomBar = bottomBar,
-                ) { paneModifier ->
+                ) {
                     PaneLayout(
                         arrangement = arrangement,
                         activePane = activePane,
@@ -243,12 +252,26 @@ public fun RisoScaffold(
                         maxWidth = contentWidth,
                         primaryPane = { scaffoldPane(RisoPane.Primary, primaryPane) },
                         secondaryPane = secondaryPane?.let { content -> { scaffoldPane(RisoPane.Secondary, content) } },
-                        modifier = paneModifier,
                     )
                 }
             }
         }
     }
+}
+
+// Leave room for a labeled editor, including its touch target, when the IME takes most of the height.
+@Composable
+private fun scaffoldEditorHeight(touchTarget: Dp): Dp {
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    val hasKeyboard by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+    return if (hasKeyboard) touchTarget * 2 else 0.dp
+}
+
+// Use the normal vertical padding to arrange panes even when the visible body trims it.
+private fun Density.scaffoldArrangementHeight(constraints: Constraints, padding: Dp): Dp {
+    val padded = constraints.offset(vertical = -padding.roundToPx() * 2)
+    return if (padded.hasBoundedHeight) padded.maxHeight.toDp() else Dp.Infinity
 }
 
 // The widest the bars, the panes together and the docked action get, so that they line up.
@@ -262,62 +285,5 @@ private fun scaffoldContentWidth(arrangement: PaneArrangement, maxContentWidth: 
         } else {
             minOf(a = layout.dialogMaxWidth, b = layout.singlePaneMaxWidth)
         }
-    }
-}
-
-// The panes take the height the bars and the docked action leave, above the soft keyboard. They get their modifier
-// from here because only a column's own scope can give out its remaining height.
-@Composable
-private fun ScaffoldBody(
-    contentWidth: Dp,
-    topBar: (@Composable () -> Unit)?,
-    floatingActionButton: (@Composable () -> Unit)?,
-    bottomBar: (@Composable () -> Unit)?,
-    panes: @Composable (Modifier) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (topBar != null) ScaffoldBar(isAbovePanes = true, contentWidth = contentWidth, content = topBar)
-        panes(Modifier.weight(1f).scaffoldWidth(contentWidth))
-        if (floatingActionButton != null) {
-            Box(
-                modifier = Modifier
-                    .scaffoldWidth(contentWidth)
-                    .gapUnlessEmpty(gap = RisoTheme.spacing.medium, isAbove = true),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                floatingActionButton()
-            }
-        }
-        if (bottomBar != null) ScaffoldBar(isAbovePanes = false, contentWidth = contentWidth, content = bottomBar)
-    }
-}
-
-private fun Modifier.scaffoldWidth(contentWidth: Dp): Modifier =
-    if (contentWidth.isFinite) widthIn(max = contentWidth).fillMaxWidth() else fillMaxWidth()
-
-@Composable
-private fun ScaffoldBar(isAbovePanes: Boolean, contentWidth: Dp, content: @Composable () -> Unit) {
-    val gap = RisoTheme.spacing.medium
-    Box(
-        modifier = Modifier
-            .gapUnlessEmpty(gap = gap, isAbove = !isAbovePanes)
-            .scaffoldWidth(contentWidth),
-    ) {
-        content()
-    }
-}
-
-// Puts a gap above or below the content, but only when the content takes up space, so a slot that draws nothing
-// doesn't shrink the panes. The content is measured first and the gap takes only the room left, so a short scaffold
-// never squeezes the content below its own size.
-private fun Modifier.gapUnlessEmpty(gap: Dp, isAbove: Boolean): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val gapPx = when {
-        placeable.height == 0 -> 0
-        constraints.hasBoundedHeight -> gap.roundToPx().coerceAtMost(constraints.maxHeight - placeable.height)
-        else -> gap.roundToPx()
-    }.coerceAtLeast(0)
-    layout(width = placeable.width, height = placeable.height + gapPx) {
-        placeable.place(x = 0, y = if (isAbove) gapPx else 0)
     }
 }

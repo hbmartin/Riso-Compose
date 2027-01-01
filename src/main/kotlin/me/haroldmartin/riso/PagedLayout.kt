@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.max
 
@@ -36,11 +37,11 @@ internal fun PagedLayout(
     buttons: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     onPageButtonsFit: (Boolean) -> Unit = {},
+    minimumContentHeight: Dp = RisoTheme.layout.minimumTouchTarget,
     content: @Composable () -> Unit,
 ) {
     val gap = RisoTheme.spacing.small
-    val minimumContent = RisoTheme.layout.minimumTouchTarget
-    val buttonSize = max(a = minimumContent, b = RisoTheme.layout.glyphSize + gap * 2)
+    val buttonSize = max(a = RisoTheme.layout.minimumTouchTarget, b = RisoTheme.layout.glyphSize + gap * 2)
     SubcomposeLayout(modifier = modifier.fillMaxSize()) { constraints ->
         val gapPx = gap.roundToPx()
         val buttonPx = buttonSize.roundToPx()
@@ -50,7 +51,7 @@ internal fun PagedLayout(
             buttonReservation(
                 buttonSpace = buttonPx + gapPx,
                 constraints = constraints,
-                minimumContent = minimumContent.roundToPx(),
+                minimumContent = minimumContentHeight.roundToPx(),
                 minimumWidth = buttonPx * 2 + gapPx,
             )
         }

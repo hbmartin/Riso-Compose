@@ -12,16 +12,22 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -51,16 +57,16 @@ class RisoScaffoldKeyboardTest {
                 RisoScaffold(
                     primaryPane = {
                         repeat(30) { Text("Line $it") }
-                        RisoButton(onClick = {}) { Text("Save") }
+                        RisoButton(onClick = {}, modifier = Modifier.testTag("save")) { Text("Save") }
                     },
                 )
             }
         }
         val keyboardTop = showKeyboard(height = content.height * 3 / 5)
 
-        composeRule.onNodeWithText("Save").performScrollTo().assertIsDisplayed()
-        val save = bottomOf("Save")
-        assertTrue("Save ends at $save, the keyboard starts at $keyboardTop", save <= keyboardTop)
+        val save = composeRule.onNodeWithTag("save")
+        save.performScrollTo()
+        assertFullyVisibleAboveKeyboard(save, keyboardTop)
     }
 
     // The keyboard's inset is measured from the bottom of the window, so it has the navigation bar's in it.
@@ -119,8 +125,8 @@ class RisoScaffoldKeyboardTest {
 
         composeRule.runOnIdle { assertEquals(RisoPaneArrangement.SideBySide, arrangement) }
         composeRule.onNodeWithText("List").assertIsDisplayed()
-        field.assertIsFocused().assertIsDisplayed()
-        assertTrue(bottomOfTag("field") <= keyboardTop)
+        field.assertIsFocused()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
     }
 
     // The way to get a scaffold above the keyboard before it did that itself.
@@ -169,8 +175,100 @@ class RisoScaffoldKeyboardTest {
 
         val keyboardTop = showKeyboard(height = keyboard)
 
-        field.assertIsFocused().assertIsDisplayed()
-        assertTrue(bottomOfTag("field") <= keyboardTop)
+        field.assertIsFocused()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp")
+    fun shortWindowKeepsTheFocusedEditorAndBackVisibleAndRestoresDockedControls() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    primaryPane = {
+                        RisoTextField(
+                            state = rememberTextFieldState(),
+                            label = "Note",
+                            modifier = Modifier.testTag("field"),
+                        )
+                    },
+                    topBar = { RisoTopBar(title = "Notes", onBack = {}) },
+                    floatingActionButton = {
+                        var marked by remember { mutableStateOf(false) }
+                        RisoFloatingActionButton(onClick = { marked = true }, modifier = Modifier.testTag("action")) {
+                            Text(if (marked) "Marked" else "Mark")
+                        }
+                    },
+                    bottomBar = { RisoButton(onClick = {}, modifier = Modifier.testTag("bottom")) { Text("Save") } },
+                )
+            }
+        }
+        val back = composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.riso_back))
+        val field = composeRule.onNodeWithTag("field")
+        val action = composeRule.onNodeWithTag("action")
+        val bottom = composeRule.onNodeWithTag("bottom")
+        action.assertIsDisplayed().performClick().assertTextContains("Marked")
+        bottom.assertIsDisplayed()
+        field.assertIsDisplayed().performClick().assertIsFocused()
+        val fieldHeight = field.fetchSemanticsNode().size.height
+
+        val visibleHeight = with(composeRule.density) { 190.dp.roundToPx() }
+        val keyboardTop = showKeyboard(height = content.height - visibleHeight)
+
+        field.assertIsFocused()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
+        assertEquals(fieldHeight, field.fetchSemanticsNode().size.height)
+        assertFullyVisibleAboveKeyboard(back, keyboardTop)
+        action.assertIsNotDisplayed()
+        bottom.assertIsNotDisplayed()
+        field.performTextInput("Draft")
+        field.assertTextContains("Draft")
+
+        showKeyboard(height = 0)
+
+        action.assertIsDisplayed().assertTextContains("Marked")
+        bottom.assertIsDisplayed()
+        field.assertIsFocused().assertTextContains("Draft")
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp")
+    fun pageButtonsGiveTheirSpaceToTheEditorWhenTheKeyboardLeavesAShortPane() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(primaryPane = {
+                    RisoTextField(
+                        state = rememberTextFieldState(),
+                        label = "Note",
+                        modifier = Modifier.testTag("field"),
+                    )
+                    Spacer(modifier = Modifier.height(400.dp))
+                })
+            }
+        }
+        val nextPage = composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.riso_next_page))
+        val field = composeRule.onNodeWithTag("field")
+        nextPage.assertIsDisplayed()
+        field.performClick().assertIsFocused()
+
+        val visibleHeight = with(composeRule.density) { 184.dp.roundToPx() }
+        val keyboardTop = showKeyboard(height = content.height - visibleHeight)
+
+        nextPage.assertIsNotDisplayed()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
+        showKeyboard(height = 0)
+        nextPage.assertIsDisplayed()
+    }
+
+    private fun assertFullyVisibleAboveKeyboard(node: SemanticsNodeInteraction, keyboardTop: Int) {
+        node.assertIsDisplayed()
+        val semantics = node.fetchSemanticsNode()
+        val visible = semantics.boundsInRoot
+        val top = semantics.positionInRoot.y
+        val bottom = top + semantics.size.height
+        assertEquals("the top is visible", top, visible.top, 0.5f)
+        assertEquals("the bottom is visible", bottom, visible.bottom, 0.5f)
+        assertTrue("the bottom is at $bottom and the keyboard starts at $keyboardTop", bottom <= keyboardTop)
     }
 
     private fun bottomOf(text: String): Int =

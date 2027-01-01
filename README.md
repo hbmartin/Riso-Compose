@@ -166,11 +166,11 @@ A day's content that is taller than its share of the month is cut off at the cel
 - Add `Play`, `Pause`, `Stop`, `Share`, `Clock` and `Globe` to exhaustive matches over `RisoGlyphKind`.
   Switches now always have a pill track and circular thumb. `RisoShapes.control` still shapes other controls.
 - Existing activity calls to `RisoHideSystemBars()` now take effect. Window colors remain opt-in.
-- In an edge-to-edge window, `RisoScaffold` now ends at the soft keyboard, where the lower part of a pane stayed
-  underneath it before. The keyboard doesn't change the arrangement. A `Modifier.imePadding()` you gave the scaffold
-  for this can go, and does no harm if it stays. Padding that doesn't consume the inset, such as
-  `Modifier.padding(WindowInsets.ime.asPaddingValues())`, now counts the keyboard twice, so remove it or add
-  `Modifier.consumeWindowInsets(WindowInsets.ime)` after it.
+- In an edge-to-edge window, `RisoScaffold` now makes room for the soft keyboard. Remove the old scaffold
+  `Modifier.imePadding()` workaround so `Auto` can choose the arrangement before the keyboard shortens the panes.
+  Keeping the modifier still applies the keyboard inset once. It also shortens the constraints that `Auto` uses,
+  which can change the arrangement. If you use `Modifier.padding(WindowInsets.ime.asPaddingValues())`, remove it
+  or consume the inset after it with `Modifier.consumeWindowInsets(WindowInsets.ime)` to prevent double padding.
 - Simple searches now ignore accents. For the earlier behavior use
   `matches = { label, query -> label.contains(query, ignoreCase = true) }`.
 - Recompile callers of `RisoSearchPicker`, `RisoSelectField` and `RisoPageButtons` against 0.7.0. Their JVM signatures
@@ -399,10 +399,13 @@ RisoScaffold(
 Pass both `pageButtons = false` and `paging = RisoPaging.Disabled` for plain Compose scrolling (still without
 overscroll). To keep paging in a pane you scroll yourself, use [`Modifier.risoVerticalScroll`](#paging).
 
-In an edge-to-edge window, the scaffold ends at the soft keyboard the way it ends at the navigation bar, so its bars,
-its action and its panes stay above the keyboard. The panes get shorter, and they keep their arrangement: `Auto`
-chooses from the area without the keyboard, so the pane you are typing in can't leave. Give the activity
-`android:windowSoftInputMode="adjustResize"`, which is how the window learns the keyboard's size.
+Give an edge-to-edge activity `android:windowSoftInputMode="adjustResize"` so the scaffold receives the keyboard inset.
+When the scaffold handles the inset, `Auto` chooses the pane arrangement before the keyboard reduces the available
+height. An ancestor that makes room for the keyboard can still change the constraints that `Auto` sees.
+
+When space above the keyboard is tight, the scaffold reduces vertical spacing and can temporarily set aside docked
+controls and page buttons to make room for editing. It keeps the top bar when there is room for it alongside the
+panes. Dismiss the keyboard to restore controls that were set aside.
 
 Use `RisoActionRow` for a row that opens a dialog or another screen, such as a `RisoPickerDialog`. It shows an ellipsis
 and is announced as a button. A `RisoDisclosureRow` tells accessibility services that it expands in place, so keep it
