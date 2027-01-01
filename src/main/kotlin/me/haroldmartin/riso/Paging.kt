@@ -22,7 +22,6 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.findNearestAncestor
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
@@ -83,12 +82,12 @@ public data class RisoPaging(
 
 // A fling slower than this settles on the nearest page instead of moving to the next one.
 internal val PAGE_FLING_VELOCITY = 400.dp
-private const val PAGE_KEYS_TRAVERSAL_KEY = "me.haroldmartin.riso.PageKeys"
 
 // Scrolls vertically without overscroll (e-ink displays cannot animate a stretch) and applies paging. In OnRelease
 // mode, vertical touch swipes keep the page still and turn one page on release; in FollowFinger or non-snapping mode,
 // Compose's verticalScroll handles touch drags directly. The key handler sits inside the scroll so it runs before the
-// scrollable's own Page Up and Page Down handling, but after any focused child, such as a text field moving its cursor.
+// scrollable's own Page Up and Page Down handling, but after any focused child. A text field moves its cursor with Page
+// Up and Page Down, and keeps them whatever comes with them; a volume key it leaves alone still turns the page.
 @Composable
 internal fun Modifier.pagedVerticalScroll(
     state: ScrollState,
@@ -224,7 +223,7 @@ private data class PageKeysElement(
     override fun create(): PageKeysNode = PageKeysNode(this)
 
     override fun update(node: PageKeysNode) {
-        node.config = this
+        node.reconfigure(this)
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -241,10 +240,24 @@ private data class PageKeysElement(
 private class PageKeysNode(initial: PageKeysElement) :
     Modifier.Node(),
     KeyInputModifierNode,
-    TraversableNode {
+    PageTargetNode {
     var config: PageKeysElement = initial
+        private set
+
+    override val target: PageTarget get() = config.target
 
     override val traverseKey: Any = PAGE_KEYS_TRAVERSAL_KEY
+
+    fun reconfigure(replacement: PageKeysElement) {
+        val isSameTarget = replacement.target === config.target
+        if (!isSameTarget) releaseTarget()
+        config = replacement
+        if (!isSameTarget && isAttached) claimTarget()
+    }
+
+    override fun onAttach() = claimTarget()
+
+    override fun onDetach() = releaseTarget()
 
     override fun onPreKeyEvent(event: KeyEvent): Boolean = false
 

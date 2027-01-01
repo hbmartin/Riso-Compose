@@ -175,6 +175,23 @@ class RisoSelectFieldTest {
         assertEquals(top, inDialog("Repeat").getUnclippedBoundsInRoot().top)
     }
 
+    // After a tap nothing has focus, and both the list and the dialog's body can page. The list is the inner one.
+    @Test
+    @Config(qualifiers = "w320dp-h240dp")
+    fun afterATapTheListPagesBeforeTheBodyOfADialogTallerThanItsWindow() {
+        options = (1..200).map { "Option $it" }
+        showField()
+        field.performClick()
+        inDialog("Option 1").assertIsDisplayed()
+        inDialog("Cancel").assertIsNotDisplayed()
+        val top = inDialog("Repeat").getUnclippedBoundsInRoot().top
+
+        assertTrue(sendToDialog(KeyEvent.KEYCODE_PAGE_DOWN))
+
+        inDialog("Option 1").assertIsNotDisplayed()
+        assertEquals(top, inDialog("Repeat").getUnclippedBoundsInRoot().top)
+    }
+
     @Test
     fun anErrorIsAnnouncedOnce() {
         isError = true

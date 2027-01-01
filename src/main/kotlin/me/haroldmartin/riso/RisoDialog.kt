@@ -119,7 +119,10 @@ internal fun RisoDialogWindow(
                 .then(modifier)
                 .then(sizeModifier),
             borderWidth = RisoTheme.borders.strong,
-            content = { CompositionLocalProvider(LocalPageTarget provides true) { content() } },
+            // A dialog isn't one of the panes of the screen that opened it, whatever their arrangement is.
+            content = {
+                CompositionLocalProvider(LocalResolvedArrangement provides RisoPaneArrangement.Single) { content() }
+            },
         )
     }
 }

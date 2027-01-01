@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
@@ -17,12 +18,17 @@ import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -337,6 +343,196 @@ class RisoPageKeysTest {
         assertFirstItem(4)
     }
 
+    // A nested scroll hears the key first. It can't move, so the pane turns, and it keeps turning for the repeats.
+    @Test
+    fun aHeldKeyKeepsTurningThePaneAroundAFocusedNestedScroll() {
+        val pane = RisoPageState()
+        showInKeyboardMode {
+            RisoPagedScroll(state = pane, pageButtons = false) {
+                RisoOptionGroup(
+                    options = listOf("One", "Two"),
+                    selected = "One",
+                    onSelectionChange = {},
+                    optionLabel = { it },
+                )
+                Spacer(modifier = Modifier.height(4000.dp))
+            }
+        }
+        composeRule.onNode(isSelectable() and hasText("One")).requestFocus()
+
+        assertTrue(hold(KeyEvent.KEYCODE_PAGE_DOWN, repeat = 0))
+        assertTrue(hold(KeyEvent.KEYCODE_PAGE_DOWN, repeat = 1))
+        assertTrue(hold(KeyEvent.KEYCODE_PAGE_DOWN, repeat = 2))
+        assertTrue(composeRule.runOnUiThread { send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_PAGE_DOWN) })
+
+        composeRule.runOnIdle { assertEquals(4, pane.page?.number) }
+    }
+
+    // The key is the list's until it is let go. At the list's last page the pane around it doesn't take over.
+    @Test
+    fun aHeldKeyAtTheLastPageOfItsListMovesNothingAroundIt() {
+        val pane = RisoPageState()
+        showInKeyboardMode {
+            RisoPagedScroll(state = pane, pageButtons = false) {
+                Rows(state = state)
+                Spacer(modifier = Modifier.height(4000.dp))
+            }
+        }
+        composeRule.onNodeWithText("Row 0").requestFocus()
+
+        repeat(4) { assertTrue(hold(KeyEvent.KEYCODE_PAGE_DOWN, repeat = it)) }
+        assertFirstItem(16)
+        // Left to itself, the scroll around the list would take these and move without regard for pages.
+        repeat(2) { assertTrue(hold(KeyEvent.KEYCODE_PAGE_DOWN, repeat = it + 4)) }
+        composeRule.runOnUiThread { send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_PAGE_DOWN) }
+        assertFirstItem(16)
+        composeRule.runOnIdle { assertEquals(1, pane.page?.number) }
+
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle { assertEquals(2, pane.page?.number) }
+    }
+
+    // A text field moves its cursor with Page Up and Page Down. The volume keys mean nothing to it.
+    @Test
+    fun volumeKeysTurnPagesWhileATextFieldHasFocusAndPageKeysStayWithIt() {
+        var text by mutableStateOf("Note")
+        composeRule.setContent {
+            RisoTheme(paging = RisoPaging(volumeKeys = true)) {
+                Column {
+                    RisoTextField(label = "Title", value = text, onValueChange = { text = it })
+                    Rows(state = state)
+                }
+            }
+        }
+        composeRule.onNode(hasSetTextAction()).requestFocus()
+        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+
+        assertTrue(press(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertFirstItem(4)
+        press(KeyEvent.KEYCODE_PAGE_DOWN)
+        assertFirstItem(4)
+        assertTrue(press(KeyEvent.KEYCODE_VOLUME_UP))
+        assertFirstItem(0)
+    }
+
+    @Test
+    fun aListThatRefusesAKeyDoesNotKeepItFromAnother() {
+        val loud = RisoPagedListState()
+        var isQuietListPaging by mutableStateOf(true)
+        composeRule.setContent {
+            RisoTheme {
+                Column {
+                    RisoTheme(paging = RisoTheme.paging.copy(volumeKeys = true)) { Rows(loud, prefix = "Loud ") }
+                    RisoTheme(paging = RisoTheme.paging.copy(keys = isQuietListPaging)) { Rows(state) }
+                }
+            }
+        }
+        composeRule.onNodeWithText("Row 1").performClick()
+
+        // Both lists take Page Down, and nothing says which is meant.
+        assertFalse(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        assertTrue(press(KeyEvent.KEYCODE_VOLUME_DOWN))
+        composeRule.runOnIdle { assertEquals(4 to 0, loud.position?.firstIndex to state.position?.firstIndex) }
+
+        isQuietListPaging = false
+        composeRule.waitForIdle()
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle { assertEquals(8 to 0, loud.position?.firstIndex to state.position?.firstIndex) }
+    }
+
+    // After a tap nothing is focused. The list pages to its end, then the pane around it, and back the same way.
+    @Test
+    fun aListInsideAScrollPagesFirstAndThenTheScrollAroundIt() {
+        val pane = RisoPageState()
+        composeRule.setContent {
+            RisoTheme {
+                RisoPagedScroll(state = pane, pageButtons = false) {
+                    Rows(state = state)
+                    Spacer(modifier = Modifier.height(4000.dp))
+                }
+            }
+        }
+        composeRule.onNodeWithText("Row 1").performClick()
+        composeRule.onNode(isFocused()).assertDoesNotExist()
+
+        repeat(4) { assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN)) }
+        assertFirstItem(16)
+        composeRule.runOnIdle { assertEquals(1, pane.page?.number) }
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle { assertEquals(2, pane.page?.number) }
+
+        // The list is out of sight now, so the pane comes back before the list turns.
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_UP))
+        composeRule.runOnIdle { assertEquals(1 to 16, pane.page?.number to state.position?.firstIndex) }
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_UP))
+        assertFirstItem(12)
+    }
+
+    @Test
+    fun thePaneTheKeysAreNotMeantForPagesWhileTheOtherHasNothingToPage() {
+        val detail = RisoPagedListState()
+        var isListShort by mutableStateOf(true)
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    primaryPane = { if (isListShort) Text("Nothing yet") else Rows(state) },
+                    secondaryPane = { Rows(detail, prefix = "Reader ") },
+                    pageKeyPane = RisoPane.Primary,
+                    layoutMode = RisoLayoutMode.TwoPane,
+                    scrollPanes = false,
+                )
+            }
+        }
+        composeRule.onNodeWithText("Reader Row 1").performClick()
+
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle { assertEquals(4, detail.position?.firstIndex) }
+
+        isListShort = false
+        composeRule.waitForIdle()
+        assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+        composeRule.runOnIdle { assertEquals(4 to 4, detail.position?.firstIndex to state.position?.firstIndex) }
+    }
+
+    // A dialog of Compose's own takes the locals of the pane that opened it, and is all there is to page in its window.
+    @Test
+    fun aDialogOpenedFromThePaneTheKeysAreNotMeantForStillPages() {
+        val detail = RisoPagedListState()
+        lateinit var window: Window
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    primaryPane = { Rows(state) },
+                    secondaryPane = {
+                        Dialog(onDismissRequest = {}) {
+                            window = (LocalView.current.parent as DialogWindowProvider).window
+                            Rows(detail, prefix = "Reader ")
+                        }
+                    },
+                    pageKeyPane = RisoPane.Primary,
+                    layoutMode = RisoLayoutMode.TwoPane,
+                    scrollPanes = false,
+                )
+            }
+        }
+        composeRule.onNodeWithText("Reader Row 1").performClick()
+
+        composeRule.runOnUiThread {
+            assertTrue(window.sendKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PAGE_DOWN)))
+            assertTrue(window.sendKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_PAGE_DOWN)))
+        }
+        composeRule.runOnIdle { assertEquals(4 to 0, detail.position?.firstIndex to state.position?.firstIndex) }
+    }
+
+    private fun showInKeyboardMode(content: @Composable () -> Unit) {
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            input = LocalInputModeManager.current
+            RisoTheme(content = content)
+        }
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+    }
+
     private fun showList() {
         composeRule.setContent {
             RisoTheme(paging = RisoPaging(volumeKeys = true)) {
@@ -370,6 +566,13 @@ class RisoPageKeysTest {
         isHandled
     }
 
-    private fun send(action: Int, keyCode: Int, metaState: Int = 0): Boolean =
-        composeRule.activity.window.sendKey(KeyEvent(0L, 0L, action, keyCode, 0, metaState))
+    // One press of a key that is being held down: the first, or one of the repeats that follow it.
+    private fun hold(keyCode: Int, repeat: Int): Boolean {
+        val isHandled = composeRule.runOnUiThread { send(KeyEvent.ACTION_DOWN, keyCode, repeat = repeat) }
+        composeRule.waitForIdle()
+        return isHandled
+    }
+
+    private fun send(action: Int, keyCode: Int, metaState: Int = 0, repeat: Int = 0): Boolean =
+        composeRule.activity.window.sendKey(KeyEvent(0L, 0L, action, keyCode, repeat, metaState))
 }
