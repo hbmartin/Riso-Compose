@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -41,6 +42,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.haroldmartin.riso.RisoTheme
 import me.haroldmartin.riso.RisoThemeDefaults
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -184,6 +186,39 @@ class ShowcaseTest {
         composeRule.onNodeWithText("Note 2").assertIsDisplayed()
         back()
         tab("Home").assertIsSelected()
+    }
+
+    // Undo belongs to a field. Side by side the note's pane stays as it is while another note is chosen, so a note that
+    // kept the field of the one before it could undo into that note's text.
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun everyNoteHasAFieldOfItsOwn() {
+        composeRule.onNodeWithText("Example: Tabs").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("Notes").performClick()
+        val field = composeRule.onNode(hasSetTextAction())
+        val first = field.fetchSemanticsNode().id
+        field.performTextInput("Edited")
+        assertEquals(first, field.fetchSemanticsNode().id)
+
+        composeRule.onNodeWithText("Note 2").performClick()
+
+        field.assertTextContains("Note 2")
+        assertNotEquals(first, field.fetchSemanticsNode().id)
+    }
+
+    // Side by side the list of notes is showing already, so Back has nothing to return to there.
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun oneBackLeavesTheNotesWhenTheListAndTheNoteAreSideBySide() {
+        composeRule.onNodeWithText("Example: Tabs").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("Notes").performClick().assertIsSelected()
+        composeRule.onNodeWithText("Note 3").performClick()
+        composeRule.onNode(hasSetTextAction()).assertTextContains("Note 3")
+        composeRule.onNodeWithText("All notes").assertDoesNotExist()
+
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+        composeRule.onNodeWithContentDescription("Home").assertIsSelected()
     }
 
     @Test
