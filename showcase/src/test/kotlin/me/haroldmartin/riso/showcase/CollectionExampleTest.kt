@@ -191,7 +191,8 @@ class CollectionExampleTest {
     @Test
     @Config(qualifiers = "w1000dp-h800dp")
     fun twoPaneHardwareKeysRouteToOneActivePagerAndSuspendDuringEditAndDialog() {
-        // With volume paging off, a volume key is left alone whatever the screen does.
+        // Volume paging is on, so the checks below that a volume key is left alone can fail. With it off, every volume
+        // key is left alone, whatever the screen does.
         openCollectionWithVolumeKeys()
         position("1–", " of 25").assertIsDisplayed()
         composeRule.onNodeWithText("Select an article").assertIsDisplayed()

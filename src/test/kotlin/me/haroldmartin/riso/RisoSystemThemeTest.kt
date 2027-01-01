@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
@@ -56,21 +57,44 @@ class RisoSystemThemeTest {
     // A theme inside another changes what it names and nothing else.
     @Test
     fun aNestedThemeKeepsWhatItDoesNotName() {
-        val dark = RisoThemeDefaults.darkColors
-        val large = RisoTypography(body = RisoThemeDefaults.typography.body.copy(fontSize = 31.sp))
-        val wide = RisoSpacing(medium = 40.dp)
+        val outer = listOf(
+            RisoThemeDefaults.darkColors,
+            RisoTypography(body = RisoThemeDefaults.typography.body.copy(fontSize = 31.sp)),
+            RisoSpacing(medium = 40.dp),
+            RisoBorders(standard = 3.dp, strong = 5.dp),
+            RisoShapes(control = RoundedCornerShape(9.dp)),
+            RisoLayoutTokens(minimumTouchTarget = 56.dp),
+            RisoFieldTokens(showErrorGlyph = false),
+        )
         lateinit var nested: List<Any>
         lateinit var reset: RisoColors
         composeRule.setContent {
-            RisoTheme(colors = dark, typography = large, spacing = wide) {
+            RisoTheme(
+                colors = outer[0] as RisoColors,
+                typography = outer[1] as RisoTypography,
+                spacing = outer[2] as RisoSpacing,
+                borders = outer[3] as RisoBorders,
+                shapes = outer[4] as RisoShapes,
+                layout = outer[5] as RisoLayoutTokens,
+                fields = outer[6] as RisoFieldTokens,
+            ) {
                 RisoTheme(paging = RisoTheme.paging.copy(keys = false)) {
-                    nested = listOf(RisoTheme.colors, RisoTheme.typography, RisoTheme.spacing, RisoTheme.paging)
+                    nested = listOf(
+                        RisoTheme.colors,
+                        RisoTheme.typography,
+                        RisoTheme.spacing,
+                        RisoTheme.borders,
+                        RisoTheme.shapes,
+                        RisoTheme.layout,
+                        RisoTheme.fields,
+                        RisoTheme.paging,
+                    )
                     RisoTheme(colors = RisoThemeDefaults.colors) { reset = RisoTheme.colors }
                 }
             }
         }
         composeRule.runOnIdle {
-            assertEquals(listOf(dark, large, wide, RisoPaging(keys = false)), nested)
+            assertEquals(outer + RisoPaging(keys = false), nested)
             assertEquals(RisoThemeDefaults.colors, reset)
         }
     }
