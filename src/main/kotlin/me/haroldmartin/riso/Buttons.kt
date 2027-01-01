@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -61,8 +62,38 @@ public fun RisoButton(
     ),
     content: @Composable RowScope.() -> Unit,
 ) {
+    RisoButtonBody(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        isFocusKept = enabled,
+        role = role,
+        emphasis = emphasis,
+        contentPadding = contentPadding,
+        content = content,
+    )
+}
+
+// A button that can keep its place in the focus order while it has nothing to do: it looks disabled, says so and
+// ignores clicks. A key that turns itself off when it's pressed, as a keypad's does, would otherwise drop the focus
+// it has, and a D-pad starts again from the top of the screen.
+@Composable
+internal fun RisoButtonBody(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    isFocusKept: Boolean,
+    modifier: Modifier = Modifier,
+    role: Role = Role.Button,
+    emphasis: RisoButtonEmphasis = RisoButtonEmphasis.Standard,
+    contentPadding: PaddingValues = PaddingValues(
+        horizontal = RisoTheme.spacing.medium,
+        vertical = RisoTheme.spacing.small,
+    ),
+    content: @Composable RowScope.() -> Unit,
+) {
     val colors = RisoTheme.colors
     val shape = RisoTheme.shapes.control
+    val isIdle = isFocusKept && !enabled
     val borderWidth = when (emphasis) {
         RisoButtonEmphasis.Strong -> RisoTheme.borders.strong
         RisoButtonEmphasis.Standard -> RisoTheme.borders.standard
@@ -82,11 +113,12 @@ public fun RisoButton(
                 minHeight = RisoTheme.layout.minimumTouchTarget,
             )
             .risoClickable(
-                enabled = enabled,
+                enabled = enabled || isFocusKept,
                 role = role,
                 outline = shape,
-                onClick = onClick,
+                onClick = { if (enabled) onClick() },
             )
+            .semantics { if (isIdle) disabled() }
             .clip(shape)
             .background(colors.surface)
             .border(borderWidth, borderColor, shape)
