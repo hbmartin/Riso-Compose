@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusProperties
 import androidx.compose.ui.focus.FocusPropertiesModifierNode
@@ -19,6 +20,8 @@ import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -30,12 +33,12 @@ import kotlinx.coroutines.yield
 
 // A part of a scaffold that the focus can be in: what a pane shows, a pane's page buttons, or a slot docked above or
 // below the panes. The page buttons are apart from what their pane shows because nothing is edited in them.
-internal enum class ScaffoldArea(val pane: RisoPane? = null) {
+internal enum class ScaffoldArea(val pane: RisoPane? = null, val isPageButtons: Boolean = false) {
     TopBar,
     PrimaryPane(pane = RisoPane.Primary),
-    PrimaryPageButtons(pane = RisoPane.Primary),
+    PrimaryPageButtons(pane = RisoPane.Primary, isPageButtons = true),
     SecondaryPane(pane = RisoPane.Secondary),
-    SecondaryPageButtons(pane = RisoPane.Secondary),
+    SecondaryPageButtons(pane = RisoPane.Secondary, isPageButtons = true),
     Action,
     BottomBar,
 }
@@ -50,25 +53,36 @@ internal class ScaffoldFocus {
     // The Riso field that has the focus, in one of the panes.
     private var editor: ScaffoldEditor? by mutableStateOf(null)
 
-    // The field the body kept room for when it was last measured.
+    private var pageButtonClaim: ScaffoldEditorClaim? by mutableStateOf(null)
+
+    // The last measure records how much extra height it actually reserved for the editor.
     @Suppress("AvoidVarsExceptWithDelegate")
-    private var kept: ScaffoldEditor? = null
+    private var hasMeasuredWithKeyboard = false
 
-    // How tall the field with the focus is, when it's in this part.
-    fun editorHeight(inArea: ScaffoldArea): Int = editor?.takeIf { it.area == inArea }?.height ?: 0
+    @Suppress("AvoidVarsExceptWithDelegate")
+    private var measuredEditorClaim: ScaffoldEditorClaim? = null
 
-    // The field whose pane keeps room for it: the one with the focus, or the one its pane kept room for until the
-    // focus went to that pane's page buttons, so that no bar comes back for the room as it does. Nothing reports that
-    // move in one piece. The field and the two parts each report their half of it, in any order, and a field that
-    // loses the focus to something else in its pane reports the same as one that loses it to the page buttons. So the
-    // body asks each time it is measured, which is never halfway through a move, and the answer is kept for the next
-    // time. It asks with the keyboard closed too, or the answer would be out of date when the keyboard opens.
-    fun editedField(): ScaffoldEditor? {
-        val focused = area
-        val field = editor?.takeIf { it.area == focused }
-            ?: kept?.takeIf { it.area != focused && it.area.pane == focused?.pane }
-        kept = field
-        return field
+    val pageButtonHeight: Int get() = pageButtonClaim?.height ?: 0
+
+    fun editorIn(inArea: ScaffoldArea): ScaffoldEditor? = editor?.takeIf { it.area == inArea }
+
+    fun editorHeight(inArea: ScaffoldArea): Int = editorIn(inArea)?.height ?: 0
+
+    fun recordBodyMeasure(hasKeyboard: Boolean, field: ScaffoldEditor? = null, height: Int = 0) {
+        hasMeasuredWithKeyboard = hasKeyboard
+        measuredEditorClaim = field?.takeIf { height > 0 }?.let { ScaffoldEditorClaim(it, height) }
+    }
+
+    // Called before the page buttons take focus, while the departing field can still be identified. Keep the height
+    // the body used so shrinking the field on blur doesn't move the buttons. Without an IME layout yet, use the
+    // measured field height and let the body check whether it fits when the IME opens.
+    fun claimOnEntry(entering: ScaffoldArea): ScaffoldEditorClaim? {
+        val field = editor ?: return null
+        return when {
+            !entering.isPageButtons || field.area != area || field.area.pane != entering.pane -> null
+            hasMeasuredWithKeyboard -> measuredEditorClaim?.takeIf { it.field === field }
+            else -> ScaffoldEditorClaim(field, field.height)
+        }
     }
 
     fun editorFocusChanged(field: ScaffoldEditor, isFocused: Boolean) {
@@ -79,15 +93,62 @@ internal class ScaffoldFocus {
         }
     }
 
-    fun enter(entered: ScaffoldArea) {
+    fun removeEditor(field: ScaffoldEditor) {
+        editorFocusChanged(field, isFocused = false)
+        if (measuredEditorClaim?.field === field) measuredEditorClaim = null
+        if (pageButtonClaim?.field === field) pageButtonClaim = null
+    }
+
+    fun enter(entered: ScaffoldArea, claim: ScaffoldEditorClaim? = null) {
+        if (area == entered) return
+        pageButtonClaim = claim
         area = entered
     }
 
     // Focus that moves between two parts reports the one it left and the one it entered in either order.
     fun leave(left: ScaffoldArea) {
-        if (area == left) area = null
+        if (area == left) {
+            pageButtonClaim = null
+            area = null
+        }
     }
 }
+
+internal data class ScaffoldEditorClaim(val field: ScaffoldEditor, val height: Int)
+
+// A caller can impose a fixed height in an unbounded item. It can also read the viewport during measurement, as
+// fillParentMaxHeight does in a lazy list. In that case a bound can depend on the pane's height.
+@Suppress("AvoidVarsExceptWithDelegate")
+internal class ScaffoldCallerConstraints {
+    private var isMeasuringCaller = false
+    private var isUnbounded = false
+    private var hasReadLayoutState = false
+
+    fun measure(measurable: Measurable, constraints: Constraints): Placeable {
+        isUnbounded = !constraints.hasBoundedHeight
+        if (!isUnbounded) return measurable.measure(constraints)
+        hasReadLayoutState = false
+        isMeasuringCaller = true
+        return try {
+            Snapshot.observe(readObserver = { if (isMeasuringCaller) hasReadLayoutState = true }) {
+                measurable.measure(constraints)
+            }
+        } finally {
+            isMeasuringCaller = false
+        }
+    }
+
+    fun acceptsHeight(constraints: Constraints): Boolean {
+        isMeasuringCaller = false
+        return isUnbounded && (!constraints.hasBoundedHeight || !hasReadLayoutState)
+    }
+}
+
+internal fun Modifier.scaffoldCallerConstraints(caller: ScaffoldCallerConstraints): Modifier =
+    layout { measurable, constraints ->
+        val placeable = caller.measure(measurable, constraints)
+        layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
+    }
 
 // How tall a Riso field in a pane is, label and supporting text included, where the pane's height had no part in
 // that. It is zero where the field's height might come from the pane's, as it does for a field that fills a pane the
@@ -141,6 +202,9 @@ private class ScaffoldFocusNode(initial: ScaffoldFocusElement) :
     @Suppress("AvoidVarsExceptWithDelegate")
     private var element = initial
 
+    @Suppress("AvoidVarsExceptWithDelegate")
+    private var entryClaim: ScaffoldEditorClaim? = null
+
     private val target = delegate(
         FocusTargetModifierNode(focusability = Focusability.Never) { _, current ->
             reportFocus(current.hasFocus)
@@ -148,13 +212,17 @@ private class ScaffoldFocusNode(initial: ScaffoldFocusElement) :
     )
 
     override fun applyFocusProperties(focusProperties: FocusProperties) {
-        focusProperties.onEnter = { reconcileAfterTransfer() }
+        focusProperties.onEnter = {
+            entryClaim = element.focus.claimOnEntry(element.area)
+            reconcileAfterTransfer()
+        }
         focusProperties.onExit = { reconcileAfterTransfer() }
     }
 
     fun update(new: ScaffoldFocusElement) {
         element.focus.leave(element.area)
         element = new
+        entryClaim = null
         reportFocus(target.focusState.hasFocus)
     }
 
@@ -166,21 +234,23 @@ private class ScaffoldFocusNode(initial: ScaffoldFocusElement) :
     }
 
     private fun reportFocus(hasFocus: Boolean) {
-        if (hasFocus) element.focus.enter(element.area) else element.focus.leave(element.area)
+        val claim = entryClaim
+        entryClaim = null
+        if (hasFocus) element.focus.enter(element.area, claim) else element.focus.leave(element.area)
     }
 
     override fun onDetach() {
+        entryClaim = null
         element.focus.leave(element.area)
     }
 }
 
-// Tells [field] how tall the field it's on is. A pane the scaffold scrolls gives what it shows any height, so the
-// height there is the field's own, and so is one that was measured without a height limit anywhere else, as in a list
-// that a pane scrolls by itself. Any other height may be the pane's.
-internal fun Modifier.scaffoldEditorHeight(field: ScaffoldEditor, isPaneScrolling: Boolean): Modifier =
-    this then ScaffoldEditorHeightElement(field = field, isPaneScrolling = isPaneScrolling)
+// Report the decorated field's height. A pane the scaffold scrolls gives it unbounded content space.
+// For other panes, the measurement around the caller's modifiers tells us whether the pane could have set its height.
+internal fun Modifier.scaffoldEditorHeight(field: ScaffoldEditor, caller: ScaffoldCallerConstraints? = null): Modifier =
+    this then ScaffoldEditorHeightElement(field = field, caller = caller)
 
-private data class ScaffoldEditorHeightElement(val field: ScaffoldEditor, val isPaneScrolling: Boolean) :
+private data class ScaffoldEditorHeightElement(val field: ScaffoldEditor, val caller: ScaffoldCallerConstraints?) :
     ModifierNodeElement<ScaffoldEditorHeightNode>() {
     override fun create(): ScaffoldEditorHeightNode = ScaffoldEditorHeightNode(this)
 
@@ -190,7 +260,6 @@ private data class ScaffoldEditorHeightElement(val field: ScaffoldEditor, val is
 
     override fun InspectorInfo.inspectableProperties() {
         name = "scaffoldEditorHeight"
-        properties["isPaneScrolling"] = isPaneScrolling
     }
 }
 
@@ -209,8 +278,8 @@ private class ScaffoldEditorHeightNode(initial: ScaffoldEditorHeightElement) :
     }
 
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val isOwnHeight = element.caller?.acceptsHeight(constraints) ?: true
         val placeable = measurable.measure(constraints)
-        val isOwnHeight = element.isPaneScrolling || !constraints.hasBoundedHeight
         element.field.updateHeight(height = if (isOwnHeight) placeable.height else 0)
         return layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
     }

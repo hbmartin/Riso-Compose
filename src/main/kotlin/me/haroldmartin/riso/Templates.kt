@@ -141,13 +141,13 @@ internal const val EQUAL_PANES: Float = 0.5f
  *
  * When there is little room above the keyboard, the scaffold gives the focused pane, bar or docked action priority
  * within the available height. A pane fits its full focused Riso field when there is room for all of it, and may
- * omit its page buttons to make that room. A field taller than the room above the keyboard gets enough height to edit
- * in. So does a field in a pane that doesn't scroll, unless the pane's content scrolls it: a field that fills such a
- * pane is as tall as the pane. Page buttons with focus get priority too, and keep the room of a field the focus came
- * to them from. The scaffold places the other docked slots in top bar, action and bottom bar order while each fits. A
- * pane without focus can use up to one touch target of the remaining height before the scaffold adds vertical padding
- * and gaps. Stacked panes use it only when it gives the larger one a touch target. The scaffold restores hidden
- * controls when the keyboard closes.
+ * omit its page buttons to make that room. A field too tall to fit gets the usual editing height, limited by the
+ * available space. The same applies to a field that fills a pane with `scrollPanes = false`. When focus moves
+ * directly from a field to its pane's page buttons, the pane keeps the field's reservation until the buttons lose
+ * focus or the field is removed. The scaffold places the other docked slots in top bar, action and bottom bar order
+ * while each fits. A pane without focus can use up to one touch target of the remaining height before the scaffold
+ * adds vertical padding and gaps. Stacked panes use it only when it gives the larger one a touch target. The scaffold
+ * restores hidden controls when the keyboard closes.
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the scaffold.
@@ -161,8 +161,8 @@ internal const val EQUAL_PANES: Float = 0.5f
  * @param pageButtons Whether a scrolling pane shows previous and next page buttons at its bottom end. When the pane is
  * tall enough to keep at least [RisoLayoutTokens.minimumTouchTarget] of content above the buttons and wide enough to
  * fit them, the pane reserves room for them and shows them while its content overflows that remaining space. With
- * the keyboard open, the pane that has the focus may leave more room for editing by omitting the page buttons, which
- * stay while one of them has the focus.
+ * the keyboard open, an editing pane may omit its page buttons to make room. A focused page button stays while the
+ * buttons fit and the content still overflows.
  * @param floatingActionButton The screen's main action, usually a [RisoFloatingActionButton], or `null` for none.
  * @param topBar What stays above the panes, usually a [RisoTopBar], or `null` for nothing.
  * @param bottomBar What stays at the bottom, below the action, such as a [RisoUndoBar], or `null` for nothing. It takes

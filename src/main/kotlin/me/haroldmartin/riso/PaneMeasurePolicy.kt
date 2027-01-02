@@ -94,15 +94,8 @@ internal class PaneMeasurePolicy(
     private fun IntrinsicMeasureScope.widthCap(): Int =
         if (maxWidth.isFinite) maxWidth.roundToPx().coerceAtLeast(minimumValue = 0) else Constraints.Infinity
 
-    // The secondary pane's share is rounded and the primary pane gets the rest. Equal shares of an odd length then come
-    // out as they do for two equal weights in a row: the first one is the shorter. A length without a limit isn't
-    // shared: each pane may take all of it.
-    private fun share(total: Int, gap: Int): Split {
-        if (total == Constraints.Infinity) return Split(primary = total, secondary = total)
-        val shared = (total - gap).coerceAtLeast(minimumValue = 0)
-        val secondary = (shared * (1f - primaryFraction)).roundToInt().coerceIn(minimumValue = 0, maximumValue = shared)
-        return Split(primary = shared - secondary, secondary = secondary)
-    }
+    private fun share(total: Int, gap: Int): PaneSplit =
+        splitPaneLength(total = total, gap = gap, primaryFraction = primaryFraction)
 
     private fun MeasureScope.place(panes: List<Placeable>, gap: Int, constraints: Constraints): MeasureResult {
         val isStacked = arrangement == PaneArrangement.Stacked
@@ -207,7 +200,4 @@ internal class PaneMeasurePolicy(
         }
         return intrinsicSize(total = total, otherAxis = width)
     }
-
-    // The lengths two panes get of one they share, with the gap between them taken off first.
-    private data class Split(val primary: Int, val secondary: Int)
 }
