@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -27,6 +28,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -724,6 +726,90 @@ class RisoScaffoldKeyboardTest {
         field.assertIsFocused()
         assertFullyVisibleAboveKeyboard(field, keyboardTop)
         composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+    }
+
+    // The item is as tall as the list, and the field in it is as tall as it needs to be: the second modifier lifts
+    // the limit that the first took from the list.
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aLazyFieldThatWrapsItsHeightInAnItemThatFillsTheViewportKeepsItsWholeHeight() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    scrollPanes = false,
+                    primaryPane = {
+                        LazyColumn {
+                            item {
+                                RisoTextField(
+                                    state = rememberTextFieldState(),
+                                    modifier = Modifier
+                                        .fillParentMaxHeight()
+                                        .wrapContentHeight(unbounded = true)
+                                        .testTag("field"),
+                                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 6),
+                                )
+                            }
+                        }
+                    },
+                    bottomBar = { Box(Modifier.fillMaxWidth().height(96.dp).testTag("bottom")) },
+                )
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val fieldHeight = field.fetchSemanticsNode().size.height
+        // The bar would fit beside the editing height, and the pane would then have less than the field needs.
+        assertTrue("the field is taller than the editing height and the bar's room", fieldHeight > dp(132))
+
+        val keyboardTop = showKeyboard(height = content.height - fieldHeight - dp(60))
+
+        field.assertIsFocused()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
+        assertEquals(fieldHeight, field.fetchSemanticsNode().size.height)
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+    }
+
+    // Compose lets a modifier measure what is inside it more than once, and the field's height is still its own.
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aFieldThatACallerModifierMeasuresTwiceKeepsItsWholeHeight() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    scrollPanes = false,
+                    primaryPane = {
+                        Column(modifier = Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState())) {
+                            RisoTextField(
+                                state = rememberTextFieldState(),
+                                label = "Note",
+                                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 6),
+                                modifier = Modifier
+                                    .layout { measurable, constraints ->
+                                        measurable.measure(constraints)
+                                        val placeable = measurable.measure(constraints)
+                                        layout(width = placeable.width, height = placeable.height) {
+                                            placeable.place(x = 0, y = 0)
+                                        }
+                                    }
+                                    .testTag("field"),
+                            )
+                        }
+                    },
+                    topBar = { RisoTopBar(title = "Note", onBack = {}) },
+                    bottomBar = { RisoButton(onClick = {}, modifier = Modifier.testTag("bottom")) { Text("Save") } },
+                )
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val fieldHeight = field.fetchSemanticsNode().size.height
+
+        // Too little for the field and both bars, and more than the editing height would take.
+        val keyboardTop = showKeyboard(height = content.height - fieldHeight - dp(60))
+
+        field.assertIsFocused()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
+        assertEquals(fieldHeight, field.fetchSemanticsNode().size.height)
     }
 
     // No room above the keyboard shows all of this field, whatever is set aside for it, so nothing is: the bars keep
