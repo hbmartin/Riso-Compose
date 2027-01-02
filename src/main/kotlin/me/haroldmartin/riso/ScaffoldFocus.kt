@@ -3,7 +3,6 @@
 package me.haroldmartin.riso
 
 import android.view.View
-import androidx.compose.runtime.IntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -119,12 +118,23 @@ internal data class ScaffoldEditorClaim(val field: ScaffoldEditor, val height: I
 // A layout modifier such as fillParentMaxHeight can read the viewport and use it to set a vertical constraint.
 // Attribute reads to the modifier that changed the vertical constraints. A width-only modifier can read the
 // viewport before a separate height modifier sets a fixed height.
+//
+// A limit worked out in composition, as from BoxWithConstraints, arrives as a number like any other, so only what it
+// does tells it from one the caller chose: when the pane's height changes, a limit that changes with it is the
+// pane's, and one that stays is the field's. Until the pane's height changes, a new limit that equals it counts as
+// the pane's. A field that fills its pane would otherwise hold the pane at that height, and nothing would change to
+// show it.
 @Suppress("AvoidVarsExceptWithDelegate")
-internal class ScaffoldCallerConstraints {
+internal class ScaffoldCallerConstraints(private val paneHeight: ScaffoldPaneHeight) {
     private var isMeasuringCaller = false
     private var previousConstraints = Constraints()
     private var hasReadLayoutState = false
     private var hasStateDependentHeight = false
+
+    // The limits the field's height was last judged by, and the pane's height then.
+    private var limits: HeightLimits? = null
+    private var limitsPaneHeight = 0
+    private var isPaneHeight = false
 
     fun measure(measurable: Measurable, constraints: Constraints): Placeable {
         if (constraints.hasBoundedHeight) return measurable.measure(constraints)
@@ -151,12 +161,38 @@ internal class ScaffoldCallerConstraints {
     }
 
     fun acceptsHeight(constraints: Constraints): Boolean {
-        if (!isMeasuringCaller) return false
+        val isOwn = isMeasuringCaller
         recordBoundary(constraints)
         isMeasuringCaller = false
-        return !hasStateDependentHeight
+        val isLimited = constraints.hasBoundedHeight || constraints.minHeight > 0
+        if (isOwn && !hasStateDependentHeight && isLimited) return !followsPane(constraints)
+        limits = null
+        isPaneHeight = false
+        return isOwn && !hasStateDependentHeight
+    }
+
+    // Reading the pane's height here measures the field again when that height changes. A limit from composition
+    // can be a frame behind the pane's height, so one that hasn't changed shows nothing until composition has had
+    // the new height. Until then the limits and the height to compare with stay as they were.
+    private fun followsPane(constraints: Constraints): Boolean {
+        val pane = paneHeight.measured
+        val measured = HeightLimits(min = constraints.minHeight, max = constraints.maxHeight)
+        val previous = limits
+        val hasNewLimits = measured != previous
+        val hasNewPaneHeight = previous != null && pane != limitsPaneHeight
+        if (hasNewPaneHeight && !hasNewLimits && paneHeight.composed != pane) return isPaneHeight
+        isPaneHeight = when {
+            hasNewPaneHeight -> hasNewLimits
+            hasNewLimits -> measured.min == pane || measured.max == pane
+            else -> isPaneHeight
+        }
+        limits = measured
+        limitsPaneHeight = pane
+        return isPaneHeight
     }
 }
+
+private data class HeightLimits(val min: Int, val max: Int)
 
 internal fun Modifier.scaffoldCallerConstraints(caller: ScaffoldCallerConstraints): Modifier {
     val start = ScaffoldCallerElement(caller, isOuter = true)
@@ -201,6 +237,57 @@ private class ScaffoldCallerNode(initial: ScaffoldCallerElement) :
     }
 }
 
+// How tall a pane is, for the fields in it. A pane the scaffold scrolls says how much it shows once it is laid out.
+// A pane the scaffold doesn't scroll says its height before it measures what it holds, so that a field measured in
+// the same pass reads the height it is in. Composition works from that height a frame later, and `composed` is the
+// last one it has had: a limit worked out in composition can't have followed the pane's height before then.
+@Stable
+internal class ScaffoldPaneHeight {
+    private val measuredHeight = mutableIntStateOf(0)
+    private val composedHeight = mutableIntStateOf(0)
+
+    val measured: Int get() = measuredHeight.intValue
+    val composed: Int get() = composedHeight.intValue
+
+    fun updateMeasured(height: Int) {
+        measuredHeight.intValue = height
+    }
+
+    fun updateComposed(height: Int) {
+        composedHeight.intValue = height
+    }
+}
+
+internal fun Modifier.scaffoldPaneHeight(height: ScaffoldPaneHeight): Modifier =
+    this then ScaffoldPaneHeightElement(height = height)
+
+private data class ScaffoldPaneHeightElement(val height: ScaffoldPaneHeight) :
+    ModifierNodeElement<ScaffoldPaneHeightNode>() {
+    override fun create(): ScaffoldPaneHeightNode = ScaffoldPaneHeightNode(height)
+
+    override fun update(node: ScaffoldPaneHeightNode) {
+        node.height = height
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "scaffoldPaneHeight"
+    }
+}
+
+// A layout modifier and not a size callback, which would say the height after the pane's fields were measured.
+private class ScaffoldPaneHeightNode(initial: ScaffoldPaneHeight) :
+    Modifier.Node(),
+    ScaffoldMeasureNode {
+    @Suppress("AvoidVarsExceptWithDelegate")
+    var height = initial
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        height.updateMeasured(height = constraints.maxHeight)
+        val placeable = measurable.measure(constraints)
+        return layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
+    }
+}
+
 // How tall a Riso field in a pane is, label and supporting text included, where the pane's height had no part in
 // that. It is zero where the field's height might come from the pane's, as it does for a field that fills a pane the
 // scaffold doesn't scroll: a pane that kept room for that height would be keeping whatever it last gave the field.
@@ -227,13 +314,14 @@ internal class ScaffoldEditor(val area: ScaffoldArea) {
     fun isCurrent(claim: ScaffoldEditorClaim): Boolean = claim.generation == claimGeneration
 }
 
-// What a field needs to tell its pane about itself: the part of the scaffold it's in, the view the pane is in, and the
-// height the pane shows when the scaffold scrolls it.
+// What a field needs to tell its pane about itself: the part of the scaffold it's in, the view the pane is in, the
+// pane's height, and whether the scaffold scrolls the pane.
 internal data class ScaffoldPaneEditing(
     val focus: ScaffoldFocus,
     val area: ScaffoldArea,
     val view: View,
-    val viewport: IntState?,
+    val height: ScaffoldPaneHeight,
+    val isScrolled: Boolean,
 )
 
 internal data class ScaffoldEditing(val hasKeyboard: Boolean, val touchTarget: Dp, val focus: ScaffoldFocus) {

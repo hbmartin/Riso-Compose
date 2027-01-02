@@ -2,13 +2,17 @@ package me.haroldmartin.riso
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -17,6 +21,8 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -25,6 +31,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -299,6 +306,118 @@ class ScaffoldFocusTest {
         composeRule.runOnIdle { assertEquals(0, focus.pageButtonHeight) }
     }
 
+    // The pane's height has no part in a height the caller fixed. That holds at the field's own height too, which is
+    // what the pane has when it keeps room for the field and for nothing else.
+    @Test
+    fun aHeightTheCallerFixedIsTheFieldsOwnWhateverThePanesHeight() {
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        var paneHeight by mutableStateOf(400.dp)
+        setFieldIn(field = field, paneHeight = { paneHeight }) { height(220.dp) }
+        composeRule.runOnIdle { assertEquals(px(220), field.height) }
+
+        composeRule.runOnIdle { paneHeight = 220.dp }
+        composeRule.runOnIdle { assertEquals(px(220), field.height) }
+
+        composeRule.runOnIdle { paneHeight = 100.dp }
+        composeRule.runOnIdle { assertEquals(px(220), field.height) }
+    }
+
+    @Test
+    fun aHeightThatIsThePanesIsNotTheFieldsOwn() {
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        var paneHeight by mutableStateOf(400.dp)
+        setFieldIn(field = field, paneHeight = { paneHeight }) { pane -> height(pane) }
+        composeRule.runOnIdle { assertEquals(0, field.height) }
+
+        composeRule.runOnIdle { paneHeight = 300.dp }
+        composeRule.runOnIdle { assertEquals(0, field.height) }
+    }
+
+    // A field that is at least as tall as its pane and grows with what is in it has no greatest height.
+    @Test
+    fun aLeastHeightThatIsThePanesIsNotTheFieldsOwn() {
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        setFieldIn(field = field, paneHeight = { 400.dp }) { pane -> heightIn(min = pane) }
+        composeRule.runOnIdle { assertEquals(0, field.height) }
+    }
+
+    // Less a margin, the height is never the pane's, and nothing tells it from one the caller fixed until the pane's
+    // height changes and it changes too.
+    @Test
+    fun aHeightThatChangesWithThePanesIsNotTheFieldsOwn() {
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        var paneHeight by mutableStateOf(400.dp)
+        setFieldIn(field = field, paneHeight = { paneHeight }) { pane -> height(pane - 16.dp) }
+        composeRule.runOnIdle { assertEquals(px(384), field.height) }
+
+        composeRule.runOnIdle { paneHeight = 300.dp }
+        composeRule.runOnIdle { assertEquals(0, field.height) }
+
+        composeRule.runOnIdle { paneHeight = 350.dp }
+        composeRule.runOnIdle { assertEquals(0, field.height) }
+    }
+
+    // A size callback gives composition the pane's height a frame after the pane has it, so the field is measured in
+    // the pane's new height with its old limit first.
+    @Test
+    fun aHeightThatFollowsThePanesAFrameLaterIsNotTheFieldsOwn() {
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        var paneHeight by mutableStateOf(400.dp)
+        setFieldIn(field = field, paneHeight = { paneHeight }, isLate = true) { pane -> height(pane - 16.dp) }
+        composeRule.runOnIdle { assertEquals(px(384), field.height) }
+
+        composeRule.runOnIdle { paneHeight = 300.dp }
+        composeRule.runOnIdle { assertEquals(0, field.height) }
+    }
+
+    // A height the caller fixed can be the pane's by chance: the second of two fields of one height is composed at
+    // it while the pane keeps room for just the first. The pane's next height shows whose it is.
+    @Test
+    fun aFixedHeightThatWasThePanesIsTheFieldsOwnOnceThePanesHeightChanges() {
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        var paneHeight by mutableStateOf(220.dp)
+        setFieldIn(field = field, paneHeight = { paneHeight }) { height(220.dp) }
+        composeRule.runOnIdle { assertEquals(0, field.height) }
+
+        composeRule.runOnIdle { paneHeight = 300.dp }
+        composeRule.runOnIdle { assertEquals(px(220), field.height) }
+    }
+
+    // A field in a pane the scaffold doesn't scroll, in something of the caller's that does. Its item has no limit,
+    // and the caller gives the field one. The pane's height reaches composition as BoxWithConstraints hands it on,
+    // in the pass that measures the pane, or late, from a size callback.
+    private fun setFieldIn(
+        field: ScaffoldEditor,
+        paneHeight: () -> Dp,
+        isLate: Boolean = false,
+        limit: Modifier.(pane: Dp) -> Modifier,
+    ) {
+        composeRule.setContent {
+            val pane = remember { ScaffoldPaneHeight() }
+            val caller = remember { ScaffoldCallerConstraints(paneHeight = pane) }
+            var laidOut by remember { mutableStateOf(16.dp) }
+            val density = LocalDensity.current
+            PaneHeightEffect(height = pane)
+            Box(
+                modifier = Modifier.height(paneHeight())
+                    .scaffoldPaneHeight(pane)
+                    .onSizeChanged { laidOut = with(density) { it.height.toDp() } },
+            ) {
+                BoxWithConstraints {
+                    val fromPane = Modifier.limit(if (isLate) laidOut else maxHeight)
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        Box(
+                            modifier = fromPane.scaffoldCallerConstraints(caller)
+                                .scaffoldEditorHeight(field = field, caller = caller),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun px(dp: Int): Int = with(composeRule.density) { dp.dp.roundToPx() }
+
     // A dialog opened from a pane is another window. Its field would take the place of the pane's as the one the pane
     // keeps room for, and give it to nobody when the dialog closed: the pane's field has had the focus all along.
     @Test
@@ -313,7 +432,8 @@ class ScaffoldFocusTest {
                         focus = focus,
                         area = ScaffoldArea.PrimaryPane,
                         view = view,
-                        viewport = mutableIntStateOf(0),
+                        height = ScaffoldPaneHeight(),
+                        isScrolled = true,
                     )
                 }
                 CompositionLocalProvider(LocalScaffoldPaneEditing provides pane) {
