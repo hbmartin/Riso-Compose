@@ -306,81 +306,81 @@ class ScaffoldFocusTest {
         composeRule.runOnIdle { assertEquals(0, focus.pageButtonHeight) }
     }
 
-    // The pane's height has no part in a height the caller fixed. That holds at the field's own height too, which is
-    // what the pane has when it keeps room for the field and for nothing else.
     @Test
-    fun aHeightTheCallerFixedIsTheFieldsOwnWhateverThePanesHeight() {
+    fun aFixedHeightIsReportedWithThePaneItWasMeasuredIn() {
         val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
         var paneHeight by mutableStateOf(400.dp)
         setFieldIn(field = field, paneHeight = { paneHeight }) { height(220.dp) }
-        composeRule.runOnIdle { assertEquals(px(220), field.height) }
+        composeRule.runOnIdle {
+            assertEquals(px(220), field.measurement.bindingLimit)
+            assertEquals(px(400), field.measurement.paneSize?.height)
+        }
 
-        composeRule.runOnIdle { paneHeight = 220.dp }
-        composeRule.runOnIdle { assertEquals(px(220), field.height) }
+        composeRule.runOnIdle { paneHeight = 300.dp }
 
-        composeRule.runOnIdle { paneHeight = 100.dp }
-        composeRule.runOnIdle { assertEquals(px(220), field.height) }
+        composeRule.runOnIdle {
+            assertEquals(px(220), field.height)
+            assertEquals(px(300), field.measurement.paneSize?.height)
+        }
     }
 
     @Test
-    fun aHeightThatIsThePanesIsNotTheFieldsOwn() {
+    fun aFixedMinimumIsTheBindingLimitWhenTheMaximumIsLoose() {
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        setFieldIn(field = field, paneHeight = { 400.dp }) { pane -> heightIn(min = 220.dp, max = pane) }
+
+        composeRule.runOnIdle {
+            assertEquals(px(220), field.height)
+            assertEquals(px(220), field.measurement.bindingLimit)
+        }
+    }
+
+    @Test
+    fun aPaneSizedFieldReportsItsHeightWithTheBindingLimit() {
         val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
         var paneHeight by mutableStateOf(400.dp)
         setFieldIn(field = field, paneHeight = { paneHeight }) { pane -> height(pane) }
-        composeRule.runOnIdle { assertEquals(0, field.height) }
+        composeRule.runOnIdle {
+            assertEquals(px(400), field.height)
+            assertEquals(px(400), field.measurement.bindingLimit)
+        }
 
         composeRule.runOnIdle { paneHeight = 300.dp }
-        composeRule.runOnIdle { assertEquals(0, field.height) }
+
+        composeRule.runOnIdle {
+            assertEquals(px(300), field.height)
+            assertEquals(px(300), field.measurement.bindingLimit)
+        }
     }
 
-    // A field that is at least as tall as its pane and grows with what is in it has no greatest height.
     @Test
-    fun aLeastHeightThatIsThePanesIsNotTheFieldsOwn() {
+    fun aChangedMarginReportsTheNewLimitAtTheSamePaneHeight() {
         val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
-        setFieldIn(field = field, paneHeight = { 400.dp }) { pane -> heightIn(min = pane) }
-        composeRule.runOnIdle { assertEquals(0, field.height) }
+        var margin by mutableStateOf(16.dp)
+        setFieldIn(field = field, paneHeight = { 400.dp }) { pane -> height(pane - margin) }
+        composeRule.runOnIdle { assertEquals(px(384), field.measurement.bindingLimit) }
+
+        composeRule.runOnIdle { margin = 20.dp }
+
+        composeRule.runOnIdle {
+            assertEquals(px(380), field.measurement.bindingLimit)
+            assertEquals(px(400), field.measurement.paneSize?.height)
+        }
     }
 
-    // Less a margin, the height is never the pane's, and nothing tells it from one the caller fixed until the pane's
-    // height changes and it changes too.
     @Test
-    fun aHeightThatChangesWithThePanesIsNotTheFieldsOwn() {
-        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
-        var paneHeight by mutableStateOf(400.dp)
-        setFieldIn(field = field, paneHeight = { paneHeight }) { pane -> height(pane - 16.dp) }
-        composeRule.runOnIdle { assertEquals(px(384), field.height) }
-
-        composeRule.runOnIdle { paneHeight = 300.dp }
-        composeRule.runOnIdle { assertEquals(0, field.height) }
-
-        composeRule.runOnIdle { paneHeight = 350.dp }
-        composeRule.runOnIdle { assertEquals(0, field.height) }
-    }
-
-    // A size callback gives composition the pane's height a frame after the pane has it, so the field is measured in
-    // the pane's new height with its old limit first.
-    @Test
-    fun aHeightThatFollowsThePanesAFrameLaterIsNotTheFieldsOwn() {
+    fun aLateLimitIsReportedAtTheNewPaneHeight() {
         val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
         var paneHeight by mutableStateOf(400.dp)
         setFieldIn(field = field, paneHeight = { paneHeight }, isLate = true) { pane -> height(pane - 16.dp) }
-        composeRule.runOnIdle { assertEquals(px(384), field.height) }
+        composeRule.runOnIdle { assertEquals(px(384), field.measurement.bindingLimit) }
 
         composeRule.runOnIdle { paneHeight = 300.dp }
-        composeRule.runOnIdle { assertEquals(0, field.height) }
-    }
 
-    // A height the caller fixed can be the pane's by chance: the second of two fields of one height is composed at
-    // it while the pane keeps room for just the first. The pane's next height shows whose it is.
-    @Test
-    fun aFixedHeightThatWasThePanesIsTheFieldsOwnOnceThePanesHeightChanges() {
-        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
-        var paneHeight by mutableStateOf(220.dp)
-        setFieldIn(field = field, paneHeight = { paneHeight }) { height(220.dp) }
-        composeRule.runOnIdle { assertEquals(0, field.height) }
-
-        composeRule.runOnIdle { paneHeight = 300.dp }
-        composeRule.runOnIdle { assertEquals(px(220), field.height) }
+        composeRule.runOnIdle {
+            assertEquals(px(284), field.measurement.bindingLimit)
+            assertEquals(px(300), field.measurement.paneSize?.height)
+        }
     }
 
     // A field in a pane the scaffold doesn't scroll, in something of the caller's that does. Its item has no limit,
@@ -393,14 +393,13 @@ class ScaffoldFocusTest {
         limit: Modifier.(pane: Dp) -> Modifier,
     ) {
         composeRule.setContent {
-            val pane = remember { ScaffoldPaneHeight() }
-            val caller = remember { ScaffoldCallerConstraints(paneHeight = pane) }
+            val pane = remember { ScaffoldPaneSize() }
+            val caller = remember { ScaffoldCallerConstraints(pane = pane) }
             var laidOut by remember { mutableStateOf(16.dp) }
             val density = LocalDensity.current
-            PaneHeightEffect(height = pane)
             Box(
                 modifier = Modifier.height(paneHeight())
-                    .scaffoldPaneHeight(pane)
+                    .scaffoldPaneSize(pane)
                     .onSizeChanged { laidOut = with(density) { it.height.toDp() } },
             ) {
                 BoxWithConstraints {
@@ -432,7 +431,7 @@ class ScaffoldFocusTest {
                         focus = focus,
                         area = ScaffoldArea.PrimaryPane,
                         view = view,
-                        height = ScaffoldPaneHeight(),
+                        size = ScaffoldPaneSize(),
                         isScrolled = true,
                     )
                 }

@@ -406,9 +406,10 @@ height. An ancestor that makes room for the keyboard can still change the constr
 When space above the keyboard is tight, the scaffold gives the focused editor, bar, docked action or page buttons
 first claim on the available height. It fits the full focused Riso field in a pane when there is room for all of
 it, and an editing pane can omit its page buttons to make that room. A field too tall to fit gets the usual editing
-height, limited by the available space. The same applies to a field that fills a pane with `scrollPanes = false`, or
-takes its height from that pane. The top bar, docked action and bottom bar then keep their places in that order while
-each fits. A pane without focus can use up to one touch target of the space left by those controls before the
+height, limited by the available space. With `scrollPanes = false`, the scaffold can give a pane-sized field the
+usual editing height when it sees that the field can shrink to make room for a bar. If the field's height is
+ambiguous, the full focused field keeps priority when it fits. The top bar, docked action and bottom bar keep their
+places in that order while each fits. A pane without focus can use up to one touch target of the space left by those controls before the
 scaffold adds vertical padding and gaps. Stacked panes use it only when it gives the larger one a touch target.
 Dismiss the keyboard to restore controls that were set aside.
 

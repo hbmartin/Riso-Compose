@@ -5,11 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -18,7 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,6 +33,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -1235,20 +1241,130 @@ class RisoScaffoldKeyboardTest {
         assertFullyVisibleAboveKeyboard(bottom, showKeyboard(height = taller))
     }
 
-    // A field in a lazy list in a pane that scrolls itself, as tall as the pane less a margin. The height reaches the
-    // field through composition, and not by a modifier that reads it while measuring.
-    private fun setFieldSizedFromItsPane(margin: Dp) {
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aLoosePaneMaximumKeepsTheEditorsNaturalHeight() {
+        setLazyField(lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 10)) {
+            Modifier.heightIn(max = maxHeight)
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val naturalHeight = field.fetchSemanticsNode().size.height
+        assertTrue(naturalHeight > dp(120) && naturalHeight < dp(600))
+
+        val keyboardTop = showKeyboard(height = content.height - naturalHeight - dp(32))
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertEquals(naturalHeight, field.fetchSemanticsNode().size.height)
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aLoosePaneMaximumKeepsTheEditorsFixedMinimum() {
+        setLazyField { Modifier.heightIn(min = 280.dp, max = maxHeight + 280.dp) }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        assertEquals(dp(280), field.fetchSemanticsNode().size.height)
+
+        val keyboardTop = showKeyboard(height = content.height - dp(330))
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertEquals(dp(280), field.fetchSemanticsNode().size.height)
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-mdpi")
+    fun aWidthSizedFieldKeepsItsFullHeightAfterTheWindowResizes() {
+        var wide by mutableStateOf(false)
+        composeRule.setContent {
+            val width = if (wide) 400.dp else 320.dp
+            val height = if (wide) 680.dp else 800.dp
+            Box(Modifier.size(width = width, height = height)) {
+                LazyEditorScaffold { Modifier.height(if (maxWidth >= 300.dp) 500.dp else 200.dp) }
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val keyboardTop = showKeyboard(height = dp(100))
+        assertEquals(dp(200), field.fetchSemanticsNode().size.height)
+
+        composeRule.runOnIdle { wide = true }
+
+        settleEditorReservation()
+        assertEquals(dp(500), field.fetchSemanticsNode().size.height)
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aMarginSizedFieldKeepsTheBarWhenTheKeyboardTakesJustTheBarAndGap() {
+        setFieldSizedFromItsPane(margin = 16.dp)
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val originalHeight = field.fetchSemanticsNode().size.height
+        val gap = with(composeRule.density) { RisoThemeDefaults.spacing.medium.roundToPx() }
+
+        val keyboardTop = showKeyboard(height = dp(96) + gap)
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(composeRule.onNodeWithTag("bottom"), keyboardTop)
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertTrue(field.fetchSemanticsNode().size.height < originalHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aCappedPaneHeightKeepsTheBarWhenTheEditorCanShrink() {
+        setLazyField { Modifier.height(maxHeight.coerceAtMost(560.dp)) }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        assertEquals(dp(560), field.fetchSemanticsNode().size.height)
+
+        val keyboardTop = showKeyboard(height = content.height - dp(620))
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(composeRule.onNodeWithTag("bottom"), keyboardTop)
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertTrue(field.fetchSemanticsNode().size.height < dp(560))
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun anEditorWithThePanesHeightAsItsMinimumKeepsTheBar() {
+        setLazyField { Modifier.heightIn(min = maxHeight) }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val initialHeight = field.fetchSemanticsNode().size.height
+
+        val keyboardTop = showKeyboard(height = content.height - initialHeight - dp(40))
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(composeRule.onNodeWithTag("bottom"), keyboardTop)
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertTrue(field.fetchSemanticsNode().size.height < initialHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h1001dp-mdpi")
+    fun aPaneSizedEditorInTheRoundedSecondaryPaneKeepsTheBar() {
         composeRule.setContent {
             RisoTheme {
                 RisoScaffold(
+                    layoutMode = RisoLayoutMode.Stacked,
                     scrollPanes = false,
-                    primaryPane = {
+                    primaryPane = { Text("Results") },
+                    secondaryPane = {
                         BoxWithConstraints {
                             LazyColumn {
                                 item {
                                     RisoTextField(
                                         state = rememberTextFieldState(),
-                                        modifier = Modifier.height(maxHeight - margin).testTag("field"),
+                                        modifier = Modifier.height(maxHeight - 8.dp).testTag("field"),
                                         lineLimits = TextFieldLineLimits.MultiLine(),
                                     )
                                 }
@@ -1258,6 +1374,194 @@ class RisoScaffoldKeyboardTest {
                     bottomBar = { Box(Modifier.fillMaxWidth().height(96.dp).testTag("bottom")) },
                 )
             }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val initialHeight = field.fetchSemanticsNode().size.height
+        val gap = with(composeRule.density) { RisoThemeDefaults.spacing.medium.roundToPx() }
+
+        val keyboardTop = showKeyboard(height = dp(96) + gap)
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(composeRule.onNodeWithTag("bottom"), keyboardTop)
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertTrue(field.fetchSemanticsNode().size.height < initialHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aSizeCallbackCanGiveTheEditorTheSmallerPaneHeight() {
+        composeRule.setContent {
+            var paneHeight by remember { mutableStateOf(48.dp) }
+            val density = LocalDensity.current
+            val paneModifier = Modifier.fillMaxSize().onSizeChanged { size -> paneHeight = with(density) { size.height.toDp() } }
+            LazyEditorScaffold(modifier = paneModifier) { Modifier.height(paneHeight - 16.dp) }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val originalHeight = field.fetchSemanticsNode().size.height
+        val gap = with(composeRule.density) { RisoThemeDefaults.spacing.medium.roundToPx() }
+
+        val keyboardTop = showKeyboard(height = dp(96) + gap)
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(composeRule.onNodeWithTag("bottom"), keyboardTop)
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertTrue(field.fetchSemanticsNode().size.height < originalHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aPaneSizedEditorCanChangeItsMarginAndLaterUseAFixedHeight() {
+        var margin by mutableStateOf(16.dp)
+        var fixed by mutableStateOf(false)
+        setLazyField { Modifier.height(if (fixed) 608.dp else maxHeight - margin) }
+        val field = composeRule.onNodeWithTag("field")
+        val bottom = composeRule.onNodeWithTag("bottom")
+        field.performClick().assertIsFocused()
+        val gap = with(composeRule.density) { RisoThemeDefaults.spacing.medium.roundToPx() }
+        val keyboardTop = showKeyboard(height = dp(96) + gap)
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(bottom, keyboardTop)
+        val paneDerivedHeight = field.fetchSemanticsNode().size.height
+
+        composeRule.runOnIdle { margin = 20.dp }
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(bottom, keyboardTop)
+        assertEquals(paneDerivedHeight - dp(4), field.fetchSemanticsNode().size.height)
+
+        composeRule.runOnIdle { fixed = true }
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertEquals(dp(608), field.fetchSemanticsNode().size.height)
+        bottom.assertIsNotDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun replacingTheFocusedEditorDropsItsPaneHeightCheck() {
+        var replace by mutableStateOf(false)
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    scrollPanes = false,
+                    primaryPane = {
+                        BoxWithConstraints {
+                            LazyColumn {
+                                item {
+                                    key(replace) {
+                                        val height = if (replace) 608.dp else maxHeight - 16.dp
+                                        RisoTextField(
+                                            state = rememberTextFieldState(),
+                                            modifier = Modifier.height(height).testTag("field"),
+                                            lineLimits = TextFieldLineLimits.MultiLine(),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    bottomBar = { Box(Modifier.fillMaxWidth().height(96.dp).testTag("bottom")) },
+                )
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        val bottom = composeRule.onNodeWithTag("bottom")
+        field.performClick().assertIsFocused()
+        val gap = with(composeRule.density) { RisoThemeDefaults.spacing.medium.roundToPx() }
+        val keyboardTop = showKeyboard(height = dp(96) + gap)
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(bottom, keyboardTop)
+
+        composeRule.runOnIdle { replace = true }
+        field.performClick().assertIsFocused()
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertEquals(dp(608), field.fetchSemanticsNode().size.height)
+        bottom.assertIsNotDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aRoundedPaneHeightKeepsTheBarAcrossAnUnchangedEditorHeight() {
+        assertRoundedFieldKeepsBar(intermediateInset = 201)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aRoundedPaneHeightKeepsTheBarWithoutTheIntermediateInset() {
+        assertRoundedFieldKeepsBar(intermediateInset = null)
+    }
+
+    private fun assertRoundedFieldKeepsBar(intermediateInset: Int?) {
+        setLazyField { Modifier.height((((maxHeight - 16.dp) / 32.dp).toInt() * 32).dp) }
+        val field = composeRule.onNodeWithTag("field")
+        val bottom = composeRule.onNodeWithTag("bottom")
+        field.performClick().assertIsFocused()
+        val firstKeyboardTop = showKeyboard(height = dp(200))
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(bottom, firstKeyboardTop)
+        val roundedHeight = field.fetchSemanticsNode().size.height
+        if (intermediateInset != null) {
+            val intermediateKeyboardTop = showKeyboard(height = dp(intermediateInset))
+            settleEditorReservation()
+            assertFullyVisibleAboveKeyboard(bottom, intermediateKeyboardTop)
+            assertEquals(roundedHeight, field.fetchSemanticsNode().size.height)
+        }
+
+        val keyboardTop = showKeyboard(height = dp(326))
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(bottom, keyboardTop)
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+    }
+
+    // A size callback can reach the editor on the next frame, and the body checks two layouts before settling.
+    private fun settleEditorReservation() {
+        repeat(8) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+    }
+
+    private fun setFieldSizedFromItsPane(margin: Dp) {
+        setLazyField { Modifier.height(maxHeight - margin) }
+    }
+
+    private fun setLazyField(
+        lineLimits: TextFieldLineLimits = TextFieldLineLimits.MultiLine(),
+        fieldModifier: BoxWithConstraintsScope.() -> Modifier,
+    ) {
+        composeRule.setContent { LazyEditorScaffold(lineLimits = lineLimits, fieldModifier = fieldModifier) }
+    }
+
+    @Composable
+    private fun LazyEditorScaffold(
+        modifier: Modifier = Modifier,
+        lineLimits: TextFieldLineLimits = TextFieldLineLimits.MultiLine(),
+        fieldModifier: BoxWithConstraintsScope.() -> Modifier,
+    ) {
+        RisoTheme {
+            RisoScaffold(
+                scrollPanes = false,
+                primaryPane = {
+                    BoxWithConstraints(modifier = modifier) {
+                        LazyColumn {
+                            item {
+                                RisoTextField(
+                                    state = rememberTextFieldState(),
+                                    modifier = fieldModifier().testTag("field"),
+                                    lineLimits = lineLimits,
+                                )
+                            }
+                        }
+                    }
+                },
+                bottomBar = { Box(Modifier.fillMaxWidth().height(96.dp).testTag("bottom")) },
+            )
         }
     }
 
