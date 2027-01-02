@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.takeOrElse
 
@@ -140,11 +139,11 @@ internal const val EQUAL_PANES: Float = 0.5f
  * shortens the panes. Inset padding applied by a parent is counted once and can still reduce the space used to choose
  * the arrangement.
  *
- * When there is little room above the keyboard, the scaffold reduces vertical spacing and gives whatever has the
- * focus its room first. A pane with the focus keeps enough height to edit in, and may omit its page buttons unless
- * they are what has the focus. A bar or the docked action with the focus always stays. The scaffold then places the
- * top bar, the docked action and the bottom bar, in that order, while each fits, and temporarily hides the ones that
- * don't. It restores them when the keyboard closes.
+ * When there is little room above the keyboard, the scaffold gives the focused pane, bar or docked action priority
+ * within the available height. A pane tries to fit its full focused Riso field and may omit its page buttons to make
+ * room. Page buttons with focus get priority too. The scaffold places the other docked slots in top bar, action and
+ * bottom bar order while each fits. A pane without focus can use some of the remaining height before the scaffold
+ * adds vertical padding and gaps. The scaffold restores hidden controls when the keyboard closes.
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the scaffold.
@@ -270,7 +269,7 @@ private fun rememberScaffoldEditing(touchTarget: Dp): ScaffoldEditing {
     val density = LocalDensity.current
     val hasKeyboard by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
     val focus = remember { ScaffoldFocus() }
-    return ScaffoldEditing(editorHeight = if (hasKeyboard) touchTarget * 2 else 0.dp, focus = focus)
+    return ScaffoldEditing(hasKeyboard = hasKeyboard, touchTarget = touchTarget, focus = focus)
 }
 
 // Use the normal vertical padding to arrange panes even when the visible body trims it.

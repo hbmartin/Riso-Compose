@@ -2,16 +2,23 @@
 
 package me.haroldmartin.riso
 
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusEventModifierNode
-import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.FocusProperties
+import androidx.compose.ui.focus.FocusPropertiesModifierNode
+import androidx.compose.ui.focus.FocusTargetModifierNode
+import androidx.compose.ui.focus.Focusability
+import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 // A part of a scaffold that the focus can be in: what a pane shows, a pane's page buttons, or a slot docked above or
 // below the panes. The page buttons are apart from what their pane shows because nothing is edited in them.
@@ -32,6 +39,18 @@ internal class ScaffoldFocus {
     var area: ScaffoldArea? by mutableStateOf(null)
         private set
 
+    private var editor: ScaffoldEditor? by mutableStateOf(null)
+
+    fun editorHeight(inArea: ScaffoldArea): Int = editor?.takeIf { it.area == inArea }?.height ?: 0
+
+    fun editorFocusChanged(field: ScaffoldEditor, isFocused: Boolean) {
+        if (isFocused) {
+            editor = field
+        } else if (editor === field) {
+            editor = null
+        }
+    }
+
     fun enter(entered: ScaffoldArea) {
         area = entered
     }
@@ -42,9 +61,22 @@ internal class ScaffoldFocus {
     }
 }
 
-// What a scaffold keeps room for above the soft keyboard: the height to edit in, for the part that has the focus. The
-// height is zero while the keyboard is closed, and then nothing is kept room for.
-internal data class ScaffoldEditing(val editorHeight: Dp, val focus: ScaffoldFocus)
+// The measured height of a Riso field, including its label and supporting text.
+@Stable
+internal class ScaffoldEditor(val area: ScaffoldArea) {
+    private val measuredHeight = mutableIntStateOf(0)
+    val height: Int get() = measuredHeight.intValue
+
+    fun updateHeight(height: Int) {
+        measuredHeight.intValue = height
+    }
+}
+
+internal data class ScaffoldPaneEditing(val focus: ScaffoldFocus, val area: ScaffoldArea, val viewport: IntState?)
+
+internal data class ScaffoldEditing(val hasKeyboard: Boolean, val touchTarget: Dp, val focus: ScaffoldFocus) {
+    val editorHeight: Dp get() = touchTarget * 2
+}
 
 // Reports to [focus] whether the focus is inside this part of the scaffold.
 internal fun Modifier.scaffoldFocus(focus: ScaffoldFocus, area: ScaffoldArea): Modifier =
@@ -64,30 +96,43 @@ private data class ScaffoldFocusElement(val focus: ScaffoldFocus, val area: Scaf
     }
 }
 
-// A part can leave the composition with the focus still inside it, so the node reports the loss on its way out
-// without waiting for a focus event.
+// The slot itself is not a focus stop. Its focus target lets us read where focus settled after a callback redirects
+// a transfer, since Compose can stop dispatching the outgoing events from the original transfer.
 private class ScaffoldFocusNode(initial: ScaffoldFocusElement) :
-    Modifier.Node(),
-    FocusEventModifierNode {
+    DelegatingNode(),
+    FocusPropertiesModifierNode {
     @Suppress("AvoidVarsExceptWithDelegate")
     private var element = initial
 
-    @Suppress("AvoidVarsExceptWithDelegate")
-    private var hasFocus = false
+    private val target = delegate(
+        FocusTargetModifierNode(focusability = Focusability.Never) { _, current ->
+            reportFocus(current.hasFocus)
+        },
+    )
 
-    fun update(new: ScaffoldFocusElement) {
-        if (hasFocus) element.focus.leave(element.area)
-        element = new
-        if (hasFocus) new.focus.enter(new.area)
+    override fun applyFocusProperties(focusProperties: FocusProperties) {
+        focusProperties.onEnter = { reconcileAfterTransfer() }
+        focusProperties.onExit = { reconcileAfterTransfer() }
     }
 
-    override fun onFocusEvent(focusState: FocusState) {
-        hasFocus = focusState.hasFocus
+    fun update(new: ScaffoldFocusElement) {
+        element.focus.leave(element.area)
+        element = new
+        reportFocus(target.focusState.hasFocus)
+    }
+
+    private fun reconcileAfterTransfer() {
+        coroutineScope.launch {
+            yield()
+            if (isAttached) reportFocus(target.focusState.hasFocus)
+        }
+    }
+
+    private fun reportFocus(hasFocus: Boolean) {
         if (hasFocus) element.focus.enter(element.area) else element.focus.leave(element.area)
     }
 
     override fun onDetach() {
-        hasFocus = false
         element.focus.leave(element.area)
     }
 }

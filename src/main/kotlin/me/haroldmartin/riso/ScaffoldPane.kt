@@ -6,18 +6,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.IntState
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Suppress("CompositionLocalAllowlist")
-internal val LocalScaffoldPaneViewport = staticCompositionLocalOf<IntState?> { null }
+internal val LocalScaffoldPaneEditing = staticCompositionLocalOf<ScaffoldPaneEditing?> { null }
 
 @Composable
 @Suppress("LongParameterList")
@@ -34,9 +34,12 @@ internal fun ScaffoldPane(
     val isPrimary = pane == RisoPane.Primary
     val area = if (isPrimary) ScaffoldArea.PrimaryPane else ScaffoldArea.SecondaryPane
     val inPane = Modifier.scaffoldFocus(focus = editing.focus, area = area)
-    if (scroll) {
+    val viewport = if (scroll) remember { mutableIntStateOf(0) } else null
+    val paneEditing = remember(editing.focus, area, viewport) {
+        ScaffoldPaneEditing(focus = editing.focus, area = area, viewport = viewport)
+    }
+    if (viewport != null) {
         val buttonsArea = if (isPrimary) ScaffoldArea.PrimaryPageButtons else ScaffoldArea.SecondaryPageButtons
-        val viewport = remember { mutableIntStateOf(0) }
         val observed = rememberObservedScroll(
             scroll = rememberScrollState(),
             paging = paging,
@@ -52,7 +55,7 @@ internal fun ScaffoldPane(
             buttonsModifier = Modifier.scaffoldFocus(focus = editing.focus, area = buttonsArea),
             minimumContentHeight = editing.heightAbovePageButtons(pane = area, buttons = buttonsArea),
         ) {
-            CompositionLocalProvider(LocalScaffoldPaneViewport provides viewport) {
+            CompositionLocalProvider(LocalScaffoldPaneEditing provides paneEditing) {
                 PaneColumn(
                     modifier = inPane
                         .fillMaxSize()
@@ -63,7 +66,9 @@ internal fun ScaffoldPane(
             }
         }
     } else {
-        PaneColumn(modifier = inPane.fillMaxSize(), content = content)
+        CompositionLocalProvider(LocalScaffoldPaneEditing provides paneEditing) {
+            PaneColumn(modifier = inPane.fillMaxSize(), content = content)
+        }
     }
 }
 
@@ -75,11 +80,11 @@ internal fun ScaffoldPane(
 @Composable
 @ReadOnlyComposable
 private fun ScaffoldEditing.heightAbovePageButtons(pane: ScaffoldArea, buttons: ScaffoldArea): Dp {
-    val touchTarget = RisoTheme.layout.minimumTouchTarget
-    val focused = if (editorHeight > touchTarget) focus.area else null
+    val focused = if (hasKeyboard) focus.area else null
+    val density = LocalDensity.current
     return when {
         focused == buttons -> 0.dp
-        focused == pane -> editorHeight
+        focused == pane -> maxOf(a = editorHeight, b = with(density) { focus.editorHeight(pane).toDp() })
         else -> touchTarget
     }
 }
