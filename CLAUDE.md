@@ -74,7 +74,11 @@ showcase app. Use the terms in `GLOSSARY.md`.
   or a fixed height within unbounded space. A caller modifier such as `fillParentMaxHeight` can read layout state
   to size a field from the pane. Reserving that height would keep whatever the pane last gave the field. A later
   modifier that lifts every vertical limit gives the height back to the field. A caller modifier can measure the
-  field more than once, so judge each measurement from what that modifier read and was given. A field in
+  field more than once, so judge each measurement from what that modifier read and was given. A height
+  worked out in composition, as from `BoxWithConstraints`, arrives as a fixed height, so judge a fixed height by
+  what it does: it is the pane's when it changes as the pane's height does, or equals it before that has changed.
+  Composition can be a frame behind the pane's height, so a height that stayed the same counts as the field's only
+  once composition has had the new one. The pane sets its height before it measures its fields. A field in
   another window reports only to a pane in that window. Use the same rounded split to place stacked panes and to
   calculate their reservations. When focus is outside the panes, docked slots still have first claim. Give the panes
   up to a touch target of what remains before using that space for padding and gaps. Stacked panes take enough for

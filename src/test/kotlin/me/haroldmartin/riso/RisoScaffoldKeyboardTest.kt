@@ -4,6 +4,7 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +46,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -1191,6 +1193,72 @@ class RisoScaffoldKeyboardTest {
         field.assertIsFocused()
         assertFullyVisibleAboveKeyboard(field, keyboardTop)
         assertFullyVisibleAboveKeyboard(composeRule.onNodeWithTag("bottom"), keyboardTop)
+    }
+
+    // BoxWithConstraints gives the pane's height to composition, and the field gets it as a fixed height like any
+    // other. A pane that kept room for it would keep whatever it last gave the field, which here still fits above
+    // the keyboard and leaves the bar no room.
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aFieldGivenItsPanesHeightInCompositionLeavesRoomForItsBar() {
+        setFieldSizedFromItsPane(margin = 0.dp)
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val fieldHeight = field.fetchSemanticsNode().size.height
+        assertTrue(fieldHeight > dp(400))
+        val keyboard = content.height - fieldHeight - dp(40)
+        assertTrue(keyboard > 0)
+        val keyboardTop = showKeyboard(height = keyboard)
+        assertFullyVisibleAboveKeyboard(composeRule.onNodeWithTag("bottom"), keyboardTop)
+    }
+
+    // A margin makes the field shorter than its pane, so its height is never the pane's own. It is still the pane's
+    // to give: it changes when the pane's height does.
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aFieldSizedFromItsPaneLeavesRoomForItsBarWhenTheKeyboardGrows() {
+        setFieldSizedFromItsPane(margin = 16.dp)
+        val field = composeRule.onNodeWithTag("field")
+        val bottom = composeRule.onNodeWithTag("bottom")
+        field.performClick().assertIsFocused()
+
+        // The field is too tall for the room above this keyboard, and the pane's new height gives it a new one.
+        val keyboard = dp(200)
+        assertTrue(field.fetchSemanticsNode().size.height > content.height - keyboard)
+        assertFullyVisibleAboveKeyboard(bottom, showKeyboard(height = keyboard))
+
+        // The height the field has now fits above this one, and keeping it would take the bar's room.
+        val fieldHeight = field.fetchSemanticsNode().size.height
+        val taller = keyboard + dp(110)
+        assertTrue(fieldHeight <= content.height - taller)
+        assertTrue(fieldHeight + dp(96) > content.height - taller)
+        assertFullyVisibleAboveKeyboard(bottom, showKeyboard(height = taller))
+    }
+
+    // A field in a lazy list in a pane that scrolls itself, as tall as the pane less a margin. The height reaches the
+    // field through composition, and not by a modifier that reads it while measuring.
+    private fun setFieldSizedFromItsPane(margin: Dp) {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    scrollPanes = false,
+                    primaryPane = {
+                        BoxWithConstraints {
+                            LazyColumn {
+                                item {
+                                    RisoTextField(
+                                        state = rememberTextFieldState(),
+                                        modifier = Modifier.height(maxHeight - margin).testTag("field"),
+                                        lineLimits = TextFieldLineLimits.MultiLine(),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    bottomBar = { Box(Modifier.fillMaxWidth().height(96.dp).testTag("bottom")) },
+                )
+            }
+        }
     }
 
     private fun dp(value: Int): Int = with(composeRule.density) { value.dp.roundToPx() }
