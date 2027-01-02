@@ -118,10 +118,12 @@ internal data class ScaffoldEditorClaim(val field: ScaffoldEditor, val height: I
 
 // A layout modifier such as fillParentMaxHeight can read the viewport and use it to set a vertical constraint.
 // Attribute reads to the modifier that changed the vertical constraints. A width-only modifier can read the
-// viewport before a separate height modifier sets a fixed height.
+// viewport before a separate height modifier sets a fixed height. A modifier that lifts every vertical limit leaves
+// the height to the field again, whatever had set the limit.
 @Suppress("AvoidVarsExceptWithDelegate")
 internal class ScaffoldCallerConstraints {
-    private var isMeasuringCaller = false
+    private var isMeasuring = false
+    private var isMeasuringField = false
     private var previousConstraints = Constraints()
     private var hasReadLayoutState = false
     private var hasStateDependentHeight = false
@@ -131,30 +133,56 @@ internal class ScaffoldCallerConstraints {
         previousConstraints = constraints
         hasReadLayoutState = false
         hasStateDependentHeight = false
-        isMeasuringCaller = true
+        isMeasuring = true
         return try {
-            Snapshot.observe(readObserver = { if (isMeasuringCaller) hasReadLayoutState = true }) {
+            // What the field reads while it measures is the field's own business.
+            Snapshot.observe(readObserver = { if (!isMeasuringField) hasReadLayoutState = true }) {
                 measurable.measure(constraints)
             }
         } finally {
-            isMeasuringCaller = false
+            isMeasuring = false
         }
     }
 
-    fun recordBoundary(constraints: Constraints) {
-        if (!isMeasuringCaller) return
-        val hasHeightChanged = constraints.minHeight != previousConstraints.minHeight ||
-            constraints.maxHeight != previousConstraints.maxHeight
-        if (hasHeightChanged && hasReadLayoutState) hasStateDependentHeight = true
+    // Measures what comes after one of the caller's modifiers.
+    fun measureBoundary(measurable: Measurable, constraints: Constraints): Placeable =
+        measureInside(measurable = measurable, constraints = constraints, field = null)
+
+    // Measures the field, and tells it its height where that height is the field's own.
+    fun measureField(measurable: Measurable, constraints: Constraints, field: ScaffoldEditor): Placeable =
+        measureInside(measurable = measurable, constraints = constraints, field = field)
+
+    // Compose lets a modifier measure what is inside it more than once. Each of those measurements starts from what
+    // that modifier had read and been given, so put that back when this one is done.
+    private fun measureInside(measurable: Measurable, constraints: Constraints, field: ScaffoldEditor?): Placeable {
+        if (!isMeasuring) {
+            val placeable = measurable.measure(constraints)
+            field?.updateHeight(height = 0)
+            return placeable
+        }
+        val outerConstraints = previousConstraints
+        val hasOuterRead = hasReadLayoutState
+        val hasOuterDependency = hasStateDependentHeight
+        val hasHeightChanged = constraints.minHeight != outerConstraints.minHeight ||
+            constraints.maxHeight != outerConstraints.maxHeight
+        hasStateDependentHeight = when {
+            !hasHeightChanged -> hasOuterDependency
+            constraints.minHeight == 0 && !constraints.hasBoundedHeight -> false
+            else -> hasOuterDependency || hasOuterRead
+        }
         previousConstraints = constraints
         hasReadLayoutState = false
-    }
-
-    fun acceptsHeight(constraints: Constraints): Boolean {
-        if (!isMeasuringCaller) return false
-        recordBoundary(constraints)
-        isMeasuringCaller = false
-        return !hasStateDependentHeight
+        isMeasuringField = field != null
+        return try {
+            val placeable = measurable.measure(constraints)
+            field?.updateHeight(height = if (hasStateDependentHeight) 0 else placeable.height)
+            placeable
+        } finally {
+            isMeasuringField = false
+            previousConstraints = outerConstraints
+            hasReadLayoutState = hasOuterRead
+            hasStateDependentHeight = hasOuterDependency
+        }
     }
 }
 
@@ -194,8 +222,7 @@ private class ScaffoldCallerNode(initial: ScaffoldCallerElement) :
         val placeable = if (element.isOuter) {
             element.caller.measure(measurable, constraints)
         } else {
-            element.caller.recordBoundary(constraints)
-            measurable.measure(constraints)
+            element.caller.measureBoundary(measurable, constraints)
         }
         return layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
     }
@@ -339,9 +366,14 @@ private class ScaffoldEditorHeightNode(initial: ScaffoldEditorHeightElement) :
     }
 
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
-        val isOwnHeight = element.caller?.acceptsHeight(constraints) ?: true
-        val placeable = measurable.measure(constraints)
-        element.field.updateHeight(height = if (isOwnHeight) placeable.height else 0)
+        val caller = element.caller
+        val placeable = if (caller == null) {
+            val measured = measurable.measure(constraints)
+            element.field.updateHeight(height = measured.height)
+            measured
+        } else {
+            caller.measureField(measurable = measurable, constraints = constraints, field = element.field)
+        }
         return layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
     }
 

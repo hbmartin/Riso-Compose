@@ -72,7 +72,9 @@ showcase app. Use the terms in `GLOSSARY.md`.
   height. It reserves the full height of a taller focused Riso field when that fits. Bars and page buttons keep their
   places when they fit in the space left for them. A field in a self-scrolling pane can report an unbounded height
   or a fixed height within unbounded space. A caller modifier such as `fillParentMaxHeight` can read layout state
-  to size a field from the pane. Reserving that height would keep whatever the pane last gave the field. A field in
+  to size a field from the pane. Reserving that height would keep whatever the pane last gave the field. A later
+  modifier that lifts every vertical limit gives the height back to the field. A caller modifier can measure the
+  field more than once, so judge each measurement from what that modifier read and was given. A field in
   another window reports only to a pane in that window. Use the same rounded split to place stacked panes and to
   calculate their reservations. When focus is outside the panes, docked slots still have first claim. Give the panes
   up to a touch target of what remains before using that space for padding and gaps. Stacked panes take enough for
