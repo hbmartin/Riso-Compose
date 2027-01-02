@@ -55,7 +55,7 @@ internal class ScaffoldEditorCheck {
             is Check.Finished -> current.takeIf { it.stillApplies(measurement) }
 
             null -> null
-        } ?: if (measurement.bindingLimit != null && smallerPane < fullPane) {
+        } ?: if (measurement.hasHeightToCheck && smallerPane < fullPane) {
             Check.KeepField(
                 Request(
                     layout = layout,
@@ -98,7 +98,7 @@ internal class ScaffoldEditorCheck {
 
         class KeepField(request: Request) : Pending(request, hasBars = false) {
             override fun finish(measurement: ScaffoldEditorMeasurement): Check =
-                if (measurement.paneSize?.height == request.fullPane && measurement.bindingLimit != null) {
+                if (measurement.paneSize?.height == request.fullPane && measurement.hasHeightToCheck) {
                     TryWithBars(request, original = measurement)
                 } else {
                     Finished(request, accepted = measurement, hasBars = false)
@@ -110,7 +110,7 @@ internal class ScaffoldEditorCheck {
             override fun finish(measurement: ScaffoldEditorMeasurement): Check {
                 val size = measurement.paneSize
                 val isSmaller = size?.height == request.smallerPane && size.width == original.paneSize?.width &&
-                    measurement.bindingLimit != null && measurement.height < original.height
+                    measurement.hasHeightToCheck && measurement.height < original.height
                 return Finished(request, accepted = if (isSmaller) measurement else original, hasBars = isSmaller)
             }
         }

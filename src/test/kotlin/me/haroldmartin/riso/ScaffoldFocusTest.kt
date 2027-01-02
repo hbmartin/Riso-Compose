@@ -16,11 +16,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -383,6 +385,70 @@ class ScaffoldFocusTest {
         }
     }
 
+    @Test
+    fun aFixedFinalHeightKeepsItsClaimAfterAProbeWhenThePaneMatchesIt() {
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        var paneHeight by mutableStateOf(400.dp)
+        setFieldIn(field = field, paneHeight = { paneHeight }) {
+            measureAfterProbe(probeHeight = 100.dp, finalHeight = 220.dp)
+        }
+        composeRule.runOnIdle { assertEquals(px(220), field.height) }
+
+        composeRule.runOnIdle { paneHeight = 220.dp }
+
+        composeRule.runOnIdle {
+            assertEquals(px(220), field.height)
+            assertEquals(px(220), field.measurement.bindingLimit)
+        }
+    }
+
+    @Test
+    fun aDifferentHeightProbeDoesNotPublishAnIntermediateSample() {
+        assertOnlyFinalMeasurementIsPublished(probeHeight = 50.dp)
+    }
+
+    @Test
+    fun aSameHeightProbeDoesNotPublishDifferentConstraintMetadata() {
+        assertOnlyFinalMeasurementIsPublished(probeHeight = null)
+    }
+
+    private fun assertOnlyFinalMeasurementIsPublished(probeHeight: Dp?) {
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        var paneHeight by mutableStateOf(400.dp)
+        var betweenMeasurements: ScaffoldEditorMeasurement? = null
+        setFieldIn(field = field, paneHeight = { paneHeight }, contentModifier = Modifier.height(220.dp)) {
+            measureAfterProbe(probeHeight = probeHeight, finalHeight = 220.dp) {
+                betweenMeasurements = Snapshot.withoutReadObservation { field.measurement }
+            }
+        }
+
+        val first = composeRule.runOnIdle {
+            assertEquals(ScaffoldEditorMeasurement(height = 0), betweenMeasurements)
+            assertEquals(px(220), field.height)
+            assertEquals(px(220), field.measurement.bindingLimit)
+            field.measurement
+        }
+
+        composeRule.runOnIdle { paneHeight = 360.dp }
+
+        composeRule.runOnIdle {
+            assertEquals(first, betweenMeasurements)
+            assertEquals(px(220), field.height)
+            assertEquals(px(220), field.measurement.bindingLimit)
+            assertEquals(px(360), field.measurement.paneSize?.height)
+        }
+    }
+
+    private fun Modifier.measureAfterProbe(probeHeight: Dp?, finalHeight: Dp, afterProbe: () -> Unit = {}): Modifier =
+        layout { measurable, constraints ->
+            val probe = probeHeight?.roundToPx()?.let { constraints.copy(minHeight = it, maxHeight = it) }
+            measurable.measure(probe ?: constraints)
+            afterProbe()
+            val height = finalHeight.roundToPx()
+            val result = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+            layout(result.width, result.height) { result.place(0, 0) }
+        }
+
     // A field in a pane the scaffold doesn't scroll, in something of the caller's that does. Its item has no limit,
     // and the caller gives the field one. The pane's height reaches composition as BoxWithConstraints hands it on,
     // in the pass that measures the pane, or late, from a size callback.
@@ -390,6 +456,7 @@ class ScaffoldFocusTest {
         field: ScaffoldEditor,
         paneHeight: () -> Dp,
         isLate: Boolean = false,
+        contentModifier: Modifier = Modifier,
         limit: Modifier.(pane: Dp) -> Modifier,
     ) {
         composeRule.setContent {
@@ -407,7 +474,8 @@ class ScaffoldFocusTest {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         Box(
                             modifier = fromPane.scaffoldCallerConstraints(caller)
-                                .scaffoldEditorHeight(field = field, caller = caller),
+                                .scaffoldEditorHeight(field = field, caller = caller)
+                                .then(contentModifier),
                         )
                     }
                 }

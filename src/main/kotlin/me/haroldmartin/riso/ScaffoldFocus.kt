@@ -116,88 +116,116 @@ internal class ScaffoldFocus {
 
 internal data class ScaffoldEditorClaim(val field: ScaffoldEditor, val height: Int, val generation: Int)
 
-// A layout modifier such as fillParentMaxHeight can read the viewport and use it to set a vertical constraint.
-// Attribute reads to the modifier that changed the vertical constraints. A width-only modifier can read the
-// viewport before a separate height modifier sets a fixed height. A modifier that lifts every vertical limit leaves
-// the height to the field again, whatever had set the limit.
+// Each caller modifier has its own constraints and state reads. A later modifier can take height from width or
+// width from height. A read before an exploratory measurement may also be reused when measuring the final field.
 @Suppress("AvoidVarsExceptWithDelegate")
 internal class ScaffoldCallerConstraints(private val pane: ScaffoldPaneSize) {
-    private var isMeasuring = false
-    private var isMeasuringField = false
-    private var previousConstraints = Constraints()
-    private var hasReadLayoutState = false
-    private var hasStateDependentHeight = false
+    private var caller: CallerMeasure? = null
+    private var finalField: FieldMeasure? = null
 
     fun measure(measurable: Measurable, constraints: Constraints): Placeable {
-        if (constraints.hasBoundedHeight) return measurable.measure(constraints)
-        previousConstraints = constraints
-        hasReadLayoutState = false
-        hasStateDependentHeight = false
-        isMeasuring = true
+        val hasCallerHeight = !constraints.hasBoundedHeight
+        caller = CallerMeasure(constraints)
         return try {
-            // What is read while the field is judged and measured is no modifier's of the caller.
-            Snapshot.observe(readObserver = { if (!isMeasuringField) hasReadLayoutState = true }) {
+            val placeable = if (hasCallerHeight) {
+                Snapshot.observe(readObserver = { caller?.read = StateRead.Fresh }) {
+                    measurable.measure(constraints)
+                }
+            } else {
                 measurable.measure(constraints)
             }
+            // Only the last field measurement supplies the caller's placeable. Earlier measurements can use
+            // different constraints and should neither publish a claim nor affect the preceding sample.
+            finalField?.let { reportHeight(measured = it, hasCallerHeight = hasCallerHeight) }
+            placeable
         } finally {
-            isMeasuring = false
+            caller = null
+            finalField = null
         }
     }
 
-    // Measures what comes after one of the caller's modifiers.
     fun measureBoundary(measurable: Measurable, constraints: Constraints): Placeable =
         measureInside(measurable = measurable, constraints = constraints, field = null)
 
-    // Measures the field, and tells it its height where that height is the field's own.
     fun measureField(measurable: Measurable, constraints: Constraints, field: ScaffoldEditor): Placeable =
         measureInside(measurable = measurable, constraints = constraints, field = field)
 
-    // Compose lets a modifier measure what is inside it more than once. Each of those measurements starts from what
-    // that modifier had read and been given, so put that back when this one is done.
     private fun measureInside(measurable: Measurable, constraints: Constraints, field: ScaffoldEditor?): Placeable {
-        if (!isMeasuring) {
+        val outer = caller
+        if (outer == null) {
             val placeable = measurable.measure(constraints)
             field?.updateHeight(height = 0)
             return placeable
         }
-        val outerConstraints = previousConstraints
-        val hasOuterRead = hasReadLayoutState
-        val hasOuterDependency = hasStateDependentHeight
-        val hasHeightChanged = constraints.minHeight != outerConstraints.minHeight ||
-            constraints.maxHeight != outerConstraints.maxHeight
-        hasStateDependentHeight = when {
-            !hasHeightChanged -> hasOuterDependency
-            constraints.minHeight == 0 && !constraints.hasBoundedHeight -> false
-            else -> hasOuterDependency || hasOuterRead
-        }
-        previousConstraints = constraints
-        hasReadLayoutState = false
-        isMeasuringField = field != null
+        val inner = outer.child(constraints)
+        // Reads inside the decorated field belong to the field itself.
+        caller = inner.takeIf { field == null }
         return try {
             val placeable = measurable.measure(constraints)
-            if (field != null) reportHeight(field = field, constraints = constraints, height = placeable.height)
+            if (field != null) finalField = FieldMeasure(field, placeable.height, inner)
             placeable
         } finally {
-            isMeasuringField = false
-            previousConstraints = outerConstraints
-            hasReadLayoutState = hasOuterRead
-            hasStateDependentHeight = hasOuterDependency
+            caller = outer
         }
     }
 
-    private fun reportHeight(field: ScaffoldEditor, constraints: Constraints, height: Int) {
-        if (hasStateDependentHeight) {
+    private fun reportHeight(measured: FieldMeasure, hasCallerHeight: Boolean) {
+        val (field, height, input) = measured
+        if (!hasCallerHeight || input.heightSource == HeightSource.LayoutState) {
             field.updateHeight(height = 0)
             return
         }
+        val constraints = input.constraints
         val limit = when (height) {
             constraints.minHeight -> constraints.minHeight.takeIf { it > 0 }
             constraints.maxHeight -> constraints.maxHeight.takeIf { constraints.hasBoundedHeight }
             else -> null
         }
-        val measured = ScaffoldEditorMeasurement(height = height, paneSize = pane.measured, bindingLimit = limit)
-        field.updateMeasurement(measured)
+        val hasWidthBasedHeight = input.hasDependentWidth && !constraints.hasFixedHeight
+        val hasPossibleDependency = input.heightSource == HeightSource.Possible || hasWidthBasedHeight
+        field.updateMeasurement(
+            ScaffoldEditorMeasurement(
+                height = height,
+                paneSize = pane.measured,
+                bindingLimit = limit,
+                hasPossibleDependency = hasPossibleDependency,
+            ),
+        )
     }
+
+    private class CallerMeasure(
+        val constraints: Constraints,
+        val heightSource: HeightSource = HeightSource.Own,
+        val hasDependentWidth: Boolean = false,
+    ) {
+        var read = StateRead.None
+
+        fun child(next: Constraints): CallerMeasure {
+            val hasChangedWidth = next.minWidth != constraints.minWidth || next.maxWidth != constraints.maxWidth
+            val hasWidthInput = hasChangedWidth && (read != StateRead.None || heightSource != HeightSource.Own)
+            val hasWidth = (next.minWidth > 0 || next.hasBoundedWidth) && (hasDependentWidth || hasWidthInput)
+            val source = childHeightSource(next)
+            if (read == StateRead.Fresh) read = StateRead.PossiblyReused
+            return CallerMeasure(constraints = next, heightSource = source, hasDependentWidth = hasWidth)
+        }
+
+        private fun childHeightSource(next: Constraints): HeightSource {
+            val hasChangedHeight = next.minHeight != constraints.minHeight || next.maxHeight != constraints.maxHeight
+            return when {
+                !hasChangedHeight -> heightSource
+                next.minHeight == 0 && !next.hasBoundedHeight -> HeightSource.Own
+                read == StateRead.Fresh || heightSource == HeightSource.LayoutState -> HeightSource.LayoutState
+                read == StateRead.PossiblyReused || hasDependentWidth -> HeightSource.Possible
+                else -> heightSource
+            }
+        }
+    }
+
+    private data class FieldMeasure(val field: ScaffoldEditor, val height: Int, val input: CallerMeasure)
+
+    private enum class HeightSource { Own, Possible, LayoutState }
+
+    private enum class StateRead { None, Fresh, PossiblyReused }
 }
 
 internal fun Modifier.scaffoldCallerConstraints(caller: ScaffoldCallerConstraints): Modifier {
@@ -285,10 +313,13 @@ internal data class ScaffoldEditorMeasurement(
     val height: Int,
     val paneSize: IntSize? = null,
     val bindingLimit: Int? = null,
-)
+    val hasPossibleDependency: Boolean = false,
+) {
+    val hasHeightToCheck: Boolean get() = bindingLimit != null || hasPossibleDependency
+}
 
 // Includes the whole decorated field. A height known to come from the pane at measure time reports zero.
-// The body can check a numeric caller limit when keeping the editor's height would displace a bar.
+// The body can check an uncertain height when keeping the editor's height would displace a bar.
 @Stable
 internal class ScaffoldEditor(val area: ScaffoldArea) {
     // Keep the height observable on its own. A lazy item's new height can arrive after the body has measured.
