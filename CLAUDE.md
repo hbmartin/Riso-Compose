@@ -72,16 +72,16 @@ showcase app. Use the terms in `GLOSSARY.md`.
   height. It reserves the full height of a taller focused Riso field when that fits. Bars and page buttons keep their
   places when they fit in the space left for them. A field in a self-scrolling pane can report an unbounded height
   or a fixed height within unbounded space. A caller modifier such as `fillParentMaxHeight` can read layout state
-  to size a field from the pane. A later modifier that lifts every vertical limit gives the height back to the field.
-  A caller modifier can measure the field more than once, so judge each measurement from what that modifier read
-  and was given. A numeric height worked out in composition may need a check when keeping it would displace a bar.
-  Compare the editor in both pane heights at the same width, one per measure pass. Allow time for a size callback
-  to reach composition. A loose limit leaves the field's own height intact, and an inconclusive check keeps the
-  editor's priority. When `scrollPanes = false`, report the pane size before measuring the fields. The
-  scaffold-scrolled path reports its viewport after measurement. A field in another window reports only to a pane
-  in that window. Use the same rounded split to place stacked panes and calculate their reservations. When focus is
-  outside the panes, docked slots still have first claim. Give the panes
-  up to a touch target of what remains before using that space for padding and gaps. Stacked panes take enough for
+  to size a field from the pane. Clearing the height limits gives the field its own height when no retained width
+  constraint can still size it from the pane. A caller modifier can measure the field more than once. Publish only
+  the final measurement of that pass, and allow for an earlier state read to be reused. When a field's reservation
+  would displace a bar, compare the editor in both pane heights at the same pane width, one per measure pass.
+  Allow time for a size callback to reach composition. A loose numeric limit leaves the field's own height intact.
+  An inconclusive check keeps the editor's priority. When `scrollPanes = false`, report the pane size before
+  measuring the fields. The scaffold-scrolled path reports its viewport after measurement. A field in another
+  window reports only to a pane in that window. Use the same rounded split to place stacked panes and calculate
+  their reservations. When focus is outside the panes, docked slots still have first claim. Give the panes up to a
+  touch target of what remains before using that space for padding and gaps. Stacked panes take enough for
   the larger pane to show a touch target when it fits. Equal panes each get a target when both fit. Page buttons have
   their own focus area. Capture the editor's reservation before focus moves directly to those buttons. Keep the
   captured height while they have focus, and release it when the editor is removed. Recheck the slot's actual focus
