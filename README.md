@@ -404,10 +404,13 @@ When the scaffold handles the inset, `Auto` chooses the pane arrangement before 
 height. An ancestor that makes room for the keyboard can still change the constraints that `Auto` sees.
 
 When space above the keyboard is tight, the scaffold gives the focused editor, bar, docked action or page buttons
-first claim on the available height. It tries to fit the full focused Riso field in a pane. An editing pane can
-omit its page buttons to make room. The top bar, docked action and bottom bar then keep their places in that order
-while each fits. A pane without focus can use the space left by those controls before the scaffold adds vertical
-padding and gaps. Dismiss the keyboard to restore controls that were set aside.
+first claim on the available height. It fits the full focused Riso field in a pane when there is room for all of
+it, and an editing pane can omit its page buttons to make that room. A field taller than the room above the
+keyboard gets enough height to edit in, and so does a field that fills a pane with `scrollPanes = false`, which is
+as tall as its pane. The top bar, docked action and bottom bar then keep their places in that order while each
+fits. A pane without focus can use up to one touch target of the space left by those controls before the scaffold
+adds vertical padding and gaps. Stacked panes use it only when it gives the larger one a touch target. Dismiss the
+keyboard to restore controls that were set aside.
 
 Use `RisoActionRow` for a row that opens a dialog or another screen, such as a `RisoPickerDialog`. It shows an ellipsis
 and is announced as a button. A `RisoDisclosureRow` tells accessibility services that it expands in place, so keep it

@@ -30,7 +30,9 @@ private enum class PagedSlot {
 // Paged content with its page buttons. The content keeps room for the buttons below it, so it's measured once and
 // never moves when they appear. Buttons are subcomposed only after content measures and reports overflow, so their
 // enabled state is settled on the first frame without a disabled-to-enabled flash. Content too short to keep a touch
-// target above them, or too narrow to fit both buttons, leaves them out.
+// target above them, or too narrow to fit both buttons, leaves them out. So does content that has something to show
+// whole, in pixels, such as a field that is being edited, when the buttons would take room from it. A layout too
+// short to show all of that anyway keeps its buttons: they are how the rest of it is reached.
 @Composable
 internal fun PagedLayout(
     isOverflowing: () -> Boolean,
@@ -38,6 +40,7 @@ internal fun PagedLayout(
     modifier: Modifier = Modifier,
     onPageButtonsFit: (Boolean) -> Unit = {},
     minimumContentHeight: Dp = RisoTheme.layout.minimumTouchTarget,
+    wholeContentHeight: () -> Int = { 0 },
     content: @Composable () -> Unit,
 ) {
     val gap = RisoTheme.spacing.small
@@ -48,10 +51,11 @@ internal fun PagedLayout(
         val reserved = if (buttons == null) {
             0
         } else {
+            val whole = wholeContentHeight().takeIf { it <= constraints.maxHeight } ?: 0
             buttonReservation(
                 buttonSpace = buttonPx + gapPx,
                 constraints = constraints,
-                minimumContent = minimumContentHeight.roundToPx(),
+                minimumContent = maxOf(a = minimumContentHeight.roundToPx(), b = whole),
                 minimumWidth = buttonPx * 2 + gapPx,
             )
         }

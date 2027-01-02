@@ -67,6 +67,7 @@ internal fun PagedScrollLayout(
     modifier: Modifier = Modifier,
     buttonsModifier: Modifier = Modifier,
     minimumContentHeight: Dp = RisoTheme.layout.minimumTouchTarget,
+    wholeContentHeight: () -> Int = { 0 },
     content: @Composable () -> Unit,
 ) {
     val scroll = observed.scroll
@@ -76,6 +77,7 @@ internal fun PagedScrollLayout(
         isOverflowing = remember(scroll) { { isOverflowing } },
         modifier = modifier,
         minimumContentHeight = minimumContentHeight,
+        wholeContentHeight = wholeContentHeight,
         buttons = if (pageButtons) {
             {
                 PageButtons(

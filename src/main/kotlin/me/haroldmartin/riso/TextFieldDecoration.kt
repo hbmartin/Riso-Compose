@@ -34,9 +34,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
@@ -154,16 +154,21 @@ internal fun DecoratedField(
     }
 }
 
+// Tells the scaffold pane the field is in how tall it is and whether it has the focus, so the pane can keep room for
+// it above the keyboard. A dialog or a popup that a pane opens is composed inside the pane and shown in a window of
+// its own, and a field in it isn't the pane's: it would take the place of the pane's own field, which keeps the focus
+// in its window and so never reports it again when the other window closes.
 @Composable
 private fun Modifier.revealInScaffold(isFocused: Boolean): Modifier {
-    val pane = LocalScaffoldPaneEditing.current ?: return this
+    val view = LocalView.current
+    val pane = LocalScaffoldPaneEditing.current?.takeIf { it.view === view } ?: return this
     val field = remember(pane) { ScaffoldEditor(pane.area) }
     DisposableEffect(pane, field) {
         onDispose { pane.focus.editorFocusChanged(field, isFocused = false) }
     }
     val measured = this
         .onFocusChanged { pane.focus.editorFocusChanged(field, it.isFocused) }
-        .onSizeChanged { field.updateHeight(it.height) }
+        .scaffoldEditorHeight(field = field, isPaneScrolling = pane.viewport != null)
     return pane.viewport?.let { viewport ->
         measured.revealWhenKeyboardResizes(field = field, isFocused = isFocused) { viewport.intValue }
     } ?: measured

@@ -19,6 +19,8 @@ import kotlin.math.ceil
 
 // Choose which slots to place without removing them from the composition, so the keyboard never resets their state.
 // Where the focus is gets read while measuring, so that it moving from one part to another measures the body again.
+// The field that a pane keeps room for is looked up with the keyboard closed too: the answer depends on the one
+// before it.
 @Composable
 @Suppress("LongParameterList")
 internal fun ScaffoldBody(
@@ -56,6 +58,7 @@ internal fun ScaffoldBody(
         val paddingPx = screenPadding.roundToPx()
         val gapPx = gap.roundToPx()
         val slots = listOf(top, action, bottom).map { it.singleOrNull() }
+        val field = focus.editedField()
         val space = if (editing.hasKeyboard) {
             measureEditingSlots(
                 slots = slots,
@@ -64,6 +67,7 @@ internal fun ScaffoldBody(
                 gap = gapPx,
                 edited = editedPart(
                     editing = editing,
+                    field = field,
                     availableHeight = height,
                     stackedPaneFraction = stackedPaneFraction,
                     paneGap = paneGap,
@@ -109,32 +113,53 @@ private fun Placeable.PlacementScope.placeScaffold(space: ScaffoldSpace, panes: 
     bottomSlot.placeable?.place(x = left, y = actionTop + actionSlot.height + bottomSlot.gap)
 }
 
-// Reserve a focused pane before nonfocused docked controls. When focus is outside the panes, those controls get
-// priority, and the remaining pane space gets priority over decorative padding and gaps.
-private data class EditedPart(val slot: Int, val paneHeight: Int, val minimumPaneRemainder: Int = 0)
+// What the body gives room to before anything else while the keyboard is open. A pane with the focus keeps its
+// height before the docked slots that don't have it are placed. With the focus outside the panes those slots come
+// first, and the panes then take their floor of what is left before the padding and the gaps do. A single pane, or
+// panes side by side, take up to the floor. Stacked panes take all of it or none: they share it after their gap, so
+// less than what gives the larger one a touch target would cost the padding to show a strip of each.
+private data class EditedPart(
+    val slot: Int,
+    val paneHeight: Int,
+    val paneFloor: Int = 0,
+    val isFloorWhole: Boolean = false,
+)
+
+private fun EditedPart.floorWithin(available: Int): Int =
+    if (isFloorWhole && paneFloor > available) 0 else minOf(a = paneFloor, b = available)
 
 private fun Density.editedPart(
     editing: ScaffoldEditing,
+    field: ScaffoldEditor?,
     availableHeight: Int,
     stackedPaneFraction: Float?,
     paneGap: Dp,
 ): EditedPart {
     val focused = editing.focus.area
     val slot = DOCKED_AREAS.indexOf(focused)
+    val gap = paneGap.roundToPx().coerceAtLeast(minimumValue = 0)
     val pane = focused?.pane
-        ?: return EditedPart(
-            slot = slot,
-            paneHeight = 0,
-            minimumPaneRemainder = editing.touchTarget.roundToPx().coerceAtLeast(0),
-        )
+    if (pane == null) {
+        val largerShare = stackedPaneFraction?.let { maxOf(a = it.toDouble(), b = 1.0 - it) }
+        val floor = heightForPanes(editing.touchTarget.roundToPx().coerceAtLeast(0), largerShare, gap)
+        return EditedPart(slot = slot, paneHeight = 0, paneFloor = floor.toInt(), isFloorWhole = largerShare != null)
+    }
 
-    // Keep at least the editing target for a pane's focused page buttons too. Only an editor in this area can
-    // require a larger reservation.
-    val editorHeight = maxOf(a = editing.editorHeight.roundToPx(), b = editing.focus.editorHeight(focused))
+    // Keep at least the editing height, which a pane's focused page buttons keep too. A field taller than that keeps
+    // its whole height while the body has that much to give. One that is taller than the body can't be shown whole
+    // whatever is set aside for it, so it gets the editing height like any other, and the bars keep their places.
     val share = stackedPaneFraction?.let { if (pane == RisoPane.Primary) it.toDouble() else 1.0 - it }
-    val bothPanes = if (share == null) editorHeight.toDouble() else ceil(editorHeight / share) + paneGap.roundToPx()
-    return EditedPart(slot = slot, paneHeight = bothPanes.coerceAtMost(availableHeight.toDouble()).toInt())
+    val editorHeight = editing.editorHeight.roundToPx()
+    val wholeField = heightForPanes(maxOf(a = editorHeight, b = field?.height ?: 0), share, gap)
+    val paneHeight = if (wholeField <= availableHeight) wholeField else heightForPanes(editorHeight, share, gap)
+    return EditedPart(slot = slot, paneHeight = paneHeight.coerceAtMost(availableHeight.toDouble()).toInt())
 }
+
+// The height the panes need between them for one of them to get this height. Stacked panes share their height after
+// the gap, so the pane gets it only when the two have that many times its share. The other pane's share doesn't
+// count: a small pane that isn't being edited would otherwise take the room of every bar.
+private fun heightForPanes(height: Int, stackedShare: Double?, gap: Int): Double =
+    if (stackedShare == null) height.toDouble() else ceil(height / stackedShare) + gap
 
 private data class ScaffoldSlot(val placeable: Placeable?, val gap: Int) {
     val height: Int get() = (placeable?.height ?: 0) + gap
@@ -158,7 +183,8 @@ private fun measureSlots(slots: List<Measurable?>, constraints: Constraints, pad
 
 // With the keyboard open, give what's being edited its room first: the panes their editing height, or the docked slot
 // with the focus all of its own, which it keeps even when nothing else fits. Then place the other slots in order while
-// they fit, so that Back stays available when it can, and set aside the ones that don't.
+// they fit, so that Back stays available when it can, and set aside the ones that don't. What is left goes to the
+// panes' floor, then to the padding, then to the gaps, and the rest to the panes.
 @Suppress("AvoidVarsExceptWithDelegate")
 private fun measureEditingSlots(
     slots: List<Measurable?>,
@@ -179,8 +205,8 @@ private fun measureEditingSlots(
             placeable
         }
     }
-    val paneRemainder = minOf(a = edited.minimumPaneRemainder, b = available)
-    available -= paneRemainder
+    val paneFloor = edited.floorWithin(available)
+    available -= paneFloor
     val verticalPadding = minOf(a = padding, b = available / 2)
     available -= verticalPadding * 2
     val measured = visible.map { placeable ->
@@ -191,6 +217,6 @@ private fun measureEditingSlots(
     return ScaffoldSpace(
         slots = measured,
         padding = verticalPadding,
-        paneHeight = edited.paneHeight + paneRemainder + available,
+        paneHeight = edited.paneHeight + paneFloor + available,
     )
 }
