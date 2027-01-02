@@ -164,14 +164,19 @@ private fun Modifier.revealInScaffold(isFocused: Boolean): Modifier {
     val pane = LocalScaffoldPaneEditing.current?.takeIf { it.view === view } ?: return this
     val field = remember(pane) { ScaffoldEditor(pane.area) }
     DisposableEffect(pane, field) {
-        onDispose { pane.focus.editorFocusChanged(field, isFocused = false) }
+        onDispose { pane.focus.removeEditor(field) }
     }
-    val measured = this
-        .onFocusChanged { pane.focus.editorFocusChanged(field, it.isFocused) }
-        .scaffoldEditorHeight(field = field, isPaneScrolling = pane.viewport != null)
-    return pane.viewport?.let { viewport ->
-        measured.revealWhenKeyboardResizes(field = field, isFocused = isFocused) { viewport.intValue }
-    } ?: measured
+    val tracked = onFocusChanged { pane.focus.editorFocusChanged(field, it.isFocused) }
+    val viewport = pane.viewport
+    return if (viewport != null) {
+        tracked.scaffoldEditorHeight(field = field)
+            .revealWhenKeyboardResizes(field = field, isFocused = isFocused) { viewport.intValue }
+    } else {
+        val caller = remember { ScaffoldCallerConstraints() }
+        Modifier.scaffoldCallerConstraints(caller)
+            .then(tracked)
+            .scaffoldEditorHeight(field = field, caller = caller)
+    }
 }
 
 // Compose reveals the focused editor. Reveal the label and outline with it when an IME resizes the pane.

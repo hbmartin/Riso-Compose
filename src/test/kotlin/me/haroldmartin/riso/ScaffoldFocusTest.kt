@@ -30,7 +30,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -159,18 +158,52 @@ class ScaffoldFocusTest {
     fun pageButtonsKeepTheRoomOfTheFieldTheFocusCameFrom() {
         val focus = ScaffoldFocus()
         val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        field.updateHeight(220)
         focus.enter(ScaffoldArea.PrimaryPane)
         focus.editorFocusChanged(field, isFocused = true)
-        assertSame(field, focus.editedField())
+        focus.recordBodyMeasure(hasKeyboard = true, field = field, height = 220)
+
+        val claim = focus.claimOnEntry(ScaffoldArea.PrimaryPageButtons)
+        assertEquals(0, focus.pageButtonHeight)
 
         // The field and the two parts report the move in any order.
         focus.leave(ScaffoldArea.PrimaryPane)
         focus.editorFocusChanged(field, isFocused = false)
-        focus.enter(ScaffoldArea.PrimaryPageButtons)
+        field.updateHeight(60)
+        focus.enter(ScaffoldArea.PrimaryPageButtons, claim)
 
-        assertSame(field, focus.editedField())
-        assertSame(field, focus.editedField())
+        assertEquals(220, focus.pageButtonHeight)
+        focus.enter(ScaffoldArea.PrimaryPageButtons)
+        assertEquals(220, focus.pageButtonHeight)
         assertEquals(0, focus.editorHeight(ScaffoldArea.PrimaryPane))
+    }
+
+    @Test
+    fun pageButtonsRememberTheFieldHeightBeforeTheKeyboardOpens() {
+        val focus = ScaffoldFocus()
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        field.updateHeight(220)
+        focus.enter(ScaffoldArea.PrimaryPane)
+        focus.editorFocusChanged(field, isFocused = true)
+        focus.recordBodyMeasure(hasKeyboard = false)
+
+        val claim = focus.claimOnEntry(ScaffoldArea.PrimaryPageButtons)
+        focus.enter(ScaffoldArea.PrimaryPageButtons, claim)
+        focus.editorFocusChanged(field, isFocused = false)
+
+        assertEquals(220, focus.pageButtonHeight)
+    }
+
+    @Test
+    fun pageButtonsInheritOnlyTheHeightTheBodyWasAbleToReserve() {
+        val focus = ScaffoldFocus()
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        field.updateHeight(220)
+        focus.enter(ScaffoldArea.PrimaryPane)
+        focus.editorFocusChanged(field, isFocused = true)
+        focus.recordBodyMeasure(hasKeyboard = true)
+
+        assertNull(focus.claimOnEntry(ScaffoldArea.PrimaryPageButtons))
     }
 
     @Test
@@ -179,24 +212,20 @@ class ScaffoldFocusTest {
         val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
         focus.enter(ScaffoldArea.PrimaryPane)
         focus.editorFocusChanged(field, isFocused = true)
-        assertSame(field, focus.editedField())
+        focus.recordBodyMeasure(hasKeyboard = true, field = field, height = 220)
 
         // To something else in the pane, which the pane's part doesn't report.
         focus.editorFocusChanged(field, isFocused = false)
-        assertNull(focus.editedField())
+        assertNull(focus.claimOnEntry(ScaffoldArea.PrimaryPageButtons))
         focus.leave(ScaffoldArea.PrimaryPane)
         focus.enter(ScaffoldArea.PrimaryPageButtons)
-        assertNull(focus.editedField())
+        assertEquals(0, focus.pageButtonHeight)
 
         // By way of a bar.
         focus.enter(ScaffoldArea.PrimaryPane)
         focus.editorFocusChanged(field, isFocused = true)
-        assertSame(field, focus.editedField())
-        focus.editorFocusChanged(field, isFocused = false)
         focus.enter(ScaffoldArea.TopBar)
-        assertNull(focus.editedField())
-        focus.enter(ScaffoldArea.PrimaryPageButtons)
-        assertNull(focus.editedField())
+        assertNull(focus.claimOnEntry(ScaffoldArea.PrimaryPageButtons))
     }
 
     @Test
@@ -205,12 +234,51 @@ class ScaffoldFocusTest {
         val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
         focus.enter(ScaffoldArea.PrimaryPane)
         focus.editorFocusChanged(field, isFocused = true)
-        assertSame(field, focus.editedField())
+        focus.recordBodyMeasure(hasKeyboard = true, field = field, height = 220)
 
-        focus.editorFocusChanged(field, isFocused = false)
-        focus.enter(ScaffoldArea.SecondaryPageButtons)
+        assertNull(focus.claimOnEntry(ScaffoldArea.SecondaryPageButtons))
+    }
 
-        assertNull(focus.editedField())
+    @Test
+    fun aRedirectedPageButtonEntryLeavesNoClaim() {
+        val focus = ScaffoldFocus()
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        val requestButtons = FocusRequester()
+        val requestOutside = FocusRequester()
+        var redirectArmed = false
+        composeRule.setContent {
+            Column {
+                Box(modifier = Modifier.scaffoldFocus(focus, ScaffoldArea.PrimaryPane)) {
+                    Box(
+                        modifier = Modifier.testTag("field").size(48.dp)
+                            .onFocusChanged {
+                                focus.editorFocusChanged(field, it.isFocused)
+                                if (!it.isFocused && redirectArmed) requestOutside.requestFocus()
+                            }
+                            .focusable(),
+                    )
+                }
+                Box(modifier = Modifier.scaffoldFocus(focus, ScaffoldArea.PrimaryPageButtons)) {
+                    Box(
+                        modifier = Modifier.testTag("buttons").size(48.dp).focusRequester(requestButtons).focusable(),
+                    )
+                }
+                Box(
+                    modifier = Modifier.testTag("outside").size(48.dp).focusRequester(requestOutside).focusable(),
+                )
+            }
+        }
+        composeRule.onNodeWithTag("field").requestFocus().assertIsFocused()
+        composeRule.runOnIdle {
+            focus.recordBodyMeasure(hasKeyboard = true, field = field, height = 220)
+            redirectArmed = true
+            requestButtons.requestFocus()
+        }
+        composeRule.onNodeWithTag("outside").assertIsFocused()
+        composeRule.runOnIdle { assertEquals(0, focus.pageButtonHeight) }
+
+        composeRule.onNodeWithTag("buttons").requestFocus().assertIsFocused()
+        composeRule.runOnIdle { assertEquals(0, focus.pageButtonHeight) }
     }
 
     // A dialog opened from a pane is another window. Its field would take the place of the pane's as the one the pane

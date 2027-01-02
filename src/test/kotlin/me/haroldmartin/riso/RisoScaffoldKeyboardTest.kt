@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -20,10 +21,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -651,6 +656,40 @@ class RisoScaffoldKeyboardTest {
         assertEquals(fieldHeight, field.fetchSemanticsNode().size.height)
     }
 
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aFixedHeightFieldInAPaneThatScrollsItselfKeepsItsWholeHeight() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    scrollPanes = false,
+                    primaryPane = {
+                        Column(modifier = Modifier.fillMaxSize().risoVerticalScroll(rememberScrollState())) {
+                            RisoTextField(
+                                state = rememberTextFieldState(),
+                                label = "Note",
+                                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 6),
+                                modifier = Modifier.height(220.dp).testTag("field"),
+                            )
+                        }
+                    },
+                    topBar = { RisoTopBar(title = "Note", onBack = {}) },
+                    bottomBar = { RisoButton(onClick = {}, modifier = Modifier.testTag("bottom")) { Text("Save") } },
+                )
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val fieldHeight = field.fetchSemanticsNode().size.height
+
+        // Too little for the field and both bars, and more than the editing height would take.
+        val keyboardTop = showKeyboard(height = content.height - fieldHeight - dp(60))
+
+        field.assertIsFocused()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
+        assertEquals(fieldHeight, field.fetchSemanticsNode().size.height)
+    }
+
     // No room above the keyboard shows all of this field, whatever is set aside for it, so nothing is: the bars keep
     // their places, and the page buttons that reach the rest of the field keep theirs.
     @Test
@@ -732,6 +771,153 @@ class RisoScaffoldKeyboardTest {
         composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
     }
 
+    @Test
+    @Config(qualifiers = "w800dp-h480dp")
+    fun pageButtonStaysPutWhenEditorCollapsesOnBlur() {
+        lateinit var input: InputModeManager
+        composeRule.setContent {
+            RisoTheme {
+                input = LocalInputModeManager.current
+                RisoScaffold(
+                    primaryPane = {
+                        var isFocused by remember { mutableStateOf(false) }
+                        RisoTextField(
+                            state = rememberTextFieldState(),
+                            lineLimits = TextFieldLineLimits.MultiLine(),
+                            modifier = Modifier.height(if (isFocused) 220.dp else 60.dp)
+                                .testTag("field").onFocusChanged { isFocused = it.isFocused },
+                        )
+                        repeat(30) { Text("Line $it") }
+                    },
+                    bottomBar = { Box(modifier = Modifier.fillMaxWidth().height(130.dp).testTag("bottom")) },
+                )
+            }
+        }
+        val nextPage = composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.riso_next_page))
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val fieldHeight = field.fetchSemanticsNode().size.height
+        assertTrue("the field is taller than the editing height", fieldHeight > dp(106))
+
+        // The bar fits beside the editing height and not beside the field, which leaves the page buttons their room.
+        val keyboard = content.height - fieldHeight - dp(120)
+        val keyboardTop = showKeyboard(height = keyboard)
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
+        assertFullyVisibleAboveKeyboard(nextPage, keyboardTop)
+        val place = nextPage.fetchSemanticsNode().boundsInRoot
+
+        // A button takes the focus only outside touch mode, as it does from a keyboard or a D-pad.
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        nextPage.requestFocus()
+        showKeyboard(height = keyboard + 1)
+
+        nextPage.assertIsFocused()
+        assertEquals(dp(60), field.fetchSemanticsNode().size.height)
+        showKeyboard(height = keyboard + 2)
+        val buttonShift = place.top - nextPage.fetchSemanticsNode().boundsInRoot.top
+        assertEquals("button follows only the 2px IME move", 2f, buttonShift, 0.5f)
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h480dp")
+    fun pageButtonDoesNotKeepRoomAfterFocusPassesThroughAnotherControl() {
+        lateinit var input: InputModeManager
+        val intermediate = FocusRequester()
+        var intermediateHadFocus = false
+        composeRule.setContent {
+            RisoTheme {
+                input = LocalInputModeManager.current
+                RisoScaffold(
+                    primaryPane = {
+                        RisoTextField(
+                            state = rememberTextFieldState(),
+                            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 6),
+                            modifier = Modifier.testTag("field"),
+                        )
+                        Box(
+                            modifier = Modifier.size(48.dp)
+                                .focusRequester(intermediate)
+                                .onFocusChanged { if (it.isFocused) intermediateHadFocus = true }
+                                .focusable(),
+                        )
+                        repeat(30) { Text("Line $it") }
+                    },
+                    bottomBar = { Box(modifier = Modifier.fillMaxWidth().height(130.dp).testTag("bottom")) },
+                )
+            }
+        }
+        val nextPage = composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.riso_next_page))
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val fieldHeight = field.fetchSemanticsNode().size.height
+        assertTrue("the field is taller than the editing height", fieldHeight > dp(106))
+
+        // The bar fits beside the editing height and not beside the field, which leaves the page buttons their room.
+        val keyboard = content.height - fieldHeight - dp(120)
+        val keyboardTop = showKeyboard(height = keyboard)
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
+        assertFullyVisibleAboveKeyboard(nextPage, keyboardTop)
+
+        // A button takes the focus only outside touch mode, as it does from a keyboard or a D-pad.
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val requestPageFocus = checkNotNull(nextPage.fetchSemanticsNode().config[SemanticsActions.RequestFocus].action)
+        composeRule.runOnIdle {
+            assertTrue(intermediate.requestFocus())
+            assertTrue(requestPageFocus())
+        }
+        showKeyboard(height = keyboard)
+
+        nextPage.assertIsFocused()
+        assertTrue(intermediateHadFocus)
+        composeRule.onNodeWithTag("bottom").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h480dp")
+    fun pageButtonReleasesTheReservationWhenItsEditorIsRemoved() {
+        lateinit var input: InputModeManager
+        var showField by mutableStateOf(true)
+        composeRule.setContent {
+            RisoTheme {
+                input = LocalInputModeManager.current
+                RisoScaffold(
+                    primaryPane = {
+                        if (showField) {
+                            RisoTextField(
+                                state = rememberTextFieldState(),
+                                modifier = Modifier.height(220.dp).testTag("field"),
+                                lineLimits = TextFieldLineLimits.MultiLine(),
+                            )
+                        }
+                        repeat(30) { Text("Line $it") }
+                    },
+                    bottomBar = { Box(modifier = Modifier.fillMaxWidth().height(130.dp).testTag("bottom")) },
+                )
+            }
+        }
+        val nextPage = composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.riso_next_page))
+        val bottom = composeRule.onNodeWithTag("bottom")
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val keyboard = content.height - dp(340)
+        showKeyboard(height = keyboard)
+        bottom.assertIsNotDisplayed()
+
+        composeRule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        nextPage.requestFocus()
+        showKeyboard(height = keyboard)
+        nextPage.assertIsFocused()
+        bottom.assertIsNotDisplayed()
+
+        composeRule.runOnIdle { showField = false }
+        field.assertDoesNotExist()
+        nextPage.assertIsFocused()
+        bottom.assertIsDisplayed()
+    }
+
     // Stacked panes share what they get after the gap between them. What the bars leave here is the padding's, and
     // less than gives either pane a touch target: taking it would show a strip of each pane, with no padding.
     @Test
@@ -767,11 +953,12 @@ class RisoScaffoldKeyboardTest {
     }
 
     // Equal stacked panes with a row each, below a search field and above a bar.
-    private fun setStackedSearchContent() {
+    private fun setStackedSearchContent(primaryPaneFraction: Float = 0.5f) {
         composeRule.setContent {
             RisoTheme {
                 RisoScaffold(
                     layoutMode = RisoLayoutMode.Stacked,
+                    primaryPaneFraction = primaryPaneFraction,
                     primaryPane = { Box(modifier = Modifier.fillMaxWidth().height(48.dp).testTag("results")) },
                     secondaryPane = { Box(modifier = Modifier.fillMaxWidth().height(48.dp).testTag("detail")) },
                     topBar = {
@@ -787,6 +974,101 @@ class RisoScaffoldKeyboardTest {
                 )
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h1000dp")
+    fun oddSplitGivesTheSecondaryPaneItsExactFitField() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    layoutMode = RisoLayoutMode.Stacked,
+                    primaryPane = { Text("Results") },
+                    secondaryPane = {
+                        RisoTextField(
+                            state = rememberTextFieldState(),
+                            modifier = Modifier.height(200.dp).testTag("field"),
+                            lineLimits = TextFieldLineLimits.MultiLine(),
+                        )
+                    },
+                    bottomBar = { Box(Modifier.fillMaxWidth().height(96.dp).testTag("bottom")) },
+                )
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val fieldHeight = field.fetchSemanticsNode().size.height
+        val gap = with(composeRule.density) { RisoThemeDefaults.layout.paneGap.roundToPx() }
+
+        val keyboardTop = showKeyboard(height = content.height - (fieldHeight * 2 + gap - 1))
+
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h1000dp")
+    fun oddSplitShowsATouchTargetInTheSecondaryPane() {
+        setStackedSearchContent()
+        val search = composeRule.onNodeWithTag("search")
+        composeRule.onNode(hasSetTextAction()).performClick().assertIsFocused()
+        val bars = search.fetchSemanticsNode().size.height + dp(48)
+        val gap = with(composeRule.density) { RisoThemeDefaults.layout.paneGap.roundToPx() }
+
+        val keyboardTop = showKeyboard(height = content.height - bars - dp(48) * 2 - gap + 1)
+
+        val detail = composeRule.onNodeWithTag("detail")
+        assertFullyVisibleAboveKeyboard(detail, keyboardTop)
+        assertEquals(dp(48), detail.fetchSemanticsNode().size.height)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h1000dp-mdpi")
+    fun aRoundedUnequalSplitShowsATouchTargetInTheLargerPane() {
+        setStackedSearchContent(primaryPaneFraction = 0.7f)
+        val search = composeRule.onNodeWithTag("search")
+        composeRule.onNode(hasSetTextAction()).performClick().assertIsFocused()
+        val bars = search.fetchSemanticsNode().size.height + dp(48)
+        val gap = with(composeRule.density) { RisoThemeDefaults.layout.paneGap.roundToPx() }
+
+        // The secondary pane rounds its 30% of 68 pixels to 20 and the primary pane gets the other 48.
+        val keyboardTop = showKeyboard(height = content.height - bars - dp(68) - gap)
+
+        val results = composeRule.onNodeWithTag("results")
+        assertFullyVisibleAboveKeyboard(results, keyboardTop)
+        assertEquals(dp(48), results.fetchSemanticsNode().size.height)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aLazyFieldThatFillsTheViewportLeavesRoomForItsBar() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    scrollPanes = false,
+                    primaryPane = {
+                        LazyColumn {
+                            item {
+                                RisoTextField(
+                                    state = rememberTextFieldState(),
+                                    modifier = Modifier.fillParentMaxHeight().testTag("field"),
+                                    lineLimits = TextFieldLineLimits.MultiLine(),
+                                )
+                            }
+                        }
+                    },
+                    bottomBar = { Box(Modifier.fillMaxWidth().height(96.dp).testTag("bottom")) },
+                )
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val fieldHeight = field.fetchSemanticsNode().size.height
+        assertTrue(fieldHeight > dp(400))
+        val keyboard = content.height - fieldHeight - dp(40)
+        assertTrue(keyboard > 0)
+        val keyboardTop = showKeyboard(height = keyboard)
+        assertFullyVisibleAboveKeyboard(composeRule.onNodeWithTag("bottom"), keyboardTop)
     }
 
     private fun dp(value: Int): Int = with(composeRule.density) { value.dp.roundToPx() }
