@@ -47,6 +47,7 @@ internal enum class Demo(
     MonthGrid("RisoMonthGrid", { MonthGridDemo() }),
     Stepper("RisoStepper", { StepperDemo() }),
     ColorChooser("RisoColorChooser", { ColorChooserDemo() }),
+    ColorPickerComparison("Color picker comparison", { ColorPickerComparisonDemo() }),
     ListItem("RisoListItem", { ListItemDemo() }),
     SectionHeading("RisoSectionHeading", { SectionHeadingDemo() }),
     PagedColumn("RisoPagedColumn", { PagedColumnDemo() }),
