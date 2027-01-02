@@ -21,7 +21,6 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -70,7 +69,7 @@ internal class ScaffoldFocus {
 
     fun recordBodyMeasure(hasKeyboard: Boolean, field: ScaffoldEditor? = null, height: Int = 0) {
         hasMeasuredWithKeyboard = hasKeyboard
-        measuredEditorClaim = field?.takeIf { height > 0 }?.let { ScaffoldEditorClaim(it, height) }
+        measuredEditorClaim = field?.takeIf { height > 0 }?.claim(height)
     }
 
     // Called before the page buttons take focus, while the departing field can still be identified. Keep the height
@@ -81,7 +80,7 @@ internal class ScaffoldFocus {
         return when {
             !entering.isPageButtons || field.area != area || field.area.pane != entering.pane -> null
             hasMeasuredWithKeyboard -> measuredEditorClaim?.takeIf { it.field === field }
-            else -> ScaffoldEditorClaim(field, field.height)
+            else -> field.claim(field.height)
         }
     }
 
@@ -94,6 +93,7 @@ internal class ScaffoldFocus {
     }
 
     fun removeEditor(field: ScaffoldEditor) {
+        field.invalidateClaims()
         editorFocusChanged(field, isFocused = false)
         if (measuredEditorClaim?.field === field) measuredEditorClaim = null
         if (pageButtonClaim?.field === field) pageButtonClaim = null
@@ -101,7 +101,7 @@ internal class ScaffoldFocus {
 
     fun enter(entered: ScaffoldArea, claim: ScaffoldEditorClaim? = null) {
         if (area == entered) return
-        pageButtonClaim = claim
+        pageButtonClaim = claim?.takeIf { it.field.isCurrent(it) }
         area = entered
     }
 
@@ -114,20 +114,23 @@ internal class ScaffoldFocus {
     }
 }
 
-internal data class ScaffoldEditorClaim(val field: ScaffoldEditor, val height: Int)
+internal data class ScaffoldEditorClaim(val field: ScaffoldEditor, val height: Int, val generation: Int)
 
-// A caller can impose a fixed height in an unbounded item. It can also read the viewport during measurement, as
-// fillParentMaxHeight does in a lazy list. In that case a bound can depend on the pane's height.
+// A layout modifier such as fillParentMaxHeight can read the viewport and use it to set a vertical constraint.
+// Attribute reads to the modifier that changed the vertical constraints. A width-only modifier can read the
+// viewport before a separate height modifier sets a fixed height.
 @Suppress("AvoidVarsExceptWithDelegate")
 internal class ScaffoldCallerConstraints {
     private var isMeasuringCaller = false
-    private var isUnbounded = false
+    private var previousConstraints = Constraints()
     private var hasReadLayoutState = false
+    private var hasStateDependentHeight = false
 
     fun measure(measurable: Measurable, constraints: Constraints): Placeable {
-        isUnbounded = !constraints.hasBoundedHeight
-        if (!isUnbounded) return measurable.measure(constraints)
+        if (constraints.hasBoundedHeight) return measurable.measure(constraints)
+        previousConstraints = constraints
         hasReadLayoutState = false
+        hasStateDependentHeight = false
         isMeasuringCaller = true
         return try {
             Snapshot.observe(readObserver = { if (isMeasuringCaller) hasReadLayoutState = true }) {
@@ -138,17 +141,65 @@ internal class ScaffoldCallerConstraints {
         }
     }
 
+    fun recordBoundary(constraints: Constraints) {
+        if (!isMeasuringCaller) return
+        val hasHeightChanged = constraints.minHeight != previousConstraints.minHeight ||
+            constraints.maxHeight != previousConstraints.maxHeight
+        if (hasHeightChanged && hasReadLayoutState) hasStateDependentHeight = true
+        previousConstraints = constraints
+        hasReadLayoutState = false
+    }
+
     fun acceptsHeight(constraints: Constraints): Boolean {
+        if (!isMeasuringCaller) return false
+        recordBoundary(constraints)
         isMeasuringCaller = false
-        return isUnbounded && (!constraints.hasBoundedHeight || !hasReadLayoutState)
+        return !hasStateDependentHeight
     }
 }
 
-internal fun Modifier.scaffoldCallerConstraints(caller: ScaffoldCallerConstraints): Modifier =
-    layout { measurable, constraints ->
-        val placeable = caller.measure(measurable, constraints)
-        layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
+internal fun Modifier.scaffoldCallerConstraints(caller: ScaffoldCallerConstraints): Modifier {
+    val start = ScaffoldCallerElement(caller, isOuter = true)
+    val boundary = ScaffoldCallerElement(caller, isOuter = false)
+    return foldIn<Modifier>(start) { chain, element ->
+        val measured = if (chain === start) chain else chain.then(boundary)
+        measured.then(element)
     }
+}
+
+private data class ScaffoldCallerElement(val caller: ScaffoldCallerConstraints, val isOuter: Boolean) :
+    ModifierNodeElement<ScaffoldCallerNode>() {
+    override fun create(): ScaffoldCallerNode = ScaffoldCallerNode(this)
+
+    override fun update(node: ScaffoldCallerNode) {
+        node.update(this)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "scaffoldCallerConstraints"
+    }
+}
+
+private class ScaffoldCallerNode(initial: ScaffoldCallerElement) :
+    Modifier.Node(),
+    ScaffoldMeasureNode {
+    @Suppress("AvoidVarsExceptWithDelegate")
+    private var element = initial
+
+    fun update(new: ScaffoldCallerElement) {
+        element = new
+    }
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = if (element.isOuter) {
+            element.caller.measure(measurable, constraints)
+        } else {
+            element.caller.recordBoundary(constraints)
+            measurable.measure(constraints)
+        }
+        return layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
+    }
+}
 
 // How tall a Riso field in a pane is, label and supporting text included, where the pane's height had no part in
 // that. It is zero where the field's height might come from the pane's, as it does for a field that fills a pane the
@@ -156,11 +207,24 @@ internal fun Modifier.scaffoldCallerConstraints(caller: ScaffoldCallerConstraint
 @Stable
 internal class ScaffoldEditor(val area: ScaffoldArea) {
     private val measuredHeight = mutableIntStateOf(0)
+
+    @Suppress("AvoidVarsExceptWithDelegate")
+    private var claimGeneration = 0
+
     val height: Int get() = measuredHeight.intValue
 
     fun updateHeight(height: Int) {
         measuredHeight.intValue = height
     }
+
+    fun claim(height: Int): ScaffoldEditorClaim = ScaffoldEditorClaim(this, height, claimGeneration)
+
+    // A previously captured claim may still be waiting for the focus callbacks to settle.
+    fun invalidateClaims() {
+        claimGeneration++
+    }
+
+    fun isCurrent(claim: ScaffoldEditorClaim): Boolean = claim.generation == claimGeneration
 }
 
 // What a field needs to tell its pane about itself: the part of the scaffold it's in, the view the pane is in, and the
@@ -263,12 +327,9 @@ private data class ScaffoldEditorHeightElement(val field: ScaffoldEditor, val ca
     }
 }
 
-// A layout modifier and not a size callback, because only the constraints say whether the height had a limit. It
-// answers intrinsic queries from the field itself: answered by measuring, as they are by default, they would report
-// heights nobody measured the field at.
 private class ScaffoldEditorHeightNode(initial: ScaffoldEditorHeightElement) :
     Modifier.Node(),
-    LayoutModifierNode {
+    ScaffoldMeasureNode {
     @Suppress("AvoidVarsExceptWithDelegate")
     private var element = initial
 
@@ -284,6 +345,14 @@ private class ScaffoldEditorHeightNode(initial: ScaffoldEditorHeightElement) :
         return layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
     }
 
+    // A field that leaves has no height to keep room for.
+    override fun onDetach() {
+        element.field.updateHeight(height = 0)
+    }
+}
+
+// Intrinsic queries must pass through the probes without recording a measurement or changing the active observation.
+private interface ScaffoldMeasureNode : LayoutModifierNode {
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
         measurable.minIntrinsicWidth(height)
 
@@ -295,9 +364,4 @@ private class ScaffoldEditorHeightNode(initial: ScaffoldEditorHeightElement) :
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
         measurable.maxIntrinsicHeight(width)
-
-    // A field that leaves has no height to keep room for.
-    override fun onDetach() {
-        element.field.updateHeight(height = 0)
-    }
 }

@@ -690,6 +690,40 @@ class RisoScaffoldKeyboardTest {
         assertEquals(fieldHeight, field.fetchSemanticsNode().size.height)
     }
 
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aFixedHeightLazyFieldWithViewportWidthKeepsItsWholeHeight() {
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    scrollPanes = false,
+                    primaryPane = {
+                        LazyColumn {
+                            item {
+                                RisoTextField(
+                                    state = rememberTextFieldState(),
+                                    modifier = Modifier.fillParentMaxWidth().height(220.dp).testTag("field"),
+                                    lineLimits = TextFieldLineLimits.MultiLine(),
+                                )
+                            }
+                        }
+                    },
+                    bottomBar = { Box(Modifier.fillMaxWidth().height(96.dp).testTag("bottom")) },
+                )
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val fieldHeight = field.fetchSemanticsNode().size.height
+        assertEquals(dp(220), fieldHeight)
+
+        val keyboardTop = showKeyboard(height = content.height - fieldHeight - dp(60))
+
+        field.assertIsFocused()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+    }
+
     // No room above the keyboard shows all of this field, whatever is set aside for it, so nothing is: the bars keep
     // their places, and the page buttons that reach the rest of the field keep theirs.
     @Test
@@ -1068,6 +1102,8 @@ class RisoScaffoldKeyboardTest {
         val keyboard = content.height - fieldHeight - dp(40)
         assertTrue(keyboard > 0)
         val keyboardTop = showKeyboard(height = keyboard)
+        field.assertIsFocused()
+        assertFullyVisibleAboveKeyboard(field, keyboardTop)
         assertFullyVisibleAboveKeyboard(composeRule.onNodeWithTag("bottom"), keyboardTop)
     }
 

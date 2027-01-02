@@ -128,8 +128,10 @@ internal fun DecoratedField(
         editor(
             // The decorated field is one semantics node, so the editable text, label and error are announced together.
             modifier
-                .onFocusChanged { isFocused = it.isFocused }
-                .revealInScaffold(isFocused)
+                .revealInScaffold(
+                    isFocused = isFocused,
+                    modifier = Modifier.onFocusChanged { isFocused = it.isFocused },
+                )
                 .semantics { if (display.error != null) error(display.error) },
             FieldStyle(
                 text = RisoTheme.typography.body.copy(color = contentColor),
@@ -159,21 +161,21 @@ internal fun DecoratedField(
 // its own, and a field in it isn't the pane's: it would take the place of the pane's own field, which keeps the focus
 // in its window and so never reports it again when the other window closes.
 @Composable
-private fun Modifier.revealInScaffold(isFocused: Boolean): Modifier {
+private fun Modifier.revealInScaffold(isFocused: Boolean, modifier: Modifier): Modifier {
     val view = LocalView.current
-    val pane = LocalScaffoldPaneEditing.current?.takeIf { it.view === view } ?: return this
+    val pane = LocalScaffoldPaneEditing.current?.takeIf { it.view === view } ?: return then(modifier)
     val field = remember(pane) { ScaffoldEditor(pane.area) }
     DisposableEffect(pane, field) {
         onDispose { pane.focus.removeEditor(field) }
     }
-    val tracked = onFocusChanged { pane.focus.editorFocusChanged(field, it.isFocused) }
+    val tracked = modifier.onFocusChanged { pane.focus.editorFocusChanged(field, it.isFocused) }
     val viewport = pane.viewport
     return if (viewport != null) {
-        tracked.scaffoldEditorHeight(field = field)
+        then(tracked).scaffoldEditorHeight(field = field)
             .revealWhenKeyboardResizes(field = field, isFocused = isFocused) { viewport.intValue }
     } else {
         val caller = remember { ScaffoldCallerConstraints() }
-        Modifier.scaffoldCallerConstraints(caller)
+        scaffoldCallerConstraints(caller)
             .then(tracked)
             .scaffoldEditorHeight(field = field, caller = caller)
     }
