@@ -47,6 +47,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -1700,7 +1701,217 @@ class RisoScaffoldKeyboardTest {
         assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
     }
 
-    // A size callback can reach the editor on the next frame, and the body checks two layouts before settling.
+    // The floor keeps this field taller than the pane that would leave the bar its room, and the pane's height still
+    // changes the field's. The pane keeps room for the height the field has now, not for one it had in another pane.
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aFieldThatStopsFollowingItsPaneSettlesOnOneLayout() {
+        setLazyField { Modifier.height((maxHeight - 120.dp).coerceAtLeast(500.dp)) }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val initialHeight = field.fetchSemanticsNode().size.height
+        assertTrue(initialHeight > dp(500) && initialHeight < dp(582))
+
+        // Room for the height the field has, and too little for the bar beside it or beside the floor.
+        val keyboardTop = showKeyboard(height = content.height - initialHeight - dp(14))
+
+        settleEditorReservation()
+        // What the floor leaves of the room is shared above and below the field.
+        val top = (keyboardTop - dp(500)) / 2
+        repeat(4) {
+            assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+            assertEquals(dp(500), field.fetchSemanticsNode().size.height)
+            assertEquals(top.toFloat(), field.fetchSemanticsNode().positionInRoot.y, 0.5f)
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+    }
+
+    // The bar stays until the field has been seen in the pane that leaves it room, so it goes once and stays away.
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aFixedHeightFieldSetsItsBarAsideOnce() {
+        setLazyField { Modifier.height(300.dp) }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+
+        val shown = barInEachFrameAfter { showKeyboard(height = content.height - dp(350)) }
+
+        assertEquals("the bar doesn't come back: $shown", shown.sortedDescending(), shown)
+        assertEquals("the bar is set aside: $shown", false, shown.last())
+        assertEquals(dp(300), field.fetchSemanticsNode().size.height)
+
+        // The field kept its height in two panes, so a taller keyboard is no reason to show it the smaller one again.
+        var keyboardTop = 0
+        val taller = barInEachFrameAfter { keyboardTop = showKeyboard(height = content.height - dp(330)) }
+
+        assertTrue("the bar stays aside: $taller", taller.none { it })
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertEquals(dp(300), field.fetchSemanticsNode().size.height)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aPaneSizedFieldKeepsItsBarInEveryFrame() {
+        setFieldSizedFromItsPane(margin = 16.dp)
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val originalHeight = field.fetchSemanticsNode().size.height
+        val gap = with(composeRule.density) { RisoThemeDefaults.spacing.medium.roundToPx() }
+
+        val shown = barInEachFrameAfter { showKeyboard(height = dp(96) + gap) }
+
+        assertTrue("the bar keeps its place: $shown", shown.all { it })
+        assertTrue(field.fetchSemanticsNode().size.height < originalHeight)
+    }
+
+    // The bar still fits beside the height the field had, so only the padding and the gap would give way to it.
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aFieldAsTallAsItsPaneLeavesThePaddingAndTheGapTheirRoomWhenTheKeyboardGrows() {
+        setFieldSizedFromItsPane(margin = 0.dp)
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val gap = with(composeRule.density) { RisoThemeDefaults.spacing.medium.roundToPx() }
+        showKeyboard(height = dp(200))
+        settleEditorReservation()
+
+        // Less than the padding and the gap together.
+        val keyboardTop = showKeyboard(height = dp(224))
+
+        settleEditorReservation()
+        assertEquals(keyboardTop - screenPadding, bottomOfTag("bottom"))
+        assertEquals(keyboardTop - screenPadding - dp(96) - gap, bottomOfTag("field"))
+        assertEquals(screenPadding.toFloat(), field.fetchSemanticsNode().positionInRoot.y, 0.5f)
+    }
+
+    // The width comes from the list, so the height might be the pane's too. The field kept it in the smaller pane,
+    // and a line more of its own is no reason to show the bar again.
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aFieldThatKeptItsHeightGrowsWithoutShowingTheBarAgain() {
+        var lines by mutableStateOf(6)
+        composeRule.setContent {
+            RisoTheme {
+                RisoScaffold(
+                    scrollPanes = false,
+                    primaryPane = {
+                        LazyColumn {
+                            item {
+                                RisoTextField(
+                                    state = rememberTextFieldState(),
+                                    modifier = Modifier.fillParentMaxWidth().testTag("field"),
+                                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = lines),
+                                )
+                            }
+                        }
+                    },
+                    bottomBar = { Box(Modifier.fillMaxWidth().height(96.dp).testTag("bottom")) },
+                )
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val fieldHeight = field.fetchSemanticsNode().size.height
+        // Room for a line more, and still too little for the bar.
+        val keyboardTop = showKeyboard(height = content.height - fieldHeight - dp(90))
+        settleEditorReservation()
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+
+        val shown = barInEachFrameAfter { composeRule.runOnIdle { lines = 7 } }
+
+        assertTrue("the bar stays aside: $shown", shown.none { it })
+        assertTrue(field.fetchSemanticsNode().size.height > fieldHeight)
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+    }
+
+    // The field gets shorter with its pane, down to a floor that is still taller than the pane that would leave the
+    // bar its room. Getting shorter isn't fitting: the field keeps the room its whole height needs.
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aFieldThatShrinksAndIsStillCutOffKeepsItsWholeHeight() {
+        setLazyField { Modifier.height((maxHeight - 16.dp).coerceAtLeast(540.dp)) }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val initialHeight = field.fetchSemanticsNode().size.height
+        assertTrue(initialHeight > dp(560) && initialHeight < dp(624))
+
+        // Room for the height the field has, and too little for the bar beside the floor.
+        val keyboardTop = showKeyboard(height = content.height - initialHeight - dp(12))
+
+        settleEditorReservation()
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertEquals(dp(540), field.fetchSemanticsNode().size.height)
+        composeRule.onNodeWithTag("bottom").assertIsNotDisplayed()
+    }
+
+    // The pane is as tall as the field was by itself. Typing makes the field outgrow it: the maximum now holds the
+    // field, which can shrink with its pane and leave the bar its room.
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aLoosePaneMaximumThatTheFieldOutgrowsLeavesRoomForTheBar() {
+        setLazyField(lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 10)) {
+            Modifier.heightIn(max = maxHeight)
+        }
+        val field = composeRule.onNodeWithTag("field")
+        val bottom = composeRule.onNodeWithTag("bottom")
+        field.performClick().assertIsFocused()
+        val naturalHeight = field.fetchSemanticsNode().size.height
+        val keyboardTop = showKeyboard(height = content.height - naturalHeight - dp(32))
+        settleEditorReservation()
+        bottom.assertIsNotDisplayed()
+        assertEquals(naturalHeight, field.fetchSemanticsNode().size.height)
+
+        val shown = barInEachFrameAfter { field.performTextInput(List(14) { "line" }.joinToString(separator = "\n")) }
+
+        assertEquals("the bar comes back once: $shown", shown.sorted(), shown)
+        assertFullyVisibleAboveKeyboard(bottom, keyboardTop)
+        assertFullyVisibleAboveKeyboard(field.assertIsFocused(), keyboardTop)
+        assertTrue(field.fetchSemanticsNode().size.height < naturalHeight)
+    }
+
+    // The same pane and the same field, which still fits: its height stays its own, and grows when the pane does.
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aLoosePaneMaximumThatTouchesTheFieldLetsItGrowWhenTheKeyboardCloses() {
+        var lines by mutableStateOf(10)
+        composeRule.setContent {
+            LazyEditorScaffold(lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = lines)) {
+                Modifier.heightIn(max = maxHeight)
+            }
+        }
+        val field = composeRule.onNodeWithTag("field")
+        field.performClick().assertIsFocused()
+        val naturalHeight = field.fetchSemanticsNode().size.height
+        showKeyboard(height = content.height - naturalHeight - dp(32))
+        settleEditorReservation()
+        assertEquals(naturalHeight, field.fetchSemanticsNode().size.height)
+
+        showKeyboard(height = 0)
+        composeRule.runOnIdle { lines = 12 }
+
+        settleEditorReservation()
+        assertTrue(field.fetchSemanticsNode().size.height > naturalHeight)
+        composeRule.onNodeWithTag("bottom").assertIsDisplayed()
+    }
+
+    // Whether the bar is shown in each frame while the body settles after a change.
+    private fun barInEachFrameAfter(change: () -> Unit): List<Boolean> {
+        composeRule.mainClock.autoAdvance = false
+        try {
+            change()
+            return List(12) {
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("bottom").isDisplayed()
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    // A size callback can reach the editor on the next frame, and the body shows the smaller pane before settling.
     private fun settleEditorReservation() {
         repeat(8) {
             composeRule.mainClock.advanceTimeByFrame()

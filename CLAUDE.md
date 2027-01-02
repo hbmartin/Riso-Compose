@@ -74,11 +74,16 @@ showcase app. Use the terms in `GLOSSARY.md`.
   or a fixed height within unbounded space. A caller modifier such as `fillParentMaxHeight` can read layout state
   to size a field from the pane. Clearing the height limits gives the field its own height when no retained width
   constraint can still size it from the pane. A caller modifier can measure the field more than once. Publish only
-  the final measurement of that pass, and allow for an earlier state read to be reused. When a field's reservation
-  would displace a bar, compare the editor in both pane heights at the same pane width, one per measure pass.
-  Allow time for a size callback to reach composition. A loose numeric limit leaves the field's own height intact.
-  An inconclusive check keeps the editor's priority. When `scrollPanes = false`, report the pane size before
-  measuring the fields. The scaffold-scrolled path reports its viewport after measurement. A field in another
+  the final measurement of that pass, and allow for an earlier state read to be reused. Reserve the height the
+  field has now, never one it had in another pane. When that height may be the pane's and would take room from a
+  bar, the padding or a gap, show the pane that leaves that room before setting anything aside, one pane height
+  per measure pass. Allow time for a size callback to reach composition. Keep the bars only for a field that fits
+  that pane. A field that stays taller keeps the editor's priority. Don't show it the smaller pane again until its
+  limits change, so a bar is set aside only once. A loose numeric limit leaves the field's own height intact. When
+  one comes to touch that height, measure the field without it. A height that still fits is the field's own, and
+  that measurement stands: a field cut to a limit doesn't measure its parents again when its text grows. Measure a
+  height that no longer fits again with the limit. When `scrollPanes = false`, report the pane size before measuring
+  the fields. The scaffold-scrolled path reports its viewport after measurement. A field in another
   window reports only to a pane in that window. Use the same rounded split to place stacked panes and calculate
   their reservations. When focus is outside the panes, docked slots still have first claim. Give the panes up to a
   touch target of what remains before using that space for padding and gaps. Stacked panes take enough for

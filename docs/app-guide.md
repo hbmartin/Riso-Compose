@@ -65,8 +65,9 @@ so `Auto` chooses its arrangement before the keyboard shortens the panes. An out
 In a short window, a focused editor, bar, docked action or page button gets priority within the available height.
 The scaffold fits the full focused Riso field in a pane when there is room for all of it. A field too tall to fit
 gets the usual editing height, limited by the available space. With `scrollPanes = false`, the scaffold can give a
-pane-sized field the same editing height when it sees that the field can shrink to make room for a bar. If the
-field's height is ambiguous, the full focused field keeps priority when it fits. If a search field in a bar has
+pane-sized field the same editing height when it sees that the field fits the pane that leaves the bars, the padding
+and the gaps their room. A field that stays taller than that pane keeps priority when the whole of it fits. If a
+search field in a bar has
 focus, the scaffold gives the results pane up to one touch target of the space left by the controls before
 adding vertical padding and gaps. Stacked panes get that space only when it gives the larger one a touch target.
 Dismiss the keyboard to reach any bar or docked action that was set aside.

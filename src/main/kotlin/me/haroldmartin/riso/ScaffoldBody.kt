@@ -162,7 +162,8 @@ private fun Density.editingSpace(
         gap = paneGap,
         pane = pane,
     )
-    val fieldHeight = layout?.let { editorCheck?.reservation(it) } ?: field?.height ?: focus.pageButtonHeight
+    // Always the height the field has now. A height kept from an earlier pane would hold the pane there.
+    val fieldHeight = field?.height ?: focus.pageButtonHeight
     val whole = fieldHeight.takeIf { it > editingHeight }?.let { height ->
         heightForPanes(
             height = height,
@@ -181,33 +182,26 @@ private fun Density.editingSpace(
     return chosen
 }
 
+// The field's height can take the room of a bar, or only of the padding and the gaps. Either is a reason to find
+// out whether the height is the pane's to give: a pane that kept room for it would stay as tall as it was.
 private fun ScaffoldEditorCheck.chooseSpace(
     layout: ScaffoldEditorLayout?,
     full: ScaffoldSpace,
     smaller: ScaffoldSpace,
     pane: RisoPane,
 ): ScaffoldSpace {
-    val hasBarToKeep = full.slots.zip(smaller.slots).any { (a, b) -> a.placeable == null && b.placeable != null }
-    if (layout == null || !hasBarToKeep) {
+    val isTakingRoom = full.padding != smaller.padding || full.slots != smaller.slots
+    if (layout == null || !isTakingRoom) {
         clear()
         return full
     }
-    val hasCheckedBar = keepsBars(
-        layout = layout,
-        fullPane = focusedPaneHeight(
-            total = full.paneHeight,
-            primaryFraction = layout.primaryFraction,
-            gap = layout.paneGap,
-            pane = pane,
-        ),
-        smallerPane = focusedPaneHeight(
-            total = smaller.paneHeight,
-            primaryFraction = layout.primaryFraction,
-            gap = layout.paneGap,
-            pane = pane,
-        ),
+    val smallerPane = focusedPaneHeight(
+        total = smaller.paneHeight,
+        primaryFraction = layout.primaryFraction,
+        gap = layout.paneGap,
+        pane = pane,
     )
-    return if (hasCheckedBar) smaller else full
+    return if (triesSmallerPane(layout = layout, smallerPane = smallerPane)) smaller else full
 }
 
 private fun focusedPaneHeight(total: Int, primaryFraction: Float?, gap: Int, pane: RisoPane): Int {

@@ -11,7 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.Constraints
 
-// The layout inputs that must stay put while the body tries two heights for the same focused pane.
+// The layout inputs that must stay put while the body shows the smaller pane to the same focused field.
 internal data class ScaffoldEditorLayout(
     val field: ScaffoldEditor,
     val constraints: Constraints,
@@ -22,6 +22,9 @@ internal data class ScaffoldEditorLayout(
     val dockedHeights: List<Int?>,
 )
 
+// Finds out whether a focused field's height is its pane's to give. The body reserves the height the field has now,
+// so a field that fits the smaller pane needs nothing kept here: its height stops taking room from the bars, the
+// padding and the gaps.
 @Stable
 internal class ScaffoldEditorCheck {
     private var check by mutableStateOf<Check?>(null)
@@ -30,103 +33,82 @@ internal class ScaffoldEditorCheck {
         check = null
     }
 
-    fun reservation(layout: ScaffoldEditorLayout): Int {
-        val field = layout.field
-        if (field.height == 0) return 0
-        return when (val current = check?.takeIf { it.request.layout == layout }) {
-            null -> field.height
-            is Check.Pending -> current.request.offeredHeight
-            is Check.Finished -> current.reservation(field)
-        }
-    }
-
-    // Use the same measured docked slots for both choices and lay out the live pane only once per pass.
-    fun keepsBars(layout: ScaffoldEditorLayout, fullPane: Int, smallerPane: Int): Boolean {
-        val field = layout.field
-        val measurement = field.measurement
-        val current = check?.takeIf { it.request.layout == layout }
-        val next = when (current) {
-            is Check.TryWithBars -> current
-
-            is Check.KeepField -> current.takeIf {
-                it.request.fullPane == fullPane && it.request.smallerPane == smallerPane
-            }
-
-            is Check.Finished -> current.takeIf { it.stillApplies(measurement) }
-
+    // Whether this pass shows the smaller pane, with everything around it in place, to see what the field does in
+    // it. What was on screen stays until the field has been seen there, so a bar is set aside once at most. A field
+    // that kept its height isn't tried again while that answer holds.
+    fun triesSmallerPane(layout: ScaffoldEditorLayout, smallerPane: Int): Boolean {
+        val measurement = layout.field.measurement
+        val isCutOff = measurement.hasHeightToCheck && measurement.height > smallerPane
+        val next = when (val current = check?.takeIf { it.isFor(layout) }) {
+            is Check.Trying -> current
+            is Check.KeepsField -> current.after(measurement)
             null -> null
-        } ?: if (measurement.hasHeightToCheck && smallerPane < fullPane) {
-            Check.KeepField(
-                Request(
-                    layout = layout,
-                    fullPane = fullPane,
-                    smallerPane = smallerPane,
-                    offeredHeight = field.height,
-                ),
-            )
-        } else {
-            null
-        }
+        } ?: Check.Trying(layout, smallerPane).takeIf { isCutOff }
         check = next
-        return next?.hasBars == true
+        return next is Check.Trying
     }
 
     @Composable
     fun Observe() {
-        val pending = check as? Check.Pending
-        LaunchedEffect(pending) {
-            if (pending != null) {
-                // Advance even when the lazy item doesn't report a new height. Leave time for a size callback
-                // and the composition using it to run after the pane is measured.
+        val trying = check as? Check.Trying
+        LaunchedEffect(trying) {
+            if (trying != null) {
+                // Decide even when the field doesn't report a new height. Leave time for a size callback and the
+                // composition using it to run after the pane is measured.
                 repeat(2) { withFrameNanos { } }
-                if (check === pending) check = pending.finish(pending.request.layout.field.measurement)
+                if (check === trying) check = trying.finish()
             }
         }
     }
 
-    private data class Request(
-        val layout: ScaffoldEditorLayout,
-        val fullPane: Int,
-        val smallerPane: Int,
-        val offeredHeight: Int,
-    )
+    private sealed class Check(val layout: ScaffoldEditorLayout) {
+        open fun isFor(other: ScaffoldEditorLayout): Boolean = layout == other
 
-    private sealed class Check(val request: Request, val hasBars: Boolean) {
-        sealed class Pending(request: Request, hasBars: Boolean) : Check(request, hasBars) {
-            abstract fun finish(measurement: ScaffoldEditorMeasurement): Check
-        }
-
-        class KeepField(request: Request) : Pending(request, hasBars = false) {
-            override fun finish(measurement: ScaffoldEditorMeasurement): Check =
-                if (measurement.paneSize?.height == request.fullPane && measurement.hasHeightToCheck) {
-                    TryWithBars(request, original = measurement)
-                } else {
-                    Finished(request, accepted = measurement, hasBars = false)
-                }
-        }
-
-        class TryWithBars(request: Request, private val original: ScaffoldEditorMeasurement) :
-            Pending(request, hasBars = true) {
-            override fun finish(measurement: ScaffoldEditorMeasurement): Check {
-                val size = measurement.paneSize
-                val isSmaller = size?.height == request.smallerPane && size.width == original.paneSize?.width &&
-                    measurement.hasHeightToCheck && measurement.height < original.height
-                return Finished(request, accepted = if (isSmaller) measurement else original, hasBars = isSmaller)
+        class Trying(layout: ScaffoldEditorLayout, private val smallerPane: Int) : Check(layout) {
+            // Only a field measured in the smaller pane and no taller than it leaves the rest its room. One that
+            // shrank and is still cut off there would lose its whole height and gain nothing.
+            fun finish(): Check? {
+                val measured = layout.field.measurement
+                val isWithinPane = measured.paneSize?.height == smallerPane && measured.height <= smallerPane
+                return if (isWithinPane) null else KeepsField(layout = layout, last = measured, hasKeptHeight = false)
             }
         }
 
-        class Finished(request: Request, private val accepted: ScaffoldEditorMeasurement, hasBars: Boolean) :
-            Check(request, hasBars) {
-            private val paneHeight = if (hasBars) request.smallerPane else request.fullPane
-
-            fun stillApplies(measured: ScaffoldEditorMeasurement): Boolean {
-                val size = measured.paneSize
-                val isStillVisible = hasBars && size?.width == accepted.paneSize?.width && measured.height <= paneHeight
-                return size?.height != paneHeight || measured == accepted || isStillVisible
+        // The field stayed taller than the smaller pane, so the pane keeps room for the height it has.
+        class KeepsField(
+            layout: ScaffoldEditorLayout,
+            private val last: ScaffoldEditorMeasurement,
+            private val hasKeptHeight: Boolean,
+        ) : Check(layout) {
+            // A height that stayed the same in panes of two heights isn't the pane's, whatever the keyboard or a
+            // bar does next.
+            override fun isFor(other: ScaffoldEditorLayout): Boolean {
+                val isForKeptField = hasKeptHeight && layout.field === other.field
+                return isForKeptField || super.isFor(other)
             }
 
-            fun reservation(field: ScaffoldEditor): Int =
-                if (hasBars || field.measurement.paneSize?.height != paneHeight) request.offeredHeight else field.height
+            // The field's own text can change a height that nothing binds. A limit that changes while the pane
+            // stays put is the caller's, and the new one may follow the pane. One that changes with the pane says
+            // nothing new while this layout settles.
+            fun after(measured: ScaffoldEditorMeasurement): KeepsField? = when {
+                measured == last -> this
+
+                measured.paneSize?.width != last.paneSize?.width -> null
+
+                measured.hasLimitsOf(last) -> KeepsField(
+                    layout = layout,
+                    last = measured,
+                    hasKeptHeight = hasKeptHeight || measured.height == last.height,
+                )
+
+                hasKeptHeight || measured.paneSize == last.paneSize -> null
+
+                else -> KeepsField(layout = layout, last = measured, hasKeptHeight = false)
+            }
         }
     }
 }
+
+// Whether the same limits hold the height. The field's own text can still change a height that nothing binds.
+private fun ScaffoldEditorMeasurement.hasLimitsOf(other: ScaffoldEditorMeasurement): Boolean =
+    bindingLimit == other.bindingLimit && hasPossibleDependency == other.hasPossibleDependency

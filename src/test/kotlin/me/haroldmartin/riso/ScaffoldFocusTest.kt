@@ -34,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -410,6 +411,40 @@ class ScaffoldFocusTest {
     @Test
     fun aSameHeightProbeDoesNotPublishDifferentConstraintMetadata() {
         assertOnlyFinalMeasurementIsPublished(probeHeight = null)
+    }
+
+    // The pane gets as short as the field, whose height is its own until what is in it needs more than the pane has.
+    @Test
+    fun aMaximumThatComesToTouchTheFieldIsNoLimitUntilTheFieldOutgrowsIt() {
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        var paneHeight by mutableStateOf(400.dp)
+        var ownHeight by mutableStateOf(220.dp)
+        val content = Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, constraints.constrainHeight(ownHeight.roundToPx())) { placeable.place(0, 0) }
+        }
+        setFieldIn(field = field, paneHeight = { paneHeight }, contentModifier = content) { pane ->
+            heightIn(max = pane)
+        }
+        composeRule.runOnIdle {
+            assertEquals(px(220), field.height)
+            assertNull(field.measurement.bindingLimit)
+        }
+
+        composeRule.runOnIdle { paneHeight = 220.dp }
+
+        composeRule.runOnIdle {
+            assertEquals(px(220), field.height)
+            assertNull(field.measurement.bindingLimit)
+            assertEquals(px(220), field.measurement.paneSize?.height)
+        }
+
+        composeRule.runOnIdle { ownHeight = 300.dp }
+
+        composeRule.runOnIdle {
+            assertEquals(px(220), field.height)
+            assertEquals(px(220), field.measurement.bindingLimit)
+        }
     }
 
     private fun assertOnlyFinalMeasurementIsPublished(probeHeight: Dp?) {
