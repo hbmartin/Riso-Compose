@@ -104,6 +104,7 @@ class ShowcaseTest {
             Demo.ChipField to "Guests invited: 2",
             Demo.Stepper to "Copies",
             Demo.ColorChooser to "Choose a color",
+            Demo.ColorPickerComparison to "Stock picker",
             Demo.ListItem to "Choose a row",
             Demo.SectionHeading to "Notebooks",
             Demo.PagedColumn to "Go to 4000",
