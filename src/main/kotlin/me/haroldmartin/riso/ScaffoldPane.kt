@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -34,10 +33,10 @@ internal fun ScaffoldPane(
     val isPrimary = pane == RisoPane.Primary
     val area = if (isPrimary) ScaffoldArea.PrimaryPane else ScaffoldArea.SecondaryPane
     val inPane = Modifier.scaffoldFocus(focus = editing.focus, area = area)
-    val height = remember { ScaffoldPaneHeight() }
+    val size = remember { ScaffoldPaneSize() }
     val view = LocalView.current
     val paneEditing = remember(editing.focus, area, view, scroll) {
-        ScaffoldPaneEditing(focus = editing.focus, area = area, view = view, height = height, isScrolled = scroll)
+        ScaffoldPaneEditing(focus = editing.focus, area = area, view = view, size = size, isScrolled = scroll)
     }
     if (scroll) {
         val buttonsArea = if (isPrimary) ScaffoldArea.PrimaryPageButtons else ScaffoldArea.SecondaryPageButtons
@@ -61,26 +60,17 @@ internal fun ScaffoldPane(
                 PaneColumn(
                     modifier = inPane
                         .fillMaxSize()
-                        .onSizeChanged { height.updateMeasured(height = it.height) }
+                        .onSizeChanged(size::update)
                         .observedVerticalScroll(observed = observed, paging = paging),
                     content = content,
                 )
             }
         }
     } else {
-        PaneHeightEffect(height = height)
         CompositionLocalProvider(LocalScaffoldPaneEditing provides paneEditing) {
-            PaneColumn(modifier = inPane.fillMaxSize().scaffoldPaneHeight(height), content = content)
+            PaneColumn(modifier = inPane.fillMaxSize().scaffoldPaneSize(size), content = content)
         }
     }
-}
-
-// Notes the height of a pane that composition has had to work from, in a scope of its own: reading the height where
-// the pane is composed would compose the pane again each time the keyboard moved.
-@Composable
-internal fun PaneHeightEffect(height: ScaffoldPaneHeight) {
-    val measured = height.measured
-    SideEffect { height.updateComposed(height = measured) }
 }
 
 // The least of what a pane shows that stays above its page buttons: a pane too short for that leaves them out. It is

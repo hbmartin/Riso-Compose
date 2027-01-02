@@ -171,9 +171,9 @@ private fun Modifier.revealInScaffold(isFocused: Boolean, modifier: Modifier): M
     val tracked = modifier.onFocusChanged { pane.focus.editorFocusChanged(field, it.isFocused) }
     return if (pane.isScrolled) {
         then(tracked).scaffoldEditorHeight(field = field)
-            .revealWhenKeyboardResizes(field = field, isFocused = isFocused) { pane.height.measured }
+            .revealWhenKeyboardResizes(field = field, isFocused = isFocused) { pane.size.measured.height }
     } else {
-        val caller = remember(pane) { ScaffoldCallerConstraints(paneHeight = pane.height) }
+        val caller = remember(pane) { ScaffoldCallerConstraints(pane = pane.size) }
         scaffoldCallerConstraints(caller)
             .then(tracked)
             .scaffoldEditorHeight(field = field, caller = caller)
