@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -176,6 +177,23 @@ class ScaffoldFocusTest {
         focus.enter(ScaffoldArea.PrimaryPageButtons)
         assertEquals(220, focus.pageButtonHeight)
         assertEquals(0, focus.editorHeight(ScaffoldArea.PrimaryPane))
+    }
+
+    @Test
+    fun removingAnEditorInvalidatesItsPendingPageButtonClaim() {
+        val focus = ScaffoldFocus()
+        val field = ScaffoldEditor(ScaffoldArea.PrimaryPane)
+        focus.enter(ScaffoldArea.PrimaryPane)
+        focus.editorFocusChanged(field, isFocused = true)
+        focus.recordBodyMeasure(hasKeyboard = true, field = field, height = 220)
+
+        val claim = focus.claimOnEntry(ScaffoldArea.PrimaryPageButtons)
+        assertNotNull(claim)
+        focus.removeEditor(field)
+        focus.enter(ScaffoldArea.PrimaryPageButtons, claim)
+
+        assertEquals(ScaffoldArea.PrimaryPageButtons, focus.area)
+        assertEquals(0, focus.pageButtonHeight)
     }
 
     @Test
