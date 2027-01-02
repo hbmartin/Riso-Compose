@@ -161,13 +161,40 @@ internal class ScaffoldCallerConstraints(private val pane: ScaffoldPaneSize) {
         // Reads inside the decorated field belong to the field itself.
         caller = inner.takeIf { field == null }
         return try {
-            val placeable = measurable.measure(constraints)
-            if (field != null) finalField = FieldMeasure(field, placeable.height, inner)
+            val own = field?.takeIf { hadOwnHeight(it, limits = constraints) }?.let {
+                measurable.measure(constraints.withoutHeightLimits()).takeIf { free ->
+                    free.height in constraints.minHeight..constraints.maxHeight
+                }
+            }
+            val placeable = own ?: measurable.measure(constraints)
+            if (field != null) {
+                finalField = FieldMeasure(
+                    field = field,
+                    height = placeable.height,
+                    input = inner,
+                    hasOwnHeight = own != null,
+                )
+            }
             placeable
         } finally {
             caller = outer
         }
     }
+
+    // A loose limit can come to touch the field once the body reserves exactly the height the field had by itself.
+    // That height says nothing about what is in the field now, so the field is then measured without the limit. A
+    // height that still fits is the field's own, and that measurement stands: nothing inside the field is held to the
+    // limit, so what grows there later reaches this measurement again, which a field cut to its limit never would.
+    // A height that no longer fits is measured again with the limit, and the limit holds it. A field that never had a
+    // height of its own, or isn't at the limit, is measured once as usual.
+    private fun hadOwnHeight(field: ScaffoldEditor, limits: Constraints): Boolean = Snapshot.withoutReadObservation {
+        val previous = field.measurement
+        val height = previous.height
+        val isAtLimit = height > 0 && (limits.minHeight == height || limits.maxHeight == height)
+        isAtLimit && !previous.hasHeightToCheck && previous.paneSize?.width == pane.measured.width
+    }
+
+    private fun Constraints.withoutHeightLimits(): Constraints = copy(minHeight = 0, maxHeight = Constraints.Infinity)
 
     private fun reportHeight(measured: FieldMeasure, hasCallerHeight: Boolean) {
         val (field, height, input) = measured
@@ -176,9 +203,10 @@ internal class ScaffoldCallerConstraints(private val pane: ScaffoldPaneSize) {
             return
         }
         val constraints = input.constraints
-        val limit = when (height) {
-            constraints.minHeight -> constraints.minHeight.takeIf { it > 0 }
-            constraints.maxHeight -> constraints.maxHeight.takeIf { constraints.hasBoundedHeight }
+        val limit = when {
+            measured.hasOwnHeight -> null
+            height == constraints.minHeight -> constraints.minHeight.takeIf { it > 0 }
+            height == constraints.maxHeight -> constraints.maxHeight.takeIf { constraints.hasBoundedHeight }
             else -> null
         }
         val hasWidthBasedHeight = input.hasDependentWidth && !constraints.hasFixedHeight
@@ -221,7 +249,12 @@ internal class ScaffoldCallerConstraints(private val pane: ScaffoldPaneSize) {
         }
     }
 
-    private data class FieldMeasure(val field: ScaffoldEditor, val height: Int, val input: CallerMeasure)
+    private data class FieldMeasure(
+        val field: ScaffoldEditor,
+        val height: Int,
+        val input: CallerMeasure,
+        val hasOwnHeight: Boolean,
+    )
 
     private enum class HeightSource { Own, Possible, LayoutState }
 
@@ -319,7 +352,7 @@ internal data class ScaffoldEditorMeasurement(
 }
 
 // Includes the whole decorated field. A height known to come from the pane at measure time reports zero.
-// The body can check an uncertain height when keeping the editor's height would displace a bar.
+// The body can check an uncertain height when keeping it would take room from a bar, the padding or a gap.
 @Stable
 internal class ScaffoldEditor(val area: ScaffoldArea) {
     // Keep the height observable on its own. A lazy item's new height can arrive after the body has measured.
@@ -340,12 +373,7 @@ internal class ScaffoldEditor(val area: ScaffoldArea) {
     }
 
     fun updateMeasurement(value: ScaffoldEditorMeasurement) {
-        // A loose limit may come to touch the field after the body reserves exactly its natural height. An unchanged
-        // field at the same width still has that natural height, regardless of what the new limit happens to be.
-        val previous = Snapshot.withoutReadObservation { measurement }
-        val hasSameNaturalHeight = previous.paneSize != null && previous.paneSize.width == value.paneSize?.width &&
-            previous.bindingLimit == null && previous.height == value.height
-        measurement = if (hasSameNaturalHeight) value.copy(bindingLimit = null) else value
+        measurement = value
         measuredHeight.intValue = value.height
     }
 
