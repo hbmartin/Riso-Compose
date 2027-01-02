@@ -63,8 +63,11 @@ so `Auto` chooses its arrangement before the keyboard shortens the panes. An out
 `safeDrawingPadding()` can shorten the constraints used to choose the arrangement.
 
 In a short window, a focused editor, bar, docked action or page button gets priority within the available height.
-The scaffold tries to fit the full focused Riso field in a pane. If a search field in a bar has focus, the scaffold
-gives the results pane some of the space left by the controls before adding vertical padding and gaps. Dismiss the
+The scaffold fits the full focused Riso field in a pane when there is room for all of it. A field taller than the
+room above the keyboard gets enough height to edit in, and the bars stay. A field that fills a pane with
+`scrollPanes = false` is as tall as the pane, so it gets the same. If a search field in a bar has focus, the
+scaffold gives the results pane up to one touch target of the space left by the controls before adding vertical
+padding and gaps. Stacked panes get that space only when it gives the larger one a touch target. Dismiss the
 keyboard to reach any bar or docked action that was set aside.
 
 A bar and its panes can read `LocalRisoPaneArrangement.current`. For example, hide a top bar only when

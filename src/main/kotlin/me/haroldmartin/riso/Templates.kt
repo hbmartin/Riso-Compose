@@ -140,10 +140,14 @@ internal const val EQUAL_PANES: Float = 0.5f
  * the arrangement.
  *
  * When there is little room above the keyboard, the scaffold gives the focused pane, bar or docked action priority
- * within the available height. A pane tries to fit its full focused Riso field and may omit its page buttons to make
- * room. Page buttons with focus get priority too. The scaffold places the other docked slots in top bar, action and
- * bottom bar order while each fits. A pane without focus can use some of the remaining height before the scaffold
- * adds vertical padding and gaps. The scaffold restores hidden controls when the keyboard closes.
+ * within the available height. A pane fits its full focused Riso field when there is room for all of it, and may
+ * omit its page buttons to make that room. A field taller than the room above the keyboard gets enough height to edit
+ * in. So does a field in a pane that doesn't scroll, unless the pane's content scrolls it: a field that fills such a
+ * pane is as tall as the pane. Page buttons with focus get priority too, and keep the room of a field the focus came
+ * to them from. The scaffold places the other docked slots in top bar, action and bottom bar order while each fits. A
+ * pane without focus can use up to one touch target of the remaining height before the scaffold adds vertical padding
+ * and gaps. Stacked panes use it only when it gives the larger one a touch target. The scaffold restores hidden
+ * controls when the keyboard closes.
  *
  * @param primaryPane The primary pane's content.
  * @param modifier The modifier applied to the scaffold.

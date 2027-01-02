@@ -68,14 +68,22 @@ showcase app. Use the terms in `GLOSSARY.md`.
   can't change the arrangement, and gives its bars the width of its panes. The body applies the keyboard inset after
   `Auto` resolves. A parent that applies the inset reduces the constraints `Auto` sees. Consume the padding from
   Material's `Scaffold` before the body handles the IME so it counts the navigation bar once. In a tight keyboard
-  viewport the body sizes the focused pane or docked slot first. A pane reserves at least the editing target and
-  uses the full measured height of a focused Riso field when it needs more. Stacked panes divide this reservation by
-  the focused pane's share. When focus is outside the panes, docked slots still have first claim. Give the panes up
-  to a touch target of what remains before using that space for padding and gaps. Page buttons have their own focus
-  area and preserve their pane's claim without reserving an editor viewport above them. Recheck the slot's actual
-  focus after focus transfers because Compose can skip callbacks when a child redirects focus. Keep the slots
-  composed so their state survives. An explicit `maxContentWidth` below a breakpoint keeps the panes from the
-  arrangement that breakpoint starts.
+  viewport the body sizes the focused pane or docked slot first. A pane reserves at least the editing target, and
+  the full measured height of a focused Riso field when that is more and the body can give it. A field taller than
+  the body gets the editing target like any other, so the bars and the page buttons keep their places: setting them
+  aside wouldn't show the whole field. Count a field's height only where its pane's height had no part in it, which
+  is in a pane the scaffold scrolls, or where the field was measured without a height limit: a pane that reserved
+  the height of a field that fills it would reserve whatever it last gave the field. A field in another window, such
+  as a dialog a pane opens, isn't the pane's, although it is composed in it. Stacked panes divide this reservation
+  by the focused pane's share. When focus is outside the panes, docked slots still have first claim. Give the panes
+  up to a touch target of what remains before using that space for padding and gaps. Stacked panes share it after
+  their gap, so they take what gives the larger one a touch target, or nothing: less would cost the padding to show
+  a strip of each. Page buttons have their own focus area and preserve their pane's claim, its field's height
+  included, without reserving an editor viewport above them. Nothing reports a move from a field to its pane's page
+  buttons in one piece, so the body looks up the field it keeps room for each time it is measured, and the page
+  buttons keep the one from the time before. Recheck the slot's actual focus after focus transfers because Compose
+  can skip callbacks when a child redirects focus. Keep the slots composed so their state survives. An explicit
+  `maxContentWidth` below a breakpoint keeps the panes from the arrangement that breakpoint starts.
 - Nothing times out, blinks or spins. A message stays until the caller removes it.
 - Inside an extension function or a function with a receiver, a class property loses to a member of the receiver with
   the same name, without a warning: `length` in `TextFieldBuffer.transformInput()`, or `locale` in an extension of
