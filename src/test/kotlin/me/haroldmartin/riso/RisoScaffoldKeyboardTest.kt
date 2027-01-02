@@ -1738,6 +1738,7 @@ class RisoScaffoldKeyboardTest {
 
         val shown = barInEachFrameAfter { showKeyboard(height = content.height - dp(350)) }
 
+        assertTrue("the bar stays until the field has been seen in the smaller pane: $shown", shown.first())
         assertEquals("the bar doesn't come back: $shown", shown.sortedDescending(), shown)
         assertEquals("the bar is set aside: $shown", false, shown.last())
         assertEquals(dp(300), field.fetchSemanticsNode().size.height)
